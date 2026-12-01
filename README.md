@@ -1,5 +1,10 @@
 # Fel's NPC Forge
 
+https://github.com/user-attachments/assets/74f88217-79e8-4c7b-b493-47fa56fd4c7f
+
+*A two-minute narrated look at NPC Forge 1.2. The pictures are NPC Forge's own, and the narration is Kokoro 82M
+spoken through [Fel's Voice Lab](https://github.com/Fel101/fels-voice-lab).*
+
 Characters for your game, made on your own PC. Roll a character, describe one in a sentence, or import a cast list, and NPC
 Forge makes a data sheet with a personality, a portrait, expressions, a transparent full-body sprite, **walk cycles ready for
 your engine**, a **model sheet** (a turnaround for 3D work), a **rigged 3D model**, and items for them to hold and wear. The
