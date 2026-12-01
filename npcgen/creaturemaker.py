@@ -20,7 +20,7 @@ from . import creature_projects, creatures, engines, licences, media, three_d, u
 from .comfy import Cancelled, ComfyError
 from .library import now
 
-CONCEPT_ENGINE = "qwen2512"                          # Qwen-Image 2512 + Lightning (Apache-2.0); NOT Mage-Flow, which is research-only
+CONCEPT_ENGINE = "qwen2512"                          # Qwen-Image 2512 + Lightning (Apache-2.0)
 CONCEPT_NEGATIVE = ("photograph, painting, flat colors, anime, sketch, blurry, low quality, deformed, extra limbs, extra heads, "
                     "watermark, text, logo, signature, cropped, multiple creatures, human, face, ground shadow, floor")
 CONCEPT_SIZE = 1024
@@ -118,7 +118,7 @@ def run_concept(worker, job, step, creature):
     store = worker.creatures
     model = licences.picture_engine(meta)
     png = media.label(png, [model])
-    actual = "mage" if model == "Mage-Flow" else CONCEPT_ENGINE
+    actual = _engine_id(model)
     store.write_file(creature["id"], "concept.png", png)
     store.write_file(creature["id"], "concept.json", json.dumps({
         "prompt": prompt, "negative": negative, "seed": seed, "engine": actual,
@@ -127,6 +127,11 @@ def run_concept(worker, job, step, creature):
         c.setdefault("made", {}).update(concept=now())
         c["concept_approved"] = False                    # a new picture has not been looked at yet
     store.update(creature["id"], drawn)
+
+
+def _engine_id(model):
+    """The engine id a concept records: the built-in one when it drew the picture (a fallback), else the concept engine."""
+    return engines.BUILT_IN if model == engines.IMAGE_ENGINES[engines.BUILT_IN]["label"] else CONCEPT_ENGINE
 
 
 def _prompts(worker, creature):
@@ -144,7 +149,7 @@ def _draw_grid(worker, job, creature, seeds):
         png, meta = engines.image(worker.comfy, CONCEPT_ENGINE, prompt, negative,
                                   CONCEPT_SIZE, CONCEPT_SIZE, seed, 4, 1.0, cancel=job.cancel)
         model = licences.picture_engine(meta)
-        actual = "mage" if model == "Mage-Flow" else CONCEPT_ENGINE
+        actual = _engine_id(model)
         store.write_file(creature["id"], f"{creatures.CANDIDATES}/{seed}.png", media.label(png, [model]))
         store.write_file(creature["id"], f"{creatures.CANDIDATES}/{seed}.json", json.dumps({
             "prompt": prompt, "negative": negative, "seed": seed, "engine": actual,

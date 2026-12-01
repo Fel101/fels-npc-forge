@@ -1,6 +1,6 @@
 """Pose puppets: a stick-figure body drawn in the character's own colours, used to steer a walk cycle.
 
-Why: asked in words for "the legs close together as one foot passes the other", Mage-Flow-Edit draws the same wide stride
+Why: asked in words for "the legs close together as one foot passes the other", the edit model draws the same wide stride
 every time (measured, see docs/animation.md), so a walk made from text never shows the mid-step poses and reads as a
 character sliding. Given a drawing of the pose as the FIRST image and the character's sprite as the second, it repaints the
 drawing as that character in that pose. The drawing has to be in the character's colours: a grey mannequin got painted onto

@@ -8,7 +8,7 @@ free as DINOv3). Nothing here is legal advice; the file says so too.
 
 For one character, `check` reads what its assets record about the engine that made them (assets.portrait.engine, the voice's engine,
 the 3D model's generator...) and says which models made it and how free the whole is: the worst of what made it. A picture with no engine
-recorded was drawn by the built-in Mage-Flow. What cannot be told (an animation made before its engine was recorded, an engine this list
+recorded was drawn by Mage-Flow, the built-in engine before 1.2 (MOSS-Image, built in since, records its name). What cannot be told (an animation made before its engine was recorded, an engine this list
 does not know) is said as unknown and keeps the character from being rated better than "not cleared".
 """
 import json
@@ -87,12 +87,13 @@ def _engine_selectors():
     from . import engines
     table = {spec["label"]: f"image:{key}" for key, spec in engines.IMAGE_ENGINES.items()}
     table.update({spec["label"]: f"edit:{key}" for key, spec in engines.EDIT_ENGINES.items()})
-    table.update({"Mage-Flow": "image:mage", "Mage-Flow-Edit": "edit:mage"})
+    table.update({"Mage-Flow": "image:mage", "Mage-Flow-Edit": "edit:mage"})      # the built-in engine before 1.2
     return table
 
 
 def picture_engine(meta, *, edit=False):
-    """The recorded label, or the built-in engine used before still images recorded one."""
+    """The recorded label, or Mage-Flow: the built-in engine before 1.2, whose pictures recorded no engine. MOSS-Image, the
+    built-in engine since, records its own label (npcgen/engines.py)."""
     meta = meta or {}
     edit = edit or meta.get("mode") == "match" or meta.get("source") == "photo"
     return meta.get("engine") or ("Mage-Flow-Edit" if edit else "Mage-Flow")

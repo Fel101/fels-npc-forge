@@ -6,19 +6,22 @@ model sheet and every animation frame (up to three reference pictures at once).
 
 | Image | Edit | Notes, measured on a 32 GB card |
 |---|---|---|
-| Mage-Flow (built in) | Mage-Flow-Edit (built in) | What every prompt, animation check and sheet was tuned on; light on memory. Its licence is not cleared (below), so it is not the default. |
+| MOSS-Image (built in) | MOSS-Image Edit (built in) | About 25 s, about 13 GB of VRAM; it draws at cfg 2.5 (the edit LoRA at 4.0), so it does use negative prompts. Apache-2.0. The prompts were first tuned on Mage-Flow, the built-in engine before 1.2, so check a few pictures. |
 | Z-Image Turbo | | About 16 s, natural varied faces, but pulls hard toward famous characters (below). |
 | Qwen Image 2.1 | Qwen Image 2.1 Edit | About 30 s a portrait; the edit is slow (about 100 s a picture). **Non-commercial licence** (NOTICE.md). |
 | Qwen-Image 2512 + Lightning (default) | Qwen-Image-Edit 2511 + Lightning (default) | About 30 s; the edit gives real whole bodies and natural poses (in a walk it keeps the character identical but moves the legs little: check the clip). Apache-2.0. |
+| SenseNova U1.6 | SenseNova U1.6 Edit | Draws, reads its own picture and corrects it, up to five passes of eight steps: about 30 s and about 18 GB of VRAM. It was trained at about 4 megapixels, so check its smaller pictures. Apache-2.0. |
+| Ming Image 0.2 Design | Ming Image 0.2 Design Edit | A design model (posters, layouts, lettering) that draws ordinary pictures too, 12 steps, about 30 s. The heaviest here: about 30 GB of free VRAM. MIT. |
 
 The big engines are about 20 GB plus an 8-9 GB text encoder, and left loaded they once froze this PC. So they run the careful
 way: ComfyUI unloads everything whenever the weights change, a big picture waits for enough free RAM and VRAM before it starts,
 the same engine stays loaded between pictures only while 16 GB of RAM stay free, a watchdog stops a picture that runs the PC
 short of memory or stalls, and the models are unloaded when the queue is empty. A picture a big engine cannot make fails, and the job says why
-(try it again when the GPU is free); with **Let Mage-Flow draw when the chosen model cannot** switched on (`engine_fallback`, off by default) it is drawn
-with Mage-Flow instead, and the job and the picture say so.
+(try it again when the GPU is free); with **Let MOSS-Image draw when the chosen model cannot** switched on (`engine_fallback`, off by default) it is drawn
+with MOSS-Image instead, and the job and the picture say so. SenseNova and Ming leave their templates' prompt enhancer off, so the
+wording NPC Forge builds reaches them as written.
 
-They run at cfg 1, so **they ignore negative prompts**: only the positive wording steers them. Two things that showed on
+The big engines run at cfg 1, so **they ignore negative prompts**: only the positive wording steers them. Two things that showed on
 Z-Image and are fixed in the tables: a superhero's "hero's costume with a cape and a chest symbol" came out as Superman's
 costume (the outfits now name their own colours and a plain chest), and chibi's "two heads tall" drew a second head.
 One is not fixed, because it is Z-Image's own: a long-haired pirate captain (a woman, in the test) came out as Jack Sparrow in
@@ -29,8 +32,9 @@ The CLI takes `--image-model`, `--edit-model` and `--engine-fallback` / `--no-en
 commercial OK`, `Qwen Image 2.1 · non-commercial`), a note under the chosen model with its licence and a **Details** button, and the
 **Licences of every model** button (Models and options, About) with each licence's summary, links and the date it was read. Every
 character carries a badge for the worst model that made anything of it, and the Library can filter by it. In short: Z-Image Turbo,
-Qwen-Image 2512 and Qwen-Image-Edit 2511 are Apache-2.0 (fine for commercial work); Qwen Image 2.1 and Breeze TTS 2 are
-non-commercial; the built-in Mage-Flow is **not cleared** (MIT, but Microsoft says research only); Hunyuan3D, Pixal3D and Trellis2
+Qwen-Image 2512, Qwen-Image-Edit 2511, the built-in MOSS-Image and SenseNova U1.6 are Apache-2.0 and Ming Image 0.2 Design is MIT
+(fine for commercial work); Qwen Image 2.1 and Breeze TTS 2 are non-commercial; Mage-Flow, the built-in engine before 1.2, is
+**not cleared** (MIT, but Microsoft says research only), and so are the pictures it drew; Hunyuan3D, Pixal3D, Trellis2 and Idol
 carry conditions. [licences.md](licences.md) has the list, how ratings are worked out, the `config.json` setting that makes
 the Apache-2.0 pair the default (it is the default now), and how to keep the list current. It is what each model's page says, not legal advice.
 

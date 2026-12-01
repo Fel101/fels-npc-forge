@@ -105,7 +105,11 @@ def inspect(head):
     if doc.get("skins") or doc.get("animations"):
         warnings.append("its skeleton and animations are not kept: NPC Forge makes its own")
     textured = any((m.get("pbrMetallicRoughness") or {}).get("baseColorTexture") for m in doc.get("materials") or [])
-    return {"faces": faces, "vertices": vertices, "meshes": meshes, "extent": extent, "textured": textured,
+    # a generator that writes colour onto its vertices instead of a texture (Idol, via SplatToMesh) has
+    # colour of its own too: it should be treated as textured, or the clean-up would drop its colour and repaint it
+    coloured = textured or any("COLOR_0" in prim.get("attributes", {})
+                               for mesh in doc.get("meshes") or [] for prim in mesh.get("primitives") or [])
+    return {"faces": faces, "vertices": vertices, "meshes": meshes, "extent": extent, "textured": coloured,
             "skinned": bool(doc.get("skins")), "animated": bool(doc.get("animations")), "bytes": int(total),
             "generator": str((doc.get("asset") or {}).get("generator") or ""), "warnings": warnings}
 

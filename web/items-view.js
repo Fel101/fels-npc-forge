@@ -547,7 +547,7 @@ export function createItemController({ render, afterSubmit }) {
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: best, onchange: event => { best = event.target.checked; } }),
           h('span', {}, h('span', { class: 'name' }, 'Best quality pictures'),
             h('span', { class: 'hint', style: { display: 'block' } },
-              'Z-Image Turbo for the main picture and Qwen-Image-Edit 2511 for the views, which kept every view the same object in tests. One that is not installed is replaced by the built-in Mage-Flow model, and the step says so. Off: the engines under Models are used.'))),
+              'Z-Image Turbo for the main picture and Qwen-Image-Edit 2511 for the views, which kept every view the same object in tests. One that is not installed is replaced by the built-in MOSS-Image model, and the step says so. Off: the engines under Models are used.'))),
         job ? jobProgress(job) : null),
       h('div', { class: 'card' }, h('h3', {}, 'Pictures'), picturesBlock(a, locked)),
       h('div', { class: 'card' }, h('h3', {}, '3D model'), model ? modelBlock(model, locked) : h('p', { class: 'hint' }, 'Not made yet.')));

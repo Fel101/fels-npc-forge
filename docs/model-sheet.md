@@ -2,7 +2,7 @@
 
 Goal: turn one character into a **turnaround** (portrait, front, both sides and back, all on white and at the same scale)
 that still looks like the same person in every view, the kind of sheet a 3D artist models from or an image-to-3D tool
-takes as input. Mage-Flow-Edit has no notion of "turn this person around", so every full-body view is its own edit of the
+takes as input. Mage-Flow-Edit, the built-in edit engine before 1.2, has no notion of "turn this person around", so every full-body view is its own edit of the
 character's full-body sprite (the portrait view is an edit of the portrait when the character has one), asked for in plain words ("a true side profile view facing right").
 
 All images below were drawn at 576x1152 per panel, 30 steps, on an AMD Radeon AI PRO R9700, at about 20 to 35 seconds a
@@ -80,6 +80,12 @@ and what the character carries. On the shopkeeper's own portrait, three seeds ea
 
 The skirt length only partly followed ("ankle-length" came out at mid-calf on one seed), so treat the outfit text as a strong
 hint, not a guarantee, and re-roll the sprite if the lower body matters.
+
+Since 2026-11-30 the sprite edit asks for a wide A-pose of its own (arms raised about 45 degrees, hands well clear of the
+hips), so a sheet no longer starts from a sprite whose arms hang at its sides: before that a plain standing sprite came out
+about 0.27 as wide as it was tall, and the gentler 30-degree wording of Experiment 4 only reached 0.31 on SenseNova, while the
+stronger one measured 0.65 on the same character and engine. Every view still repeats the sprite's silhouette, so the sheet's
+own pose wording has the last word.
 
 ## Alignment and the report
 

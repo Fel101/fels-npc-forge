@@ -6,7 +6,7 @@
   export-sheet  write a finished model sheet: every view as its own PNG, the stitched sheet and a JSON record
   reassemble  redo alignment and the quality report from the stored raw frames (no ComfyUI needed)
   list       list the characters in the library
-  health     check the ComfyUI connection and the Mage-Flow model files
+  health     check the ComfyUI connection and the MOSS-Image model files
   item       make things a character holds or wears (weapons, armour, hats, shoes, bags, props, garments, glasses, fitted clothes): list, make, fit, dress, export
 """
 import argparse
@@ -90,7 +90,7 @@ def build_parser(data):
     g.add_argument("--portrait-framing", choices=list(prompts.FRAMINGS), default=None,
                    help="how much of the character a portrait shows: bust (head and shoulders, the default), half (to the waist) or full")
     g.add_argument("--engine-fallback", action=argparse.BooleanOptionalAction, default=None,
-                   help="--engine-fallback: a picture whose engine cannot draw it (not enough free memory, missing files) is drawn by the built-in Mage-Flow instead, and says so; "
+                   help="--engine-fallback: a picture whose engine cannot draw it (not enough free memory, missing files) is drawn by the built-in MOSS-Image instead, and says so; "
                         "--no-engine-fallback: it fails with the reason (for work that may only use commercial-use engines). The default is config.json's options, else no fallback")
     g.add_argument("--game-size", metavar="SIZE", default=None,
                    help="how many faces the clean-up's game version keeps, for this character: light (25,000), standard (50,000), "
@@ -136,12 +136,16 @@ def build_parser(data):
     g.add_argument("--edit-model", choices=list(engines.EDIT_ENGINES), default=None,
                    help="the model that edits (photo portraits, matched sprites, expressions, model sheets, animation); the default is config.json's options, else Qwen-Image-Edit 2511")
     g.add_argument("--three-d-model", choices=list(three_d.GENERATORS), default="hunyuan21",
-                   help="the local 3D generator to use (Hunyuan3D v2.1 or textured Pixal3D)")
+                   help="the local 3D generator to use (Hunyuan3D v2.1, textured Pixal3D, Trellis2, or Idol)")
     g.add_argument("--three-d-quality", choices=list(three_d.PIXAL_QUALITIES), default="medium",
                    help="Pixal3D mesh/texture detail (low, medium, high; default medium)")
-    g.add_argument("--three-d-hunyuan-source", choices=list(three_d.HUNYUAN_SOURCES), default="sprite",
-                   help="the picture Hunyuan3D is made from: the sprite, or the model sheet's front picture (best if you "
-                        "will paint the model from the pictures)")
+    g.add_argument("--three-d-idol-quality", choices=list(three_d.IDOL_QUALITIES), default="standard",
+                   help="Idol: how fine the splat's surface is (draft, standard; default standard)")
+    g.add_argument("--three-d-idol-source", choices=list(three_d.IDOL_SOURCES), default="turnaround",
+                   help="Idol: the picture it is made from, the model sheet's front picture (sharper, the default) or the sprite")
+    g.add_argument("--three-d-hunyuan-source", choices=list(three_d.HUNYUAN_SOURCES), default="turnaround",
+                   help="the picture Hunyuan3D is made from: the model sheet's front picture (best if you will paint the model "
+                        "from the pictures, the default) or the sprite")
     g.add_argument("--three-d-hunyuan-detail", choices=list(three_d.HUNYUAN_DETAILS), default="standard",
                    help="how fine Hunyuan3D's shape is: standard, or finer for a smoother face (slower, bigger model)")
     g.add_argument("--three-d-face-source", choices=list(three_d.PIXAL_FACE_SOURCES), default="turnaround",
@@ -410,6 +414,8 @@ def cmd_generate(a, data, app):
                                      "three_d_glasses_off": a.glasses_off,
                                      "three_d_hunyuan_source": a.three_d_hunyuan_source,
                                      "three_d_hunyuan_detail": a.three_d_hunyuan_detail,
+                                     "three_d_idol_source": a.three_d_idol_source,
+                                     "three_d_idol_quality": a.three_d_idol_quality,
                                      "rig_skeleton": a.skeleton, "rig_clips": a.clips,
                                      "head_quality": a.head_quality, "head_expression": a.head_expression,
                                      "head_match_hair": a.head_match_hair,

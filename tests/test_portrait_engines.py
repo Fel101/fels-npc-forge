@@ -12,6 +12,8 @@ from npcgen.comfy import DEFAULT_MODELS
 from npcgen.jobs import DEFAULT_OPTIONS, Jobs, PortraitFallback
 from npcgen.library import Library
 
+MOSS = "MOSS-Image (built in)"         # the label the built-in engine records on its pictures since 1.2
+
 
 def png(colour):
     out = io.BytesIO()
@@ -44,9 +46,9 @@ def world(tmp_path):
     jobs = Jobs(copy.deepcopy(config.DEFAULTS), comfy, lib)
 
     def draw():
-        # (the built-in engine, Mage-Flow, is what an extension's portrait falls back to; it stopped being the default engine on 2026-10-13, so it is named here)
+        # (the built-in engine, MOSS-Image, is what an extension's portrait falls back to; it stopped being the default engine on 2026-10-13, so it is named here)
         job = types.SimpleNamespace(npc_id=npc["id"], cancel=threading.Event(), cache={}, ref=None,
-                                    options={**DEFAULT_OPTIONS, "image_model": "mage", "edit_model": "mage"})
+                                    options={**DEFAULT_OPTIONS, "image_model": "moss", "edit_model": "moss"})
         step = {"kind": "portrait", "label": "Portrait"}
         jobs._run_step(job, step)
         return step, lib.get(npc["id"])["assets"]["portrait"], lib.resolve(npc["id"], "portrait.png").read_bytes()
@@ -57,7 +59,7 @@ def world(tmp_path):
 def test_without_an_engine_the_built_in_one_draws_the_portrait(world):
     comfy, draw = world
     step, meta, data = draw()
-    assert len(comfy.graphs) == 1 and data == media.label(BUILT_IN, ["Mage-Flow"]) and "engine" not in meta and "note" not in step
+    assert len(comfy.graphs) == 1 and data == media.label(BUILT_IN, [MOSS]) and meta["engine"] == MOSS and "note" not in step
 
 
 def test_an_engine_that_takes_the_portrait_replaces_the_built_in_one(world):
@@ -84,7 +86,7 @@ def test_an_engine_that_is_not_for_this_character_leaves_it_to_the_next_one_or_t
     assert data == media.label(EXTENSION, ["extension"]) and meta["engine"] == "extension"
     jobsmod.PORTRAIT_ENGINES.clear()
     jobsmod.add_portrait_engine(lambda **ctx: None)
-    assert draw()[2] == media.label(BUILT_IN, ["Mage-Flow"])
+    assert draw()[2] == media.label(BUILT_IN, [MOSS])
 
 
 def test_an_engine_that_cannot_run_falls_back_and_the_reason_is_kept_and_shown(world, capsys):
@@ -94,8 +96,8 @@ def test_an_engine_that_cannot_run_falls_back_and_the_reason_is_kept_and_shown(w
         raise PortraitFallback("it needs files ComfyUI does not have")
     jobsmod.add_portrait_engine(engine)
     step, meta, data = draw()
-    assert data == media.label(BUILT_IN, ["Mage-Flow"]) and len(comfy.graphs) == 1
-    assert meta["engine_note"] == "it needs files ComfyUI does not have" and "engine" not in meta
+    assert data == media.label(BUILT_IN, [MOSS]) and len(comfy.graphs) == 1
+    assert meta["engine_note"] == "it needs files ComfyUI does not have" and meta["engine"] == MOSS
     assert step["note"] == "Drawn with the built-in engine instead: it needs files ComfyUI does not have"
     assert "using the built-in one" in capsys.readouterr().err
 

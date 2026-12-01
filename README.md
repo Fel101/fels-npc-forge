@@ -28,7 +28,7 @@ See the [Library screenshots](docs/gallery.md#the-library) for a collection that
 | **Characters** | 20 settings (modern, fantasy, sci-fi, Old West, cyberpunk, pirates, steampunk, mythical creatures…), 632 occupations with outfits, a personality and a bio, editable field by field with locks |
 | **Pictures** | Portraits, expressions, a living portrait for chat apps, transparent full-body sprites and model sheets in 17 art styles, from pixel art to photorealistic |
 | **Animation** | 4-direction walk cycles (and experimental run, attack, hurt, cast and fall clips), exported for Godot 4, Unity, Aseprite or a plain atlas |
-| **3D** | A 3D model from the model sheet (Trellis2, Pixal3D or Hunyuan3D in ComfyUI), cleaned up and painted, with a skeleton and 85 animation clips (Blender) |
+| **3D** | A 3D model from the model sheet (Trellis2, Pixal3D or Hunyuan3D in ComfyUI, or Idol, which makes its colour too), cleaned up and painted, with a skeleton and 85 animation clips (Blender) |
 | **Items** | Weapons, armour, hats, shoes, bags and props as game-ready 3D models, and procedural glasses fitted to a face |
 | **Dialogue and cards** | Dialogue packs as JSON, Ink or Yarn Spinner, cast packs, and character cards (PNG and CHARX) for chat apps |
 | **Licences** | Every picture, model and voice is tagged with what its models allow: free for commercial use, with conditions, not cleared, or non-commercial |
@@ -58,8 +58,9 @@ PRO R9700 (32 GB) under Windows 11 with ROCm, with the smaller cards made by hol
 [hardware.md](docs/hardware.md) has the table.
 
 Z-Image Turbo, which the 16 GB size starts with, pulls towards famous characters; its note in the Models card says so. The
-built-in Mage-Flow engine runs on 16 GB at its usual speed, but Microsoft released it for research only, so read its
-[licence note](docs/licences.md) before you use it for work you sell.
+built-in MOSS-Image engine (Apache-2.0) draws and edits in about 13 GB, and SenseNova U1.6, Ming Image 0.2 Design and the Idol
+3D generator are there to pick too. No size starts with them, because they were not measured on the smaller cards: **Set up
+ComfyUI** installs each one when you choose it.
 
 **One model at a time** is on by default. Before drawing, Forge waits for Voice Lab and Altera to finish their current
 work and release the GPU, then unloads LM Studio's and Ollama's models. Turn off **Allow unloading LM Studio and Ollama
@@ -129,8 +130,9 @@ them NPC Forge found, with their versions, and how to start the others.
 - Every model has its own licence, and NPC Forge shows it: a badge after each model's name, a note under the chosen model,
   a badge on every character (the worst rating of the models that made it), and a **Commercial use** filter in the Library.
 - The default engines, Qwen-Image 2512 and Qwen-Image-Edit 2511, and Z-Image Turbo are Apache-2.0: fine for work you sell.
-  Qwen Image 2.1 is non-commercial. The built-in Mage-Flow is **not cleared** (MIT, but Microsoft says research only).
-  Hunyuan3D, Pixal3D and Trellis2 carry conditions.
+  So are the built-in MOSS-Image and SenseNova U1.6, and Ming Image 0.2 Design is MIT. Qwen Image 2.1 is non-commercial.
+  Mage-Flow, the built-in engine before 1.2, is **not cleared** (MIT, but Microsoft says research only), and the pictures it drew
+  keep that badge. Hunyuan3D, Pixal3D, Trellis2 and Idol carry conditions.
 - Every picture and 3D model says inside it whether AI made it, and with which models.
 - [licences.md](docs/licences.md) has every model and how a rating is worked out, and [NOTICE.md](NOTICE.md) the notices.
   It is what each model's own page says, not legal advice.
@@ -157,5 +159,5 @@ Security problems: please report them privately ([SECURITY.md](SECURITY.md)).
 ## Licence and credits
 
 Code: MIT, copyright 2026 Pete Hudson, see [LICENSE](LICENSE). Model, ComfyUI and dependency notices, the research-use
-statement and the citation are in [NOTICE.md](NOTICE.md). Mage-Flow is by Microsoft Research; please cite it when you publish
+statement and the citations are in [NOTICE.md](NOTICE.md). MOSS-Image is by OpenMOSS; please cite it when you publish
 results. The animation library is [Quaternius' Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (CC0).

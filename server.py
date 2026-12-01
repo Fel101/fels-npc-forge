@@ -1,4 +1,4 @@
-"""NPC generator: a local web app in front of ComfyUI + Mage-Flow. Standard library only (plus Pillow/numpy).
+"""NPC generator: a local web app in front of ComfyUI + MOSS-Image. Standard library only (plus Pillow/numpy).
 
 Run:  python server.py [--open]        then browse to http://127.0.0.1:8766
 """
@@ -68,7 +68,7 @@ mimetypes.add_type("image/svg+xml", ".svg")
 
 # Bump when web/app.js starts needing something an older server does not provide; the page compares it with its own
 # REQUIRED_API and switches the newer features off (with a banner) instead of crashing. A test keeps the two in sync.
-API_VERSION = 52             # 52: gpu.unload_external_models in /api/gpu (docs/api.md)
+API_VERSION = 53             # 53: the built-in engine is moss, sensenova, ming and the idol 3D generator (docs/api.md)
 
 DEFAULT_ASSETS = {"portrait": True, "sprite": True, "model_3d": False, "expressions": ["happy", "sad", "angry", "surprised"]}
 
@@ -440,6 +440,8 @@ def config(q, body):
         "three_d_face_sources": three_d.face_source_choices(),
         "three_d_hunyuan_sources": three_d.hunyuan_source_choices(),
         "three_d_hunyuan_details": three_d.hunyuan_detail_choices(),
+        "three_d_idol_sources": three_d.idol_source_choices(),
+        "three_d_idol_qualities": three_d.idol_quality_choices(),
         "three_d_import_details": three_d.import_detail_choices(),
         "game_sizes": cleanup3d.game_size_choices(),
         # what each model is licensed for and whether it may be used commercially (data/licences.json), with the selectors that reach

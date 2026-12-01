@@ -16,7 +16,7 @@ import { openComfySetup } from './comfy-setup.js';
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
 // Keep in sync with API_VERSION in server.py (a test checks this).
-const REQUIRED_API = 52;
+const REQUIRED_API = 53;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
@@ -70,10 +70,10 @@ function fitTabs() {
   }, 0);
 }
 
-/** The Mage-Flow files ComfyUI lacks only matter while Mage-Flow can draw: it is chosen in Models, or it may take over when another model cannot (the default engines are Qwen's). */
-function mageInUse() {
+/** The MOSS-Image files ComfyUI lacks only matter while MOSS-Image can draw: it is chosen in Models, or it may take over when another model cannot (the default engines are Qwen's). */
+function builtInInUse() {
   const o = S.recipe?.options || {};
-  return o.image_model === 'mage' || o.edit_model === 'mage' || o.engine_fallback === true;
+  return o.image_model === 'moss' || o.edit_model === 'moss' || o.engine_fallback === true;
 }
 
 function renderStatus() {
@@ -81,7 +81,7 @@ function renderStatus() {
   let dot = 'warn', text = 'Checking ComfyUI…', title = '';
   if (hl) {
     if (!hl.online) { dot = 'bad'; text = 'ComfyUI offline'; title = hl.error || ''; }
-    else if (hl.missing?.length && mageInUse()) { dot = 'warn'; text = 'ComfyUI online · models missing'; title = 'Missing: ' + hl.missing.join(', '); }
+    else if (hl.missing?.length && builtInInUse()) { dot = 'warn'; text = 'ComfyUI online · models missing'; title = 'Missing: ' + hl.missing.join(', '); }
     else { dot = 'ok'; text = `ComfyUI online${hl.gpu ? ' · ' + hl.gpu.replace(/^cuda:\d+\s*/, '').replace(/\s*:\s*native$/, '') : ''}`; }
     const g = hl.gpu_rule;
     if (hl.online && g?.one_model_at_a_time) {
@@ -100,9 +100,9 @@ function renderStatus() {
     banner.className = 'banner'; banner.hidden = false;
     const words = `Cannot reach ComfyUI at ${S.cfg.comfy_url}. Start ComfyUI and this page will pick it up automatically. `;
     if (banner.dataset.words !== words) { banner.dataset.words = words; banner.replaceChildren(words, setupButton()); }
-  } else if (hl?.missing?.length && mageInUse()) {
+  } else if (hl?.missing?.length && builtInInUse()) {
     banner.className = 'banner warn'; banner.hidden = false;
-    const words = 'These Mage-Flow files were not found in ComfyUI: ' + hl.missing.join(', ') + ' ';
+    const words = 'These MOSS-Image files were not found in ComfyUI: ' + hl.missing.join(', ') + ' ';
     if (banner.dataset.words !== words) { banner.dataset.words = words; banner.replaceChildren(words, setupButton()); }
   } else banner.hidden = true;
 }
@@ -429,10 +429,10 @@ function optionsSection() {
 /** Which model draws from text and which one edits (npcgen/engines.py). One that ComfyUI does not have is listed but cannot be picked. */
 function modelsSection() {
   const eng = S.cfg.engines, o = S.recipe.options;
-  if (!eng) return h('p', { class: 'hint' }, 'This server offers only the built-in Mage-Flow models.');
+  if (!eng) return h('p', { class: 'hint' }, 'This server offers only the built-in MOSS-Image models.');
   const missing = S.health?.engines_missing || {};
   const fallsBack = o.engine_fallback === true;
-  const picker = (kind, key, label, missingModels = missing, fallbackNote = fallsBack ? 'Mage-Flow draws instead.' : 'Pictures that need it fail until it is installed.') => {
+  const picker = (kind, key, label, missingModels = missing, fallbackNote = fallsBack ? 'MOSS-Image draws instead.' : 'Pictures that need it fail until it is installed.') => {
     const list = eng[kind], chosen = list.find(e => e.id === o[key]) || list[0];
     const gone = id => (missingModels[id] || []).length > 0;
     const control = h('select', { 'aria-label': label, onchange: e => { o[key] = e.target.value; saveRecipe(); rerenderSettings(); } },
@@ -444,8 +444,9 @@ function modelsSection() {
     if (note) out.append(note);
     return out;
   };
-  const big = o.image_model !== 'mage' || o.edit_model !== 'mage';
-  const pixal = o.three_d_model === 'pixal3d', trellis = o.three_d_model === 'trellis2', hunyuan = !pixal && !trellis;
+  const big = o.image_model !== 'moss' || o.edit_model !== 'moss';
+  const pixal = o.three_d_model === 'pixal3d', trellis = o.three_d_model === 'trellis2', hunyuan = o.three_d_model === 'hunyuan21',
+    idol = o.three_d_model === 'idol';
   const qualities = S.cfg.three_d_qualities || [];
   const selectedQuality = qualities.find(q => q.id === o.three_d_quality) || qualities.find(q => q.id === 'medium');
   const qualityPicker = pixal ? field('Pixal3D detail', sel(qualities.map(q => [q.id, q.label]), selectedQuality?.id,
@@ -489,13 +490,24 @@ function modelsSection() {
   const hunyuanDetailPicker = hunyuan && hunyuanDetails.length ? field('Hunyuan3D detail', sel(hunyuanDetails.map(d => [d.id, d.label]), selectedHunyuanDetail?.id,
     v => { o.three_d_hunyuan_detail = v; saveRecipe(); rerenderSettings(); }, undefined, { 'aria-label': 'Hunyuan3D detail' }),
   selectedHunyuanDetail?.summary || '') : null;
+  // Idol: one picture is enough, so the sprite is the default and the sheet's front picture is the sharper alternative
+  const idolSources = S.cfg.three_d_idol_sources || [];
+  const selectedIdolSource = idolSources.find(source => source.id === o.three_d_idol_source) || idolSources[0];
+  const idolSourcePicker = idol && idolSources.length ? field('Idol picture', sel(idolSources.map(source => [source.id, source.label]), selectedIdolSource?.id,
+    v => { o.three_d_idol_source = v; saveRecipe(); rerenderSettings(); }, undefined, { 'aria-label': 'Idol picture' }),
+  selectedIdolSource?.summary || '') : null;
+  const idolQualities = S.cfg.three_d_idol_qualities || [];
+  const selectedIdolQuality = idolQualities.find(d => d.id === o.three_d_idol_quality) || idolQualities[0];
+  const idolQualityPicker = idol && idolQualities.length ? field('Idol detail', sel(idolQualities.map(d => [d.id, d.label]), selectedIdolQuality?.id,
+    v => { o.three_d_idol_quality = v; saveRecipe(); rerenderSettings(); }, undefined, { 'aria-label': 'Idol detail' }),
+  selectedIdolQuality?.summary || '') : null;
   return h('div', { class: 'stack' },
     yourPcBox(),
     oneModelSwitch(),
     picker('image', 'image_model', 'Image model'),
     picker('edit', 'edit_model', 'Edit model'),
-    check('Let Mage-Flow draw when the chosen model cannot', fallsBack, v => { o.engine_fallback = v; saveRecipe(); rerenderSettings(); },
-      'Off (the default): a picture whose model cannot draw it (not enough free memory, files missing) fails and says why, so no picture is quietly drawn by a model whose licence is unclear. On: Mage-Flow draws it instead and the picture says so.'),
+    check('Let MOSS-Image draw when the chosen model cannot', fallsBack, v => { o.engine_fallback = v; saveRecipe(); rerenderSettings(); },
+      'Off (the default): a picture whose model cannot draw it (not enough free memory, files missing) fails and says why, so a failure is never hidden. On: MOSS-Image draws it instead and the picture says so.'),
     picker('three_d', 'three_d_model', '3D model generator', S.health?.three_d_missing || {}, 'This generator cannot run until its local ComfyUI files and nodes are available.'),
     qualityPicker,
     facesPicker,
@@ -504,15 +516,18 @@ function modelsSection() {
     faceSourcePicker,
     hunyuanSourcePicker,
     hunyuanDetailPicker,
+    idolSourcePicker,
+    idolQualityPicker,
     trellis ? h('p', { class: 'hint' }, 'Trellis2 runs in ComfyUI with the Trellis2 node pack and Pixal3D\'s multi-view model: about four minutes for the shape of the four model-sheet pictures (made first if missing). It has no colour of its own: use Paint from pictures + clean up on the 3D card afterwards. See docs/model-import.md.') : null,
+    idol ? h('p', { class: 'hint' }, 'Idol is the one generator that makes colour as well as shape, from a single picture: about 1-2 minutes. The colour rides on the mesh\'s vertices rather than a texture, so the clean-up carries it into a texture and the pictures refine it. It reads DINOv3, which has its own conditions (see Licences).') : null,
     pixal ? h('p', { class: 'hint' }, 'Pixal3D runs locally in ComfyUI and can take a long time. High detail may take over an hour and uses much more VRAM; runtime depends on GPU load and queued work.') : null,
     h('p', { class: 'hint' }, S.recipe.mode === 'photo'
       ? 'From a photo: the portrait is an edit of your photo, so it uses the Edit model. The Image model draws independent sprites.'
       : 'Image draws the portrait (and independent sprites, and a scene\'s stage background). Edit makes the sprite, expressions, model sheet and animation from it.'),
-    h('p', { class: 'hint' }, 'All 3D generation stays local in ComfyUI. Hunyuan makes the shape only, from the sprite or the model sheet\'s front picture; Pixal3D generates four turnaround views when needed and bakes a textured GLB; Trellis2 makes the shape from the same four views.'),
+    h('p', { class: 'hint' }, 'All 3D generation stays local in ComfyUI. Hunyuan makes the shape only, from the sprite or the model sheet\'s front picture; Idol makes shape and colour from one picture; Pixal3D generates four turnaround views when needed and bakes a textured GLB; Trellis2 makes the shape from the same four views.'),
     big ? h('p', { class: 'hint' }, fallsBack
-      ? 'The bigger models unload everything else first and stop safely if memory runs short: that picture is then drawn with Mage-Flow, and the job says why.'
-      : 'The bigger models unload everything else first and stop safely if memory runs short: that picture then fails and the job says why, so try it again when the GPU is free. Nothing is drawn with Mage-Flow unless you turn that on above.') : null);
+      ? 'The bigger models unload everything else first and stop safely if memory runs short: that picture is then drawn with MOSS-Image, and the job says why.'
+      : 'The bigger models unload everything else first and stop safely if memory runs short: that picture then fails and the job says why, so try it again when the GPU is free. Nothing is drawn with MOSS-Image unless you turn that on above.') : null);
 }
 
 // ---------- create view: character sheet ------------------------------------------------------------------------------
@@ -807,7 +822,7 @@ function assetTile({ cls, title, kind, key, meta, busy, checker }) {
   if (meta) {
     caption.push(h('span', { class: 'cap' }, [meta.size?.join('×'), meta.transparent ? 'transparent' : null, kind === 'sprite' ? (meta.mode === 'match' ? 'from portrait' : 'independent') : null,
       kind === 'portrait' && meta.source === 'photo' ? 'from your photo' : null, meta.engine || null].filter(Boolean).join(' · ')));
-    if (meta.engine_note) caption.push(h('span', { class: 'badge warn', title: meta.engine_note }, 'drawn with Mage-Flow'));
+    if (meta.engine_note) caption.push(h('span', { class: 'badge warn', title: meta.engine_note }, 'drawn with MOSS-Image'));
     if (meta.stale) caption.push(h('span', { class: 'badge warn', title: 'The portrait was regenerated after this was made. Regenerate it to match.' }, 'outdated'));
     if (kind === 'sprite' && !S.cfg.morphologies?.[npc.morphology]?.full_body_supported)
       caption.push(h('span', { class: 'badge warn', title: S.cfg.morphologies?.[npc.morphology]?.description || 'Body plan is not supported by the full-body pipeline.' }, 'body plan unsupported'));
@@ -865,6 +880,12 @@ function expressionsCard(npc, a, busy) {
     h('p', { class: 'hint' }, 'Expressions are edited from the portrait, so it is generated first if the NPC has none.'));
 }
 
+// What Idol's chosen detail setting means, as one sentence for the 3D card (the setting's own words live in Models).
+function idolQualityHint(id) {
+  const q = (S.cfg.three_d_idol_qualities || []).find(d => d.id === id);
+  return q ? `${q.label}. ${q.summary}` : 'Choose the splat\'s detail in Models and options.';
+}
+
 function model3dCard(npc, assets, busy) {
   // a cleaned-up model keeps its generation time but its files change: stamp their URLs with the clean-up time
   const meta = assets.model_3d?.refined ? { ...assets.model_3d, created: assets.model_3d.refined.created } : assets.model_3d;
@@ -893,8 +914,11 @@ function model3dCard(npc, assets, busy) {
     unsupported ? h('p', { class: 'hint' }, `There is no checked method yet for making a 3D model of a character with a ${plan.label} body plan.`) : null,
     h('p', { class: 'hint' }, meta?.size ? `${meta.designed && !S.health?.body_3d?.bases?.length ? 'Designed model' : meta.engine || '3D model'}${generatedQuality}${eyesSoftened}${imported}${frontReference}${runtime}${meta.textured ? ' · textured' : ''} · ${(meta.size / (1024 * 1024)).toFixed(1)} MB · GLB` :
       S.recipe.options.three_d_model === 'trellis2' ? 'Makes the shape locally with Trellis2 in ComfyUI from the model sheet\'s four pictures (made first if missing). It has no colour of its own: paint it with the clean-up below once it is made.' :
+      S.recipe.options.three_d_model === 'idol' ? 'Makes the shape and its colour locally with Idol in ComfyUI, from one picture: about 1-2 minutes. The colour is on the mesh\'s vertices, and the clean-up below carries it into a texture and refines it from the pictures.' :
       `Generates a GLB locally with ${selected} in ComfyUI. Pixal3D uses full-body turnarounds for shape and the selected face source for close-up texture; its turnaround face crop is recommended, while the portrait crop is experimental.`),
     !meta && S.recipe.options.three_d_model === 'pixal3d' && quality ? h('p', { class: 'hint' }, `${quality.label}. ${quality.estimate}; actual time varies, and the high setting can take longer than an hour.`) : null,
+    !meta && S.recipe.options.three_d_model === 'idol' && (S.cfg.three_d_idol_qualities || []).length ?
+      h('p', { class: 'hint' }, idolQualityHint(S.recipe.options.three_d_idol_quality)) : null,
     earlierModels(npc, assets, busy),
     bestSection(busy, unsupported),
     npc.id ? importSection(npc, meta, busy) : null,

@@ -37,10 +37,10 @@ EXPRESSIONS = ["happy", "sad", "angry", "surprised"]
 DESKTOP_GB = 1                  # what the desktop and the driver keep of a card (npcgen/hardware.py HEADROOM_MB)
 PIPELINES = {
     # id: (what, assets, options)
-    "portrait-mage": ("Portrait, Mage-Flow", {"portrait": True}, {"image_model": "mage"}),
+    "portrait-moss": ("Portrait, MOSS-Image", {"portrait": True}, {"image_model": "moss"}),
     "portrait-zimage": ("Portrait, Z-Image Turbo", {"portrait": True}, {"image_model": "zimage"}),
     "portrait-qwen2512": ("Portrait, Qwen-Image 2512 + Lightning", {"portrait": True}, {"image_model": "qwen2512"}),
-    "expressions-mage": ("Four expressions, Mage-Flow-Edit", {"expressions": EXPRESSIONS}, {"edit_model": "mage"}),
+    "expressions-moss": ("Four expressions, MOSS-Image Edit", {"expressions": EXPRESSIONS}, {"edit_model": "moss"}),
     "expressions-qwen2511": ("Four expressions, Qwen-Image-Edit 2511 + Lightning", {"expressions": EXPRESSIONS},
                              {"edit_model": "qwen2511"}),
     "sprite-qwen2511": ("Full-body sprite from the portrait, Qwen-Image-Edit 2511", {"sprite": True},
@@ -53,9 +53,9 @@ PIPELINES = {
     "3d-pixal3d": ("3D model, Pixal3D (medium)", {"model_3d": True}, {"three_d_model": "pixal3d", "three_d_quality": "medium"}),
 }
 # For data/hardware.json: the engine each pipeline measures, the pipelines that decide a tier's engines, and the ones a
-# tier's list leaves out (Mage-Flow is not cleared for commercial use: the table in docs/hardware.md still shows it).
-ENGINE_OF = {"portrait-mage": "image:mage", "portrait-zimage": "image:zimage", "portrait-qwen2512": "image:qwen2512",
-             "expressions-mage": "edit:mage", "expressions-qwen2511": "edit:qwen2511", "sprite-qwen2511": "edit:qwen2511",
+# tier's list leaves out (the built-in engine, which no tier starts with: the table in docs/hardware.md still shows it).
+ENGINE_OF = {"portrait-moss": "image:moss", "portrait-zimage": "image:zimage", "portrait-qwen2512": "image:qwen2512",
+             "expressions-moss": "edit:moss", "expressions-qwen2511": "edit:qwen2511", "sprite-qwen2511": "edit:qwen2511",
              "sheet-qwen2511": "edit:qwen2511", "walk-qwen2511": "edit:qwen2511", "3d-hunyuan21": "3d:hunyuan21",
              "3d-trellis2": "3d:trellis2", "3d-pixal3d": "3d:pixal3d"}
 MAKES = {"portrait-zimage": "Portraits with Z-Image Turbo", "portrait-qwen2512": "Portraits with Qwen-Image 2512",
@@ -67,7 +67,7 @@ DECIDES = {"portrait-zimage", "portrait-qwen2512", "expressions-qwen2511"}
 # What a pipeline is made from, for the tiers (npcgen/hardware.py fit): Trellis2 and Pixal3D from the model sheet's four views
 # (npcgen/three_d.py FOUR_VIEW_GENERATORS), Hunyuan3D from the sprite.
 MADE_FROM = {"3d-trellis2": ["sheet-qwen2511"], "3d-pixal3d": ["sheet-qwen2511"], "3d-hunyuan21": ["sprite-qwen2511"]}
-UNLISTED = {"portrait-mage", "expressions-mage"}
+UNLISTED = {"portrait-moss", "expressions-moss"}
 # What each needs made first (the edits start from the portrait; 3D from the sprite or the model sheet).
 NEEDS = {"expressions": ["portrait-qwen2512"], "sprite": ["portrait-qwen2512"], "sheet": ["portrait-qwen2512"],
          "walk": ["sprite-qwen2511"], "3d": ["sprite-qwen2511"]}

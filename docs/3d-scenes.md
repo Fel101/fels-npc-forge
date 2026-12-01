@@ -5,10 +5,10 @@ setting in text; **Generate background** sends that description through the norm
 inside the scene folder. The picture is a background plate behind the 3D actors. It is not a navigable environment mesh.
 
 The plate is drawn with the picture engine chosen in **Models and options** (Qwen-Image 2512 by default, since 2026-10-14; it was
-always Mage-Flow before), with the same **Let Mage-Flow draw when the chosen model cannot** switch as every other picture: by default
+Mage-Flow before), with the same **Let MOSS-Image draw when the chosen model cannot** switch as every other picture: by default
 a plate Qwen cannot draw (it needs about 29 GB of free graphics memory) fails with that reason and a retry works once the card is
 free. The scene's record names the engine that drew it (`background.engine`). Qwen ignores negative prompts, so the emptiness is in
-the wording itself: for every engine but Mage-Flow the plate is asked for as a deserted place where everyone has just gone home and
+the wording itself: for every engine but the built-in one the plate is asked for as a deserted place where everyone has just gone home and
 the stalls, counters and seats stand unattended ("empty scene with no people" was not enough: Qwen still drew vendors behind the
 stalls of a market square in 7 of 12 pictures, and this wording in none of 6 seen at full size, though two have a dark patch at an
 edge that might be one). Measured the same way on a forest gate, a tavern, an Old West street and a spaceship corridor, three seeds

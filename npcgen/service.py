@@ -214,9 +214,9 @@ def clean_photo(raw):
 
 def default_options(cfg):
     """The options a request that does not name them gets: the built-in ones, with whatever config.json's "options" section sets
-    over them. A PC that has not the Qwen models, or wants the built-in Mage-Flow back, names its engines there once, instead of in every
-    request (the built-in defaults are Qwen-Image 2512 and Qwen-Image-Edit 2511 with no quiet Mage-Flow fallback: Mage-Flow's licence is unclear).
-    Between the two come the engines the tier of ComfyUI's card starts with (npcgen/hardware.py: Z-Image Turbo on 16 GB)."""
+    over them. A PC that has not the Qwen models, or wants the built-in MOSS-Image back, names its engines there once, instead of in every
+    request (the built-in defaults are Qwen-Image 2512 and Qwen-Image-Edit 2511 with no quiet fallback: a picture they cannot draw fails
+    with its reason). Between the two come the engines the tier of ComfyUI's card starts with (npcgen/hardware.py: Z-Image Turbo on 16 GB)."""
     options = dict(DEFAULT_OPTIONS)
     options.update(hardware.default_engines())
     for key, value in ((cfg or {}).get("options") or {}).items():
@@ -227,11 +227,12 @@ def default_options(cfg):
 
 def _engine(raw, base, key, kind):
     """The engine a request names for `key`, the configured default when it names none. An id that is not an engine of this
-    kind is an error: it used to become Mage-Flow without a word, which a typo in a commercial project turned into pictures
+    kind is an error: it used to become the built-in engine without a word, which a typo in a commercial project turned into pictures
     it could not use."""
     table, other = (engines.IMAGE_ENGINES, engines.EDIT_ENGINES) if kind == "image" else (engines.EDIT_ENGINES, engines.IMAGE_ENGINES)
     given = raw.get(key)
     value = base[key] if given is None or given == "" else given
+    value = engines.RENAMED.get(value, value) if isinstance(value, str) else value     # (mage: the built-in engine before 1.2)
     if isinstance(value, str) and value in table:
         return value
     if isinstance(value, str) and value in other:
@@ -263,6 +264,8 @@ def clean_options(raw, cfg):
     opt["three_d_glasses_off"] = _boolean(raw, "three_d_glasses_off", False)
     opt["three_d_hunyuan_source"] = three_d.clean_hunyuan_source(opt["three_d_hunyuan_source"])
     opt["three_d_hunyuan_detail"] = three_d.clean_hunyuan_detail(opt["three_d_hunyuan_detail"])
+    opt["three_d_idol_source"] = three_d.clean_idol_source(opt["three_d_idol_source"])
+    opt["three_d_idol_quality"] = three_d.clean_idol_quality(opt["three_d_idol_quality"])
     opt["rig_skeleton"] = rig3d.clean_skeleton(opt["rig_skeleton"])
     opt["rig_clips"] = rig3d.clean_clips(opt["rig_clips"])
     opt["head_quality"] = head3d.clean_quality(opt["head_quality"])

@@ -31,7 +31,7 @@ chosen model, on every character (the worst rating of the models that made it) a
 |---|---|
 | ✓ **Commercial use allowed** | The licence puts no limit on commercial use beyond keeping its notice. |
 | ! **Allowed, with conditions** | Read the conditions before you sell, publish or host the work. |
-| ? **Not cleared** | The licence and its authors disagree, or it depends on something NPC Forge cannot know. Do not rely on it for work you sell. The built-in Mage-Flow has this badge. |
+| ? **Not cleared** | The licence and its authors disagree, or it depends on something NPC Forge cannot know. Do not rely on it for work you sell. Pictures drawn by Mage-Flow, the built-in engine before 1.2, have this badge. |
 | ✕ **Non-commercial only** | Research, evaluation or personal use only. Qwen Image 2.1 has this badge. |
 
 The badges say what each model's own page says, read on the date shown; they are not legal advice. NPC Forge's own code is

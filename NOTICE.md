@@ -12,21 +12,53 @@ a Library filter. `docs/licences.md` says how a rating is worked out, how a char
 
 The short answer, as the models' own pages declared on 2026-10-13 (the sections below have the sources):
 
-- **Free for commercial work:** Z-Image Turbo, Qwen-Image 2512 and Qwen-Image-Edit 2511 (Apache-2.0); the Qwen3-TTS, Kokoro, Chatterbox
-  and VoxCPM2 voices; RealESRGAN; the Quaternius animation clips (CC0).
+- **Free for commercial work:** Z-Image Turbo, Qwen-Image 2512 and Qwen-Image-Edit 2511 (Apache-2.0); SenseNova U1.6 and its 8-step LoRA
+  (Apache-2.0); Ming Image 0.2 Design (MIT); the built-in MOSS-Image and its
+  edit LoRA (Apache-2.0); the Qwen3-TTS, Kokoro, Chatterbox and VoxCPM2 voices; RealESRGAN; the Quaternius animation clips (CC0).
 - **Commercial use allowed, with conditions you must read:** Hunyuan3D v2.1 (not licensed in the EU, UK and South Korea), and anything
-  that reads DINOv3 (Pixal3D, Trellis2) or runs SAM (no military or weapons uses); the DramaBox voice (LTX-2 Community License: a paid
+  that reads DINOv3 (Pixal3D, Trellis2, Idol) or runs SAM (no military or weapons uses); the DramaBox voice (LTX-2 Community License: a paid
   licence from USD 10 million of annual revenue) and the Fish Audio Drama 3 voice (Fish Audio Community License 1.0: only while your
   annual revenue is under USD 500,000, and never as a hosted voice service).
-- **Not cleared:** Mage-Flow, built in and no longer the default since 2026-10-13 (the licence file says MIT, Microsoft's README says research only), and a 3D model you
-  import (it keeps whatever licence it came with).
+- **Not cleared:** Mage-Flow, the built-in engine before 1.2, for the pictures it drew then (the licence file says MIT, Microsoft's
+  README says research only), and a 3D model you import (it keeps whatever licence it came with).
 - **Non-commercial only:** Qwen Image 2.1 and its edit model, Breeze TTS 2, the 4x-UltraSharp upscaler.
 
 A character is rated by the worst model that made anything of it. None of this is legal advice.
 
-## Mage-Flow (the model)
+## MOSS-Image (the built-in engine)
 
-- **What:** Mage-Flow and Mage-Flow-Edit, from Microsoft Research. Code and models: <https://github.com/microsoft/Mage>.
+- **What:** MOSS-Image Base and MOSS-Image SFT, from OpenMOSS, plus the MOSS-Image Edit LoRA.
+  Models: <https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT>. ComfyUI-ready files and the workflows:
+  <https://huggingface.co/Comfy-Org/MOSS-Image>.
+- **Licence:** Apache-2.0, declared on the model card and in the repository's LICENSE file. It covers the checkpoints, the
+  Qwen3.5-9B text encoder the model loads and the FLUX.2 VAE. The edit LoRA ships from the same Comfy-Org repository under the
+  same licence.
+- **What that means here:** Apache-2.0 permits commercial use, modification and redistribution, provided the licence notice and
+  attribution are kept. Keep the LICENSE file with the weights. As with any generative model, the output is your
+  responsibility: review every image before you ship it.
+- **What this project does about it:** it keeps a human in the loop (you review every image), records provenance
+  (model, seeds, prompts) in each `npc.json` and in each animation export, and never ships weights.
+- **Note:** this engine replaced Mage-Flow in NPC Forge 1.2. Mage-Flow was MIT but its authors said research-only; MOSS-Image is
+  Apache-2.0 with no such restriction, so the built-in engine is now rated for commercial work.
+
+Please cite the model when you publish results:
+
+```bibtex
+@misc{ai2026mossimagetechnicalreport,
+  title         = {MOSS-Image Technical Report},
+  author        = {MOSI. AI},
+  year          = {2026},
+  eprint        = {2610.23374},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2610.23374}
+}
+```
+
+## Mage-Flow (the built-in engine before 1.2)
+
+- **What:** Mage-Flow and Mage-Flow-Edit, from Microsoft Research. NPC Forge drew with them as its built-in engine until
+  1.2 and no longer does; this notice stays for the pictures made with them before then. Code and models: <https://github.com/microsoft/Mage>.
   ComfyUI-ready files: <https://huggingface.co/Comfy-Org/Mage-Flow> (a repackaging of `microsoft/Mage-Flow`).
 - **Licence:** the Microsoft Mage repository is MIT (Copyright Microsoft, 2026) and its licence table lists Mage-Flow as MIT
   (Mage-VL is Apache-2.0, Mage-ViT is MIT). The Comfy-Org repackage is tagged MIT. The LICENSE file adds no clauses beyond
@@ -55,7 +87,7 @@ Please cite the model when you publish results:
 
 ## Other picture engines (optional, the Models card)
 
-NPC Forge can also ask ComfyUI to draw with these, if you have their files (see `npcgen/engines.py`). As with Mage-Flow, no
+NPC Forge can also ask ComfyUI to draw with these, if you have their files (see `npcgen/engines.py`). As with MOSS-Image, no
 weights are bundled. Licences as each model's own Hugging Face page declared them on 2026-09-23; read them yourself before you
 ship anything.
 
@@ -67,6 +99,8 @@ ship anything.
 | Lightning 4-step LoRAs | <https://huggingface.co/lightx2v/Qwen-Image-Lightning>, <https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning> | Apache-2.0 |
 | **Qwen Image 2.1** (image and edit) | <https://huggingface.co/Qwen/Qwen-Image-2.1> | **Qwen Research License: non-commercial use only** |
 | Ultra-Realistic Portrait LoRA (the Adult studio's optional realism engine) | <https://huggingface.co/prithivMLmods/Qwen-Image-Edit-2511-Ultra-Realistic-Portrait> | Apache-2.0 (page checked 2026-11-20) |
+| SenseNova U1.6 (and its 8-step LoRA) | <https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT>, <https://huggingface.co/Comfy-Org/SenseNova-U1> | Apache-2.0 (checked 2026-11-29) |
+| Ming Image 0.2 Design | <https://huggingface.co/inclusionAI/Ming-Image-0.2-Design>, <https://huggingface.co/Comfy-Org/Ming-Image> | MIT (checked 2026-11-29) |
 
 Qwen Image 2.1's licence grants use *"FOR NON-COMMERCIAL PURPOSES ONLY"* ("research or evaluation purposes") and asks for a
 separate commercial licence from Alibaba's Tongyi Lab otherwise. Do not use it for art you intend to sell or ship in a
@@ -157,7 +191,8 @@ page or licence file declared them on 2026-10-01; read them yourself before you 
 | **Hunyuan3D v2.1** | <https://huggingface.co/tencent/Hunyuan3D-2.1> | **Tencent Hunyuan Community License.** Its text says it does not apply in the European Union, the United Kingdom and South Korea, and that a product or service with more than 1 million monthly active users needs Tencent's written approval first |
 | **Pixal3D** (also what the Trellis2 generator loads) | <https://huggingface.co/TencentARC/Pixal3D> | MIT (Copyright 2026 Tencent) |
 | **Trellis2 node pack** and **TRELLIS.2-4B** | <https://github.com/visualbruno/ComfyUI-Trellis2>, <https://huggingface.co/microsoft/TRELLIS.2-4B> | MIT |
-| **DINOv3** features, used by Pixal3D and Trellis2 | <https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m> | Meta's **DINOv3 License** (<https://ai.meta.com/resources/models-and-libraries/dinov3-license/>) |
+| **Idol** (Sperid Labs' fine-tune of TripoSplat) | <https://huggingface.co/speridlabs/idol>, <https://huggingface.co/Comfy-Org/Idol> | Apache-2.0 (Sperid Labs; repackaged by Comfy-Org) |
+| **DINOv3** features, used by Pixal3D, Trellis2 and Idol | <https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m> | Meta's **DINOv3 License** (<https://ai.meta.com/resources/models-and-libraries/dinov3-license/>) |
 | **BiRefNet**, which cuts out the pictures | <https://huggingface.co/ZhengPeng7/BiRefNet> | MIT |
 
 The Trellis2 generator also uses two small ComfyUI nodes of NPC Forge's own (`npcgen/comfy_extensions/`, MIT like the rest of this code;
@@ -183,5 +218,5 @@ Universal, meshoptimizer, lit and others), vendored in `web/vendor/model-viewer/
 
 The animated scene stage uses three.js 0.183.0 (MIT), including its GLTFLoader and geometry/skeleton helpers. The local
 copies are in `web/vendor/three/` with `LICENSE.txt`. Scene background images are drawn with the picture engine chosen in
-Models (Qwen-Image 2512, Apache-2.0, unless another is picked or the Mage-Flow fallback is on); the licence of the model that
+Models (Qwen-Image 2512, Apache-2.0, unless another is picked or the built-in fallback is on); the licence of the model that
 drew a picture still applies to it, and the scene's record names that engine.

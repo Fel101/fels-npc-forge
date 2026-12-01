@@ -1,37 +1,41 @@
 """Picture engines: which model draws a picture from text (an image engine) or changes an existing one (an edit engine).
 
-  mage          Mage-Flow and Mage-Flow-Edit, built in (npcgen.comfy.t2i_graph / edit_graph). What every prompt in this app was tuned
-                on, light on memory, and what a picture is drawn with when another engine cannot draw it AND the "engine_fallback" option
-                is on. Not the default since 2026-10-13: its licence is unclear (docs/licences.md).
+  moss          MOSS-Image and its edit LoRA, built in (npcgen.comfy.t2i_graph / edit_graph). Apache-2.0 (docs/licences.md).
+                What a picture is drawn with when another engine cannot draw it AND the "engine_fallback" option is on; the
+                fallback is off by default, so a big engine that cannot draw fails with its reason instead.
   zimage        Z-Image Turbo, text to image. 8 steps, the fastest (about 16 s a portrait on a 32 GB card). It pulls hard toward
                 famous characters (2026-09-23): a 40-year-old Black woman pirate captain with long curly hair came out as Jack
                 Sparrow, a man, in 17 of 17 draws (4 seeds, and rewording the hair, removing the hat, changing the heritage or
-                stressing "woman" did not help; only hair tied up in a bun did). Mage-Flow, Qwen Image 2.1 and Qwen-Image 2512
+                stressing "woman" did not help; only hair tied up in a bun did). MOSS-Image, Qwen Image 2.1 and Qwen-Image 2512
                 drew her correctly from the same prompt, 6 of 6. Kept as an option with that warning on it.
   qwen2512      Qwen-Image 2512 with the 4-step Lightning LoRA, text to image. About 30 s. The default image engine (Apache-2.0).
   qwen21        Qwen Image 2.1, text to image. No accelerator LoRA exists for it yet, so 25 steps; about 30 s.
   qwen2511      Qwen-Image-Edit 2511 with the 4-step Lightning LoRA, edit. Real whole bodies and natural poses; about 35 s. The default
                 edit engine (Apache-2.0).
-                Walk cycle, side by side with Mage-Flow-Edit on one character (2026-09-23, 4 directions x 4 frames): the character
-                stayed identical in all 16 frames but the legs barely moved (leg movement 0.09 / 0.18 / 0.10 down / side / up;
-                about 0.3 is a real walk), where Mage-Flow-Edit moved them more (0.15 / 0.64 / 0.15) but lost the coat in two
+                Walk cycle, side by side on one character (2026-09-23, 4 directions x 4 frames, before this engine changed): Qwen kept the
+                character identical in all 16 frames but the legs barely moved (leg movement 0.09 / 0.18 / 0.10 down / side /
+                up; about 0.3 is a real walk), where Mage-Flow-Edit moved them more (0.15 / 0.64 / 0.15) but lost the coat in two
                 side frames. The whole clip took about 14.5 min with the model kept loaded, and free RAM stayed at 38.8-39.1 GB.
   qwen21_edit   Qwen Image 2.1 Edit. Comparable to qwen2511 but about 2.2x slower.
+  sensenova     SenseNova U1.6, text to image and edit, in one 8B checkpoint plus an 8-step LoRA. Apache-2.0. Its self-correction
+                loop draws, reads its own picture and corrects it (up to 5 passes of 8 steps, about 30 s). Needs about 18 GB of VRAM.
+  ming          Ming Image 0.2 Design, text to image and edit. MIT. A 6B design model (posters, layouts, lettering) with an 18 GB
+                text encoder: about 30 s, but the heaviest engine here at about 30 GB of VRAM.
 
 The graphs are transcribed from ComfyUI workflows, where each one was measured (same nodes, samplers, shift and
 LoRA). They are built in Python rather than filled in from JSON so an edit can take one to three references: animation frames
-send the drawn pose, the front sprite and the side view together. Every non-Mage engine runs at cfg 1, so it ignores negative
-prompts: the positive wording is all that steers it.
+send the drawn pose, the front sprite and the side view together. Every non-MOSS engine runs at cfg 1, so it ignores negative
+prompts: the positive wording is all that steers it. MOSS-Image runs at cfg 2.5 (4.0 for the edit LoRA) and does use them.
 
 MEMORY. The Qwen models are about 20 GB plus an 8-9 GB text encoder: one picture peaks near 29 GB of VRAM and 30 GB of RAM on this
 PC (32 GB card, 62 GB RAM). Left loaded between pictures while other things ran, the RAM crept up until Windows paged and the PC
 froze (twice). So a big engine runs the careful way:
-  - ComfyUI is told to unload everything whenever the weights change (Mage to Qwen, Qwen 2.1 to Qwen 2511, Qwen back to Mage...),
-    and a big picture does not start until enough RAM and VRAM are free;
+  - ComfyUI is told to unload everything whenever the weights change (MOSS-Image to Qwen, Qwen 2.1 to Qwen 2511, Qwen back to
+    MOSS-Image...), and a big picture does not start until enough RAM and VRAM are free;
   - the same big engine drawing picture after picture (a walk cycle is 14 of them) stays loaded, but only while at least
     KEEP_LOADED_FREE_RAM_MB of RAM stays free; below that it is unloaded and the full start check runs again;
   - while a picture runs, a watchdog reads the free RAM, the VRAM and the time every 2 s: on the first sign of trouble the
-    picture is interrupted, ComfyUI unloads everything, and that picture is drawn with Mage-Flow instead (with a note saying why)
+    picture is interrupted, ComfyUI unloads everything, and that picture is drawn with MOSS-Image instead (with a note saying why)
     when the "engine_fallback" option is on; with it off (the default) the picture fails and says why;
   - when the job queue has stayed empty for gpu "unload_idle_seconds" (2 minutes), ComfyUI is told to unload (Jobs calls
     release());
@@ -46,7 +50,8 @@ import time
 from PIL import Image
 
 from . import gpu, hardware
-from .comfy import Cancelled, ComfyError, beat, edit_graph, t2i_graph
+from .comfy import (Cancelled, ComfyError, MING_STEPS, SENSENOVA_STEPS, beat, edit_graph, ming_edit, ming_t2i,
+                    sensenova_edit, sensenova_t2i, t2i_graph)
 
 START_FREE_RAM_MB = 36000       # a Qwen picture needs about 30 GB of RAM: it does not start with less than this free ...
 START_FREE_VRAM_MB = 29000      # ... and the 32 GB card must be mostly free (an LLM or TTS left on it forces a dangerous spill)
@@ -55,15 +60,20 @@ ABORT_FREE_RAM_MB = 8000        # a running picture is cancelled if the free RAM
 VRAM_FULL = 0.985               # VRAM this full for VRAM_FULL_SECONDS in a row = spilling into system memory = a crawl
 VRAM_FULL_SECONDS = 30
 MAX_SECONDS = 420               # a picture takes well under a minute (Qwen 2.1: about 100 s); this is only the stall limit
-MAX_BIG_MEGAPIXELS = 1.1        # the sizes the big engines were measured at; larger requests are drawn at this and scaled up
+MAX_BIG_MEGAPIXELS = 2.0        # the sizes the big engines were measured at; larger requests are drawn at this and scaled up.
+                                # Raised from 1.1 on 2026-11-30: High quality asks 1.57 MP (sprite) and 2.36 MP (portrait), and at
+                                # 1.1 both were drawn smaller and upscaled, which is where the "soft" full-body pictures came from.
+                                # A 2 MP run needs more free VRAM than the 1.1 MP measurements below; an engine that cannot get it
+                                # refuses with its own message rather than drawing something worse.
 FILES_CACHE_SECONDS = 30
 
 # which ComfyUI model folder holds what a loader node names
 _LOADERS = {"UNETLoader": ("diffusion_models", "unet_name"), "CLIPLoader": ("text_encoders", "clip_name"),
-            "VAELoader": ("vae", "vae_name"), "LoraLoaderModelOnly": ("loras", "lora_name")}
+            "VAELoader": ("vae", "vae_name"), "LoraLoaderModelOnly": ("loras", "lora_name"),
+            "CheckpointLoaderSimple": ("checkpoints", "ckpt_name")}
 
 _sleep, _clock = time.sleep, time.monotonic      # tests replace these
-_LOADED = {}                                      # ComfyUI endpoint -> the weights it holds ("mage", an engine's weights, or None)
+_LOADED = {}                                      # ComfyUI endpoint -> the weights it holds ("moss", an engine's weights, or None)
 _FILES = {}                                       # (endpoint, folder) -> (time, [file names])
 class EngineError(ComfyError):
     """This engine cannot make the picture now (files missing, not enough memory, stalled). The message is safe to show.
@@ -89,8 +99,8 @@ _STRICT = threading.local()
 @contextlib.contextmanager
 def strict(on=True):
     """While on, a picture engine that cannot draw (not enough memory, a stall, missing files) fails with its reason instead
-    of Mage-Flow drawing the picture in its place. Mage-Flow can be a licence the work may not use (its README says research
-    only), so the fallback is off unless the "engine_fallback" option turns it on (the default since 2026-10-13)."""
+    of MOSS-Image drawing the picture in its place. The fallback is off unless the "engine_fallback" option turns it on
+    (the default since 2026-10-13)."""
     before = getattr(_STRICT, "on", False)
     _STRICT.on = bool(on)
     try:
@@ -228,8 +238,11 @@ def qwen21_edit(refs, prompt, negative, seed, steps, size=None, megapixels=1.0):
 
 # ---- the engines ---------------------------------------------------------------------------------------------------------------
 # weights: engines with the same weights share them in memory (switching between them needs no unload)
+BUILT_IN = "moss"           # the engine with no "build": drawn by t2i_graph / edit_graph, and what a fallback draws with
+RENAMED = {"mage": BUILT_IN}  # Mage-Flow was the built-in engine before 1.2: a config.json, page or script that names it gets MOSS-Image
 IMAGE_ENGINES = {
-    "mage": {"label": "Mage-Flow (built in)", "note": "What the prompts were tuned on. About 20 s, light on memory."},
+    "moss": {"label": "MOSS-Image (built in)", "note": "Apache-2.0. About 25 s, needs about 13 GB of VRAM. Draws from plain language: "
+             "the prompts here were written for Mage-Flow, so check a few pictures after switching."},
     "zimage": {"label": "Z-Image Turbo", "build": zimage_t2i, "steps": 8, "weights": "zimage",
                "min_free_ram_mb": 32000, "min_free_vram_mb": 21000,
                "note": "The fastest (about 16 s), natural, varied faces. Needs about 21 GB of free VRAM. Pulls hard toward famous "
@@ -241,10 +254,20 @@ IMAGE_ENGINES = {
                        "only (see NOTICE.md)."},
     "qwen2512": {"label": "Qwen-Image 2512 + Lightning", "build": qwen2512_t2i, "steps": 4, "weights": "qwen2512",
                  "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB,
-                 "note": "Filmic and natural, about 30 s. The heaviest: needs about 29 GB of free VRAM."},
+                 "note": "Filmic and natural, about 30 s. Needs about 29 GB of free VRAM."},
+    "sensenova": {"label": "SenseNova U1.6", "build": sensenova_t2i, "steps": SENSENOVA_STEPS, "weights": "sensenova",
+                  "min_free_ram_mb": 27000, "min_free_vram_mb": 19000,
+                  "note": "Apache-2.0. Draws, reads its own picture and corrects it (up to 5 passes of 8 steps), about 30 s. "
+                          "Needs about 18 GB of VRAM. It was trained at about 4 megapixels, so a small canvas is off-distribution: "
+                          "check its portraits."},
+    "ming": {"label": "Ming Image 0.2 Design", "build": ming_t2i, "steps": MING_STEPS, "weights": "ming",
+             "min_free_ram_mb": 30000, "min_free_vram_mb": 30500,
+             "note": "MIT. A design model (posters, layouts, lettering), 12 steps, about 30 s. The heaviest here: its text "
+                     "encoder alone is 18 GB, so it needs about 30 GB of free VRAM."},
 }
 EDIT_ENGINES = {
-    "mage": {"label": "Mage-Flow-Edit (built in)", "note": "What the prompts, animation checks and model sheet were tuned on. Fast."},
+    "moss": {"label": "MOSS-Image Edit (built in)", "note": "Apache-2.0. The edit LoRA, about 30 s at cfg 4.0. Needs about 13 GB of VRAM. "
+             "Keep the instruction to what should change: the LoRA was trained on that phrasing."},
     "qwen2511": {"label": "Qwen-Image-Edit 2511 + Lightning", "build": qwen2511_edit, "steps": 4, "weights": "qwen2511",
                  "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB, "max_refs": 3,
                  "note": "Real whole bodies and natural poses, about 35 s a picture. Needs about 29 GB of free VRAM. In a walk it "
@@ -254,6 +277,14 @@ EDIT_ENGINES = {
                     "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB, "max_refs": 3,
                     "note": "Keeps faces well but about 100 s a picture: slow for animation. Needs about 29 GB of free VRAM. "
                             "Research licence: non-commercial use only (see NOTICE.md)."},
+    "sensenova": {"label": "SenseNova U1.6 Edit", "build": sensenova_edit, "steps": SENSENOVA_STEPS, "weights": "sensenova",
+                  "min_free_ram_mb": 27000, "min_free_vram_mb": 19000, "max_refs": 3,
+                  "note": "Apache-2.0. The same self-correction loop on the reference picture, about 30 s. Needs about 18 GB of "
+                          "VRAM. The reference is read at the canvas it is drawn on, so a small canvas loses detail."},
+    "ming": {"label": "Ming Image 0.2 Design Edit", "build": ming_edit, "steps": MING_STEPS, "weights": "ming",
+             "min_free_ram_mb": 30000, "min_free_vram_mb": 30500, "max_refs": 3,
+             "note": "MIT. Edits against up to three references (the model itself takes eight), 12 steps, about 30 s. Needs about "
+                     "30 GB of free VRAM: the heaviest engine."},
 }
 
 
@@ -265,9 +296,9 @@ def choices():
 
 
 def clean(value, kind):
-    """A known engine id of this kind, else 'mage' (like an unknown sprite mode falls back to 'auto')."""
+    """A known engine id of this kind, else 'moss' (like an unknown sprite mode falls back to 'auto')."""
     table = IMAGE_ENGINES if kind == "image" else EDIT_ENGINES
-    return value if isinstance(value, str) and value in table else "mage"
+    return value if isinstance(value, str) and value in table else "moss"
 
 
 def required_files(graph):
@@ -375,7 +406,7 @@ def _unload(comfy):
 
 def release(comfy):
     """Unload a big engine if one is loaded (called when the job queue has stayed empty for a while). Never raises."""
-    if _LOADED.get(_endpoint(comfy)) not in (None, "mage"):
+    if _LOADED.get(_endpoint(comfy)) not in (None, "moss"):
         _free(comfy)
         _LOADED[_endpoint(comfy)] = None
 
@@ -385,8 +416,8 @@ def loaded(comfy):
 
 
 def _leave_big_engine(comfy):
-    """Before a Mage-Flow picture: a big engine still in memory would leave no room for it."""
-    if _LOADED.get(_endpoint(comfy)) not in (None, "mage"):
+    """Before a MOSS-Image picture: a big engine still in memory would leave no room for it."""
+    if _LOADED.get(_endpoint(comfy)) not in (None, "moss"):
         _free(comfy)
         _LOADED[_endpoint(comfy)] = None
         _wait_idle(comfy)
@@ -446,7 +477,7 @@ def _run_big_locked(comfy, spec, graph, cancel):
         if free_ram < need_ram or free_vram < need_vram:
             raise EngineError(f"not enough free memory ({free_ram // 1024} GB RAM and {free_vram // 1024} GB VRAM free; about "
                               f"{need_ram // 1024} GB RAM and {need_vram // 1024} GB VRAM needed). Close other programs that use "
-                              "the GPU (LM Studio, TTS) or pick Mage-Flow.", transient=True, code="low_memory")
+                              "the GPU (LM Studio, TTS) or pick MOSS-Image.", transient=True, code="low_memory")
     _LOADED[here] = None                                  # unknown until this picture has finished cleanly
     try:
         try:
@@ -543,9 +574,16 @@ def _resized(png, size):
 
 
 # ---- the two entry points every step uses ------------------------------------------------------------------------------------------
+def _built_in_image(comfy, prompt, negative, width, height, seed, cancel):
+    """The built-in engine (MOSS-Image), with its own tuned steps and cfg rather than the caller's. Its label goes with the
+    picture: one with no engine recorded was drawn by Mage-Flow, the built-in engine before 1.2 (npcgen/licences.py)."""
+    png = comfy.run(t2i_graph(comfy.models, prompt, negative, width, height, seed), cancel)
+    return png, {"engine": IMAGE_ENGINES[BUILT_IN]["label"]}
+
+
 def image(comfy, engine_id, prompt, negative, width, height, seed, steps, cfg, cancel=None):
-    """Text to image. Returns (png, meta): meta is {} for Mage-Flow, {"engine": label} for another engine, and
-    {"engine_note": why} when that engine could not draw it and Mage-Flow did instead."""
+    """Text to image. Returns (png, meta): meta is {"engine": label} of the engine that drew it, with {"engine_note": why} as
+    well when the chosen engine could not draw it and MOSS-Image did instead."""
     spec = IMAGE_ENGINES.get(engine_id)
     if spec and "build" in spec:
         try:
@@ -559,16 +597,22 @@ def image(comfy, engine_id, prompt, negative, width, height, seed, steps, cfg, c
             if refused:
                 raise refused from None
             note = f"{spec['label']} could not draw it: {e}"
-        png, _ = image(comfy, "mage", prompt, negative, width, height, seed, steps, cfg, cancel)
-        return png, {"engine_note": note}
+        png, meta = _built_in_image(comfy, prompt, negative, width, height, seed, cancel)
+        return png, {**meta, "engine_note": note}
     _leave_big_engine(comfy)
-    return comfy.run(t2i_graph(comfy.models, prompt, negative, width, height, seed, steps, cfg), cancel), {}
+    return _built_in_image(comfy, prompt, negative, width, height, seed, cancel)
+
+
+def _built_in_edit(comfy, refs, prompt, seed, cfg, megapixels, size, negative, cancel):
+    """The built-in engine (MOSS-Image's edit LoRA), with its own tuned steps and cfg rather than the caller's, and its label."""
+    png = comfy.run(edit_graph(comfy.models, refs, prompt, seed, megapixels=megapixels, size=size, negative=negative), cancel)
+    return png, {"engine": EDIT_ENGINES[BUILT_IN]["label"]}
 
 
 def edit(comfy, engine_id, refs, prompt, seed, steps, cfg, megapixels=1.0, size=None, negative="", like=None, cancel=None):
     """Instruction edit of one to three references (ComfyUI image names). size=(w, h) forces the output size; size=None keeps
     the first reference's shape at `megapixels` (`like` is that reference's pixel size, which the big engines need to match
-    Mage-Flow's output size exactly). Returns (png, meta) like image()."""
+    MOSS-Image's output size exactly). Returns (png, meta) like image()."""
     refs = [refs] if isinstance(refs, str) else list(refs)
     spec = EDIT_ENGINES.get(engine_id)
     if spec and "build" in spec:
@@ -587,8 +631,7 @@ def edit(comfy, engine_id, refs, prompt, seed, steps, cfg, megapixels=1.0, size=
             if refused:
                 raise refused from None
             note = f"{spec['label']} could not draw it: {e}"
-        png, _ = edit(comfy, "mage", refs, prompt, seed, steps, cfg, megapixels, size, negative, like, cancel)
-        return png, {"engine_note": note}
+        png, meta = _built_in_edit(comfy, refs, prompt, seed, cfg, megapixels, size, negative, cancel)
+        return png, {**meta, "engine_note": note}
     _leave_big_engine(comfy)
-    graph = edit_graph(comfy.models, refs, prompt, seed, steps, cfg, megapixels=megapixels, size=size, negative=negative)
-    return comfy.run(graph, cancel), {}
+    return _built_in_edit(comfy, refs, prompt, seed, cfg, megapixels, size, negative, cancel)

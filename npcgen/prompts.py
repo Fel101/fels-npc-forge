@@ -1,4 +1,4 @@
-"""Build Mage-Flow prompts for each NPC asset from the NPC record and an art-style preset."""
+"""Build picture prompts for each NPC asset from the NPC record and an art-style preset."""
 import re
 
 from . import morphology as morphology_mod
@@ -13,13 +13,18 @@ VIEWS = {
     "three_quarter": "three-quarter view, slightly turned",
     "side": "side profile view",
 }
+# The pose the full-body sprite asks for. A plain "standing" came out with the arms at the sides (the figure was
+# about 0.27 as wide as it was tall), and the sheet's gentler 30-degree wording only reached 0.31 on SenseNova; this
+# stronger one measured 0.65 (a real A-pose, hands clear of the hips) on the same character and engine, 2026-11-30.
+A_POSE = ("in a wide A-pose: both arms held straight and raised about 45 degrees away from the body, "
+          "so the hands are well clear of the hips and a clear triangular gap shows between each arm and the waist")
 PINKISH = ("pink", "magenta", "purple", "violet", "fuchsia", "rose", "lilac", "mauve", "lavender")
 GREENISH = ("green", "teal", "lime", "mint", "olive", "emerald", "turquoise")
 BLUEISH = ("blue", "navy", "cobalt", "indigo", "cyan", "azure")
 # occupations that say nothing about how someone looks, so they stay out of the image prompt
 SILENT_OCCUPATIONS = {"job seeker", "stay-at-home parent", "retiree", "retired settler", "wandering traveler"}
 # The shared builds, worded by what a head-and-shoulders picture can show and put before the age. "stocky build" in the middle
-# of the list drew the same slim man as no build at all (Qwen Image 2.1 and Mage-Flow, 2026-09-23); "a stocky, broad-shouldered,
+# of the list drew the same slim man as no build at all (Qwen Image 2.1, 2026-09-23); "a stocky, broad-shouldered,
 # thick-necked 24-year-old man" drew him visibly broader, and heavyset and slim came out different again. Other builds (a
 # setting's own, or typed in) keep the old "<build> build" wording further on.
 BUILD_LOOKS = {"slim": "slim, narrow-shouldered", "athletic": "athletic, fit", "stocky": "stocky, broad-shouldered, thick-necked",
@@ -93,7 +98,7 @@ def upper_body(outfit):
 FRAMINGS = {"bust": "Head and shoulders portrait of", "half": "Waist-up portrait of", "full": "Full-length portrait of"}
 
 # Where the frame ends, said once more after the look and the pose: "Head and shoulders portrait of" at the start is not enough by itself. Measured 2026-10-13 (six characters, four picture engines, body points
-# found with SDPose) this sentence took more of the arms and hips out of the picture on top of what the wider outfit filter did (elbows showing: Mage-Flow 3 in 6 -> 2, Qwen-Image 2512 1 -> 0,
+# found with SDPose) this sentence took more of the arms and hips out of the picture on top of what the wider outfit filter did (elbows showing: Qwen-Image 2512 1 -> 0,
 # Qwen Image 2.1 5 -> 3 with its wrists 3 -> 0 and hips 2 -> 1; Z-Image no change), with both shoulders still in and the face at 24-30% of the height, which the head step's centred 61% crop needs.
 # It says what is in the picture and never that the picture "cuts" the body (a wording that did made Qwen draw a seam across the chest).
 FRAMING_ENDS = {"bust": "Framed from the top of the head to just below the collarbones; nothing below the chest is in the picture."}
@@ -395,7 +400,7 @@ def sprite(npc, style, setting=None, key="magenta", view="front"):
                  'no environment, objects, street or city visible. ') if style.get("sprite_isolated") else ""
     flat_end = f' The background is empty solid {key} across the entire canvas.' if style.get("sprite_flat_background") else ""
     pos = (f'{isolation}{style["style"]}. Full-body standing character sprite, {VIEWS[view]}, entire figure visible from head to toe '
-           f'including shoes, centered, of {describe(npc, style, setting)}. The {noun} has {_expression(npc)}. '
+           f'including shoes, {A_POSE}, centered, of {describe(npc, style, setting)}. The {noun} has {_expression(npc)}. '
            f'{KEY_PHRASES[key]}, no floor, no shadow.{flat_end}')
     return {"positive": pos, "negative": _negative(style, setting,
             ", ".join(p for p in ("cut-off feet, ground shadow", style.get("sprite_negative")) if p))}
@@ -420,7 +425,7 @@ def sprite_edit(npc, style, key="magenta", view="front"):
     outfit = complete_outfit(npc)
     below = f" The complete outfit, everything below the shoulders included, is: {outfit}." if outfit else ""
     pos = (f'Show the same {_who(npc)} in a full-body standing view, head to toe including shoes, {VIEWS[view]}, '
-           f'on {KEY_PHRASES[key]} with no floor and no shadow. {keep_phrase(npc.get("freeform"))}, '
+           f'{A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep_phrase(npc.get("freeform"))}, '
            f'and keep the exact same {style["edit_name"]} art style, line style and color palette.{below}')
     return {"positive": pos, "negative": _edit_negative(style)}
 

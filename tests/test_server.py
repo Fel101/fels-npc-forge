@@ -237,9 +237,9 @@ def test_config_lists_settings_styles_and_expressions(api):
     assert {"a_pose", "relaxed"} <= {p["id"] for p in cfg["sheet"]["poses"]}
 
 
-def test_config_lists_the_picture_engines_with_mage_flow_first(api):
+def test_config_lists_the_picture_engines_with_the_built_in_engine_first(api):
     _, cfg = api("GET", "/api/config")
-    assert [e["id"] for e in cfg["engines"]["image"]][0] == "mage" and [e["id"] for e in cfg["engines"]["edit"]][0] == "mage"
+    assert [e["id"] for e in cfg["engines"]["image"]][0] == "moss" and [e["id"] for e in cfg["engines"]["edit"]][0] == "moss"
     assert {"zimage", "qwen21", "qwen2512"} <= {e["id"] for e in cfg["engines"]["image"]}
     assert {"qwen2511", "qwen21_edit"} <= {e["id"] for e in cfg["engines"]["edit"]}
     assert all(e["label"] and e["note"] for kind in cfg["engines"].values() for e in kind)
@@ -257,7 +257,7 @@ def test_config_carries_the_licence_list_for_every_model_the_page_offers(api):
     offered += [f"three_d:{e['id']}" for e in cfg["engines"]["three_d"]]
     assert [s for s in offered if s not in lic["by_selector"]] == []
     assert by_id[lic["by_selector"]["image:qwen2512"]]["effective"] == "yes" and by_id[lic["by_selector"]["image:qwen21"]]["effective"] == "no"
-    assert by_id[lic["by_selector"]["image:mage"]]["effective"] == "unclear"
+    assert by_id[lic["by_selector"]["image:moss"]]["effective"] == "yes"
 
 
 def test_a_characters_licence_report_and_its_rating_in_the_library_list(api):
@@ -571,9 +571,9 @@ def test_the_scene_background_follows_the_models_choice_the_page_sends_and_a_mis
     monkeypatch.setattr(api.app.jobs, "submit_scene_background", lambda scene_id, options=None: seen.append((scene_id, options)) or {"id": "job"})
     assert api("POST", "/api/scenes/scene-one/background")[0] == 200
     assert seen[-1][1]["image_model"] == "qwen2512" and seen[-1][1]["engine_fallback"] is False       # the app's defaults when the page names nothing
-    status, out = api("POST", "/api/scenes/scene-one/background", {"options": {"image_model": "mage", "engine_fallback": True}})
+    status, out = api("POST", "/api/scenes/scene-one/background", {"options": {"image_model": "moss", "engine_fallback": True}})
     assert status == 200 and out["job"] == {"id": "job"}
-    assert seen[-1][0] == "scene-one" and seen[-1][1]["image_model"] == "mage" and seen[-1][1]["engine_fallback"] is True
+    assert seen[-1][0] == "scene-one" and seen[-1][1]["image_model"] == "moss" and seen[-1][1]["engine_fallback"] is True
     status, out = api("POST", "/api/scenes/scene-one/background", {"options": {"image_model": "qwen25122"}})
     assert status == 400 and "unknown image engine 'qwen25122'" in out["error"] and len(seen) == 2
 

@@ -205,7 +205,7 @@ core.S.library = [{ id: 'a', commercial: 'no' }, { id: 'b', commercial: 'none' }
 // the words after a model's name in a drop-down
 assert.equal(view.optionTag('image:qwen21'), ' · non-commercial');
 assert.equal(view.optionTag('image:zimage'), ' · commercial OK');
-assert.equal(view.optionTag('image:mage'), ' · not cleared');
+assert.equal(view.optionTag('image:moss'), ' · commercial OK');
 assert.equal(view.optionTag('three_d:trellis2'), ' · commercial, with conditions');
 assert.equal(view.optionTag('voice:breeze'), ' · non-commercial');
 assert.equal(view.optionTag('image:no-such-engine'), '');
@@ -220,7 +220,7 @@ assert.match(textOf(note), /Details/);
 assert.equal(view.licenceNote('image:no-such-engine'), null);
 assert.ok(find(view.licenceNote('image:zimage'), el => el.className.includes('licence ok')));
 assert.ok(find(view.licenceNote('three_d:trellis2'), el => el.className.includes('licence accent')));
-assert.ok(find(view.licenceNote('image:mage'), el => el.className.includes('licence warn')));
+assert.ok(find(view.licenceNote('image:moss'), el => el.className.includes('licence ok')));
 
 // the badge on a character's header and the dot on a Library card
 const badge = view.commercialBadge({ id: 'a' });

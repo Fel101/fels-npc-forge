@@ -60,8 +60,13 @@ PARTS = (
     {"id": "3d:pixal3d", "what": "3D models with Pixal3D", "licence": "three_d:pixal3d", "nodes": ("head",)},
     {"id": "3d:trellis2", "what": "3D models with Trellis2", "licence": "three_d:trellis2", "nodes": ("trellis2",),
      "packs": ("trellis2",)},
-    {"id": "mage", "what": "Mage-Flow, the engine NPC Forge's prompts were first tuned on", "licence": "image:mage",
-     "note": "Microsoft released Mage-Flow for research, not for products or services, so NPC Forge never picks it for you."},
+    # Not measured for the tiers (docs/hardware.md), so no size picks these for you: each is there to install when you want it.
+    {"id": "moss", "what": "MOSS-Image, the built-in engine: draws and edits in about 13 GB", "licence": "image:moss",
+     "note": "The prompts were first tuned on Mage-Flow, the built-in engine before it: check a few pictures."},
+    {"id": "image:sensenova", "what": "Pictures and edits with SenseNova U1.6", "licence": "image:sensenova"},
+    {"id": "image:ming", "what": "Pictures and edits with Ming Image 0.2 Design", "licence": "image:ming",
+     "note": "Its text encoder alone is 18 GB: it needs about 30 GB of free VRAM."},
+    {"id": "3d:idol", "what": "3D models in colour with Idol", "licence": "three_d:idol"},
 )
 NODES = {      # NPC Forge's own ComfyUI nodes (scripts/install_pixal_head_node.py installs them by hand)
     "head": {"name": "NPC Forge Pixal3D head-texture node", "source": EXTENSIONS / "npcforge_pixal_head_texture.py",
@@ -118,10 +123,10 @@ def part(part_id):
 
 def part_files(part_id, models=None):
     """[(ComfyUI folder, file name)] a part's engine loads, read from the engine itself (npcgen/engines.py, npcgen/three_d.py)."""
-    if part_id == "mage":
+    if part_id == "moss":
         names = {**comfymod.DEFAULT_MODELS, **(models or {})}
-        return [("diffusion_models", names["unet_t2i"]), ("diffusion_models", names["unet_edit"]),
-                ("text_encoders", names["clip"]), ("vae", names["vae"])]
+        return [("diffusion_models", names["unet"]), ("text_encoders", names["clip"]), ("vae", names["vae"]),
+                ("loras", names["edit_lora"])]
     kind, key = part_id.split(":", 1)
     if kind == "3d":
         return list(three_d.GENERATORS[key]["files"])

@@ -1,6 +1,6 @@
 # Which models may be used for work you sell
 
-NPC Forge draws, edits, voices and builds with models other people made, and each model has its own licence. Some allow commercial use, some forbid it, and one (the built-in Mage-Flow, which was the default until 2026-10-13) says two different things. The program keeps **one list** of them, `data/licences.json`, and shows what it says everywhere you choose a model. This page says what the list holds, how a rating is worked out, how a character gets one, and how to keep it current. None of it is legal advice; the list says so too.
+NPC Forge draws, edits, voices and builds with models other people made, and each model has its own licence. Some allow commercial use, some forbid it, and one (Mage-Flow, the built-in engine before 1.2) said two different things. The program keeps **one list** of them, `data/licences.json`, and shows what it says everywhere you choose a model. This page says what the list holds, how a rating is worked out, how a character gets one, and how to keep it current. None of it is legal advice; the list says so too.
 
 ## Where you see it
 
@@ -29,7 +29,7 @@ An entry is a **creator** (what it makes is part of a character: a picture, a vo
 
 `licences.check(npc)` reads what the character's records say made each thing:
 
-- every picture records the label of its engine (`assets.portrait.engine`, the sprite, each expression, each model-sheet view, and the animation frames' `engines`). **No label means Mage-Flow drew it**, and so does a picture with an `engine_note`: that note means the chosen engine could not draw it and Mage-Flow did instead;
+- every picture records the label of its engine (`assets.portrait.engine`, the sprite, each expression, each model-sheet view, and the animation frames' `engines`). MOSS-Image, the built-in engine since 1.2, records its label like the others, and a picture with an `engine_note` as well was drawn by it because the chosen engine could not. **No label means Mage-Flow drew it**: the built-in engine before 1.2 recorded none, and before 1.2 an `engine_note` without a label meant the same;
 - the 3D model records its generator (`engine_id`), whether it was imported or is a designed body, the upscaler a sharper face used, and the helpers behind the clean-up steps that ran;
 - the voice, its reference and every spoken line record their engine.
 
@@ -48,10 +48,13 @@ Animation manifests rate the engines that drew the frames in the exported direct
 | | Rating | Why |
 |---|---|---|
 | Z-Image Turbo, Qwen-Image 2512 (+ Lightning), Qwen-Image-Edit 2511 (+ Lightning) | commercial use allowed | Apache-2.0 |
+| SenseNova U1.6 (and its 8-step LoRA) | commercial use allowed | Apache-2.0 for the checkpoint and the LoRA; its optional prompt enhancer is a separate model and is left off |
+| Ming Image 0.2 Design | commercial use allowed | MIT for the checkpoint, its Ling-mini text encoder and the VAE |
 | **Qwen Image 2.1** and Qwen Image 2.1 Edit | **non-commercial only** | Qwen Research License |
-| Mage-Flow and Mage-Flow-Edit (built in; not the default since 2026-10-13) | **not cleared** | the licence file is MIT; Microsoft's README says research only, not for products or services |
+| Mage-Flow and Mage-Flow-Edit (built in before 1.2; pictures made then) | **not cleared** | the licence file is MIT; Microsoft's README says research only, not for products or services |
+| MOSS-Image and MOSS-Image Edit (built in since 1.2; never the default) | **commercial use allowed** | Apache-2.0 for the checkpoints, the Qwen3.5-9B text encoder and the FLUX.2 VAE; the edit LoRA is Apache-2.0 too |
 | Hunyuan3D v2.1 | with conditions | not licensed in the EU, UK and South Korea; a very large product needs Tencent's approval |
-| Pixal3D, Trellis2 | with conditions | MIT, but they read DINOv3 (Meta's licence: no military or weapons uses) |
+| Pixal3D, Trellis2, Idol | with conditions | MIT / Apache-2.0, but they read DINOv3 (Meta's licence: no military or weapons uses) |
 | A 3D model you import | not cleared | it keeps whatever licence it came with |
 | Qwen3-TTS, Kokoro, Chatterbox, VoxCPM2 | commercial use allowed | Apache-2.0 / MIT |
 | **Breeze TTS 2** | **non-commercial only** | BreezeBlue Research and Non-Commercial License |
@@ -59,20 +62,20 @@ Animation manifests rate the engines that drew the frames in the exported direct
 | **4x-UltraSharp** | **non-commercial only** | CC BY-NC-SA 4.0 |
 | The animation library and the Body Designer's body data | commercial use allowed | CC0 |
 
-**Is Qwen fine as the default for commercial work?** Yes, and since 2026-10-13 it is the default. Qwen-Image 2512 draws and Qwen-Image-Edit 2511 edits (both Apache-2.0), with no quiet Mage-Flow fallback: a picture that Qwen cannot draw (memory short, a file missing) fails and says why, instead of Mage-Flow drawing it and the character being rated by Mage-Flow too. Qwen Image **2.1** is a different model with a non-commercial licence: do not pick it for work you sell. Mage-Flow is the one that is not cleared, and it is still used in two places:
+**Is Qwen fine as the default for commercial work?** Yes, and since 2026-10-13 it is the default. Qwen-Image 2512 draws and Qwen-Image-Edit 2511 edits (both Apache-2.0), with no quiet fallback: a picture that Qwen cannot draw (memory short, a file missing) fails and says why, instead of the built-in engine drawing it. Qwen Image **2.1** is a different model with a non-commercial licence: do not pick it for work you sell. The built-in engine (MOSS-Image, Apache-2.0) is fine for commercial work too; it is used in two places:
 
-- when you pick it in Models (the picker says so), or switch on **Let Mage-Flow draw when the chosen model cannot** (`engine_fallback`);
-- by anything that names it, such as `--image-model mage`.
+- when you pick it in Models (the picker says so), or switch on **Let MOSS-Image draw when the chosen model cannot** (`engine_fallback`);
+- by anything that names it, such as `--image-model moss`.
 
 The Scenes tab's 3D stage backgrounds follow the same choice as every other picture (Qwen-Image 2512 by default, since 2026-10-14; they used to be always Mage-Flow), and a scene's picture is marked with the engine that drew it.
 
-A PC that has not the Qwen files, or wants the lighter Mage-Flow back for everything, says so once in `config.json` (the setting is described in [game-clients.md](game-clients.md)); the page then follows it as well, because the server publishes its defaults to the page:
+A PC that has not the Qwen files, or wants the lighter built-in engine back for everything, says so once in `config.json` (the setting is described in [game-clients.md](game-clients.md)); the page then follows it as well, because the server publishes its defaults to the page:
 
 ```json
-{ "options": { "image_model": "mage", "edit_model": "mage", "engine_fallback": true } }
+{ "options": { "image_model": "moss", "edit_model": "moss", "engine_fallback": true } }
 ```
 
-A browser that saved the old defaults (Mage-Flow for both, fallback on) is moved to the new ones once, the first time it loads the page; a model chosen on purpose is kept.
+A browser that saved the old defaults (the built-in engine for both, fallback on) is moved to the new ones once, the first time it loads the page; a model chosen on purpose is kept, and one that named Mage-Flow is moved to MOSS-Image.
 
 ## Keeping the list current
 

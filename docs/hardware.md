@@ -19,8 +19,8 @@ any model. A request through the API or MCP that names no model gets them too (`
 
 Not on 24 or 16 GB: model sheets and walk cycles (at 24 GB a picture crawled past NPC Forge's 420 s limit, which stops
 it), and so neither Trellis2 nor Pixal3D, which build a 3D model from the model sheet's four views. Not on 16 GB:
-Qwen-Image 2512 portraits, which came out black. The built-in Mage-Flow (its licence is not cleared) ran at its usual
-speed on all three. On every tier the pictures need the whole card to run at their usual speed, so the Your PC box
+Qwen-Image 2512 portraits, which came out black. Mage-Flow, the built-in engine when this was measured (its licence is not
+cleared; MOSS-Image replaced it in 1.2 and has not been measured here yet), ran at its usual speed on all three. On every tier the pictures need the whole card to run at their usual speed, so the Your PC box
 suggests keeping One model at a time on.
 
 **Set up ComfyUI**, in the same box, ticks what a tier makes and installs its model files after a yes: 59.0 GB for 16 GB,

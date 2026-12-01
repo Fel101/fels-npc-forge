@@ -462,7 +462,7 @@ class Animator:
         return tuple(q["anim"]), q["anim_steps"]
 
     def _edit(self, job, refs, pr, seed, steps, size):
-        """One edit with the job's edit engine. When that engine could not draw it (Mage-Flow did), the reason is left in
+        """One edit with the job's edit engine. When that engine could not draw it (the built-in one did), the reason is left in
         job.cache["engine_note"] for the step."""
         png, used = engines.edit(self.comfy, job.options.get("edit_model"), refs, pr["positive"], seed, steps, self.cfg["edit_cfg"],
                                  size=size, negative=pr["negative"], cancel=job.cancel)

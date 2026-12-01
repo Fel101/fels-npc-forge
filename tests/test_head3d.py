@@ -438,7 +438,7 @@ def head_world(tmp_path, monkeypatch):
 
     def job(**options):
         return types.SimpleNamespace(npc_id=npc_id, id="j1", cancel=threading.Event(), cache={}, ref=None,
-                                     options={"quality": "standard", "seed": None, "edit_model": "mage", **options})
+                                     options={"quality": "standard", "seed": None, "edit_model": "moss", **options})
 
     def step(kind, key=None, **options):
         j = job(**options)
@@ -457,7 +457,7 @@ def test_the_front_close_up_is_drawn_from_the_portrait_and_stored_with_what_made
     w.step("head_view", "front")
     assert len(w.drawn) == 1 and w.drawn[0]["size"] == (1024, 1024) and "straight from the front" in w.drawn[0]["prompt"]
     assert "relaxed neutral expression" in w.drawn[0]["prompt"] and "open mouth" in w.drawn[0]["negative"]
-    assert w.drawn[0]["engine"] == "mage" and w.comfy.uploads["%s_head_reference.png" % w.npc_id]
+    assert w.drawn[0]["engine"] == "moss" and w.comfy.uploads["%s_head_reference.png" % w.npc_id]
     meta = w.lib.get(w.npc_id)["assets"]["head_3d"]
     view = meta["views"]["front"]
     assert view["file"] == "head_3d/front.png" and view["from"] == "portrait" and view["expression"] == "neutral"

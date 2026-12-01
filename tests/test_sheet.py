@@ -8,7 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from npcgen import anim, config, export, roll, service, sheet
-from npcgen.comfy import DEFAULT_MODELS, ComfyError
+from npcgen.comfy import DEFAULT_MODELS, ComfyError, graph_seed, graph_size
 from npcgen.jobs import Jobs
 from npcgen.library import Library
 
@@ -191,7 +191,7 @@ class FakeComfy:
 
     def run(self, graph, cancel=None):
         self.graphs.append(graph)
-        size = (graph["4"]["inputs"]["width"], graph["4"]["inputs"]["height"])          # ComfyUI draws what it is asked for
+        size = graph_size(graph) or (576, 1152)                                  # ComfyUI draws what it is asked for
         return png(figure_on("white", int(size[1] * 0.55) + 40 * len(self.graphs), x=size[0] // 4, width=size[0] // 4, colour=(200, 80, 40), size=size))
 
 
@@ -225,7 +225,7 @@ def test_a_full_sheet_is_drawn_aligned_stitched_and_recorded(world, data):
     assert Image.open(lib.resolve(npc_id, "sheet/sheet.png")).size == (5 * w + 4 * sheet.GAP, h)
     assert all(lib.resolve(npc_id, f"sheet/{v}.png").exists() and lib.resolve(npc_id, f"sheet/raw/{v}.png").exists() for v in sheet.VIEWS)
     assert len(fake.uploads) == 1                                                       # the sprite went up once for all five views
-    assert len({g["5"]["inputs"]["seed"] for g in fake.graphs}) == 5                    # every view has its own seed
+    assert len({graph_seed(g) for g in fake.graphs}) == 5                              # every view has its own seed
     heights = [meta["views"][v]["height"] for v in sheet.FULL_BODY]
     assert len(set(heights)) > 1                                                        # the stand-in drew them different sizes...
     for v in sheet.FULL_BODY:                                                           # ...and the aligned files are all the same height

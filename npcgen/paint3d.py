@@ -251,6 +251,31 @@ def _primitive_mesh(glb, prim, world):
     return pos, nrm, tri
 
 
+def vertex_colours(glb):
+    """(positions, colours, triangles) of every primitive that carries COLOR_0, in world space.
+
+    A generator that writes colour straight onto its vertices (Idol, via SplatToMesh) has no UVs and no
+    texture, so the usual paint path cannot read it. Colours are per vertex; a primitive with no COLOR_0 is skipped.
+    Returns ([], [], []) when no primitive has one, the caller's signal that the model is truly colourless.
+    """
+    pos_l, col_l, tri_l, count = [], [], [], 0
+    for prim, world in _scene_primitives(glb):
+        attrs = prim["attributes"]
+        if "COLOR_0" not in attrs:
+            continue
+        pos, _nrm, tri = _primitive_mesh(glb, prim, world)
+        col = glb.accessor(attrs["COLOR_0"]).astype(np.float64)
+        if col.shape[1] == 3:                       # glTF allows RGB or RGBA; the painter only wants colour
+            col = np.concatenate([col, np.ones((len(col), 1))], axis=1)
+        col_l.append(col[:, :3])
+        pos_l.append(pos)
+        tri_l.append(tri + count)
+        count += len(pos)
+    if not pos_l:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    return np.concatenate(pos_l), np.concatenate(col_l), np.concatenate(tri_l)
+
+
 def textured_primitives(glb, with_primitive=False):
     """(positions, normals, uvs, triangles, base colour image index) for each primitive, in world space; with_primitive
     adds the primitive's own glTF entry at the end."""

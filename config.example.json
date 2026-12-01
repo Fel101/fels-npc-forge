@@ -4,7 +4,7 @@
   "host": "127.0.0.1",
   "port": 8766,
   "library_dir": "library",
-  "_options": "What a request that names no engine gets. The defaults are Qwen-Image 2512 and Qwen-Image-Edit 2511 (Apache-2.0, about 29 GB of VRAM). For a smaller card use the built-in Mage-Flow: {\"image_model\": \"mage\", \"edit_model\": \"mage\", \"engine_fallback\": true}, but read its licence note in NOTICE.md first.",
+  "_options": "What a request that names no engine gets. The defaults are Qwen-Image 2512 and Qwen-Image-Edit 2511 (Apache-2.0, about 29 GB of VRAM). For a smaller card use the built-in MOSS-Image (Apache-2.0, about 13 GB): {\"image_model\": \"moss\", \"edit_model\": \"moss\", \"engine_fallback\": true}.",
   "options": {
     "image_model": "qwen2512",
     "edit_model": "qwen2511",

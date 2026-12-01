@@ -2,6 +2,50 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.2.0 (2026-12-01)
+
+A new built-in picture engine, two more picture engines and a 3D generator that makes colour.
+
+### What changed for you
+
+- **The built-in picture engine is now MOSS-Image** (Apache-2.0), in place of Mage-Flow, whose authors released it for
+  research only. MOSS-Image draws and, with its edit LoRA, edits, in about 13 GB of VRAM. It is still not the default:
+  Qwen-Image 2512 and Qwen-Image-Edit 2511 are. The prompts were first tuned on Mage-Flow, so check a few pictures when you
+  pick it. A page, a `config.json` or a script that had chosen Mage-Flow gets MOSS-Image, and other choices stay as they
+  were.
+- **Pictures drawn before 1.2 keep their licence badge.** Mage-Flow's pictures recorded no engine, so a picture with none is
+  still counted as Mage-Flow's (not cleared). MOSS-Image records its name on every picture it draws, including one it draws
+  because the chosen engine could not.
+- **Two more picture engines: SenseNova U1.6 and Ming Image 0.2 Design.** Pick them in Models like the others; the defaults
+  do not change. **SenseNova U1.6** (Apache-2.0) draws, reads its own picture and corrects it, up to five passes of eight
+  steps, in about 30 s and about 18 GB of VRAM. It was trained at about 4 megapixels, so check its smaller pictures. **Ming
+  Image 0.2 Design** (MIT) is a design model for posters, layouts and lettering that also draws ordinary pictures in 12
+  steps. Its text encoder alone is 18 GB, so it needs about 30 GB of free VRAM, more than any other engine here. Both
+  leave their templates' prompt enhancer off, so the wording NPC Forge builds reaches the model as written.
+- **A new 3D generator: Idol.** Sperid Labs' fine-tune of TripoSplat (Apache-2.0) makes shape **and colour** from a single
+  picture, where Hunyuan3D and Trellis2 make shape only, in about 1-2 minutes. Its colour is on the mesh's vertices, so the
+  clean-up now carries vertex colour into the texture and lets the pictures refine it; a model with no colour of its own
+  still gets the blank texture it always had. Choose it in Models (**Idol**, `--three-d-model idol`), with **Idol detail**
+  (draft or standard) and **Idol picture** (the model sheet's front or the sprite). It reads DINOv3, so it carries that
+  licence's conditions ([licences](docs/licences.md)).
+- **Set up ComfyUI** offers MOSS-Image, SenseNova U1.6, Ming Image 0.2 Design and Idol, each pinned to its exact files. No
+  card size ticks them for you: they were not measured on the smaller cards.
+- **3D models start from the model sheet's front picture.** Hunyuan3D and Idol default to the sheet's straight-on front
+  picture, made first if missing: the shape then lines up with the side and back pictures, so painting it from them works
+  much better. The full-body sprite stays selectable for either.
+- **The full-body sprite stands in an A-pose**, arms raised about 45 degrees and hands well clear of the hips. A plain
+  standing sprite came out about 0.27 as wide as it was tall and left a 3D generator to guess the arms; the same character
+  and engine measured 0.65 with the new wording.
+- **High quality pictures are drawn at their size.** The big engines now draw up to 2 megapixels (it was 1.1), so High
+  quality's 1.57 MP sprite is no longer drawn smaller and scaled up. A 2 MP picture needs more free VRAM; an engine that
+  cannot get it says so instead of drawing something worse.
+
+### For other programs
+
+API 53. The built-in engine's id is `moss` (a request or `config.json` that names `mage` gets it), with `sensenova`, `ming` and the
+`idol` 3D generator, and `GET /api/config` adds `three_d_idol_sources` and `three_d_idol_qualities`
+([API](docs/api.md#changes)).
+
 ## 1.1.1 (2026-11-27)
 
 Fixes after 1.1.0, and NPC Forge now waits for the other Fel's Studio apps before it takes the graphics card.

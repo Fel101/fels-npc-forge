@@ -165,9 +165,12 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
             keys = hand_points = skin = hand_pixels = None     # and the model keeps its own hands
         report["hands_found_seconds"] = round(time.monotonic() - started, 1)
         check()
-    blank = unwrap.needs_texture(model)
-    if blank:
-        if not views:
+    # A model with no UV texture has to be unwrapped whatever colour it carries: unwrapping is what turns colour on the
+    # vertices (Idol) into a texture the painter and the game version can use.
+    needs = unwrap.needs_texture(model)
+    blank = needs and not unwrap.carries_colour(model)
+    if needs:
+        if blank and not views:
             raise unwrap.UnwrapError("A model with no colour of its own is painted from the turnaround pictures: make the model sheet first")
         started = time.monotonic()
         model = unwrap.unwrap(model, report, **({"cancel": cancel} if cancel is not None else {}))
@@ -178,7 +181,7 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
         model = eyes_mod.smooth(model, eyes, report)
         report["eyes"]["seconds"] = round(time.monotonic() - started, 1)
         check()
-    if views and (closeups or eyes) and not blank:
+    if views and (closeups or eyes) and needs:
         started = time.monotonic()
         model = headdetail.head_layout(model, report, **({"cancel": cancel} if cancel is not None else {}))
         report["head_layout"]["seconds"] = round(time.monotonic() - started, 1)

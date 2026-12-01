@@ -11,7 +11,7 @@ too small for an edit model to redraw faithfully), edited, made small again, and
 redrew right round them) are put back into the original, so everything else in the picture is exactly as it was. The character's own
 pictures are never touched; the copies are kept beside them (sheet/no_glasses/) and recorded on the model.
 
-The job's own Edit model does it (Models card). Measured on Laura, both took the glasses off cleanly: Mage-Flow-Edit (built in) redrew
+The job's own Edit model does it (Models card). Measured on Laura, both took the glasses off cleanly: the built-in engine redrew
 0.6% of the head crop and kept her face as it was, Qwen-Image-Edit 2511 redrew 12% (the eyes too, with liner), whole-picture edits of
 either changed the face noticeably, which is why only the head crop is edited and only what changed is put back.
 """
@@ -23,13 +23,13 @@ from PIL import Image, ImageFilter
 from . import engines, paint3d, three_d
 from .comfy import ComfyError
 
-ENGINE = "mage"                # the edit model when the job names none (engines.EDIT_ENGINES): the built-in one
+ENGINE = "moss"                # the edit model when the job names none (engines.EDIT_ENGINES): the built-in one
 ZOOM = 3                       # the head crop is made this many times larger for the edit model
 THRESHOLD = 28                 # of 255: how different an edited pixel has to be from the original to count as redrawn (the glasses, the eyes)
 GROW = 14                      # pixels (at the picture's size) the redrawn area is grown by: a lens rim the edit left faintly behind is within it
 FAINT = 6                      # of 255: inside that area, an edited pixel that differs by more than this replaces the original
 FEATHER = 3.0                  # pixels: the edge of the replaced area is blurred by this much
-MIN_REDRAWN = 0.002            # of the head crop: less than this redrawn in the front picture means the glasses are still on (Mage-Flow-Edit: 0.006)
+MIN_REDRAWN = 0.002            # of the head crop: less than this redrawn in the front picture means the glasses are still on
 DIR = "sheet/no_glasses"
 
 PROMPT = ("Take the glasses off this character. Keep everything else exactly the same: the same face with the same eyes, the same hair, "

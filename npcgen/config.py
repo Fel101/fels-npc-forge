@@ -20,10 +20,10 @@ DEFAULTS = {
     # Required when binding beyond loopback. The browser uses HTTP Basic authentication (user: npcforge).
     # Prefer NPCGEN_AUTH_TOKEN over storing it in config.json.
     "auth_token": "",
-    "models": {},          # override any of unet_t2i / unet_edit / clip / vae (see comfy.DEFAULT_MODELS)
-    "cfg": 5.0,            # text-to-image guidance (Mage-Flow base default)
-    "edit_cfg": 3.5,       # lower than 5.0: keeps the reference's art style from drifting when editing
-    "sheet_cfg": 3.5,      # guidance for the model-sheet views (see docs/model-sheet.md)
+    "models": {},          # override any of unet / clip / vae / edit_lora (see comfy.DEFAULT_MODELS)
+    "cfg": 2.5,            # text-to-image guidance (MOSS-Image's own default; the template's faster setting)
+    "edit_cfg": 4.0,       # MOSS-Image's edit LoRA wants a real cfg: 4.0 keeps identity without inventing jewellery
+    "sheet_cfg": 4.0,      # guidance for the model-sheet views (see docs/model-sheet.md)
     "library_dir": "library",
     # A deleted character is moved to the library's .trash folder (GET /api/trash, POST /api/trash/<id>/restore) and removed for
     # good after trash_days days (0 keeps everything). A picture that is drawn again does not lose the one it replaces: the last
@@ -31,16 +31,16 @@ DEFAULTS = {
     # the same way: the last model_history of them (0 keeps none; a picture-made model with its skeleton takes 60 to 140 MB).
     "library": {"trash_days": 30, "picture_history": 6, "model_history": 2},
     "voice": {},          # Forge-local audio tools, such as optional alignment. Speech uses Voice Lab.
-    # One model on the GPU at a time (npcgen/gpu.py): before a different model loads (Mage-Flow to Mage-Flow-Edit, a picture
+    # One model on the GPU at a time (npcgen/gpu.py): before a different model loads (MOSS-Image to MOSS-Image-Edit, a picture
     # to a voice...), everything is unloaded and the card must read at most idle_vram_mb in use within wait_seconds.
     # Slower (models reload more often) but the GPU is never shared. false = the older, faster sharing rules.
     "gpu": {"one_model_at_a_time": True, "unload_external_models": True, "idle_vram_mb": 2048,
             "wait_seconds": 90, "unload_idle_seconds": 120},
     # What a request that does not name an option gets, over the built-in defaults (npcgen/service.py default_options). The built-in
-    # defaults draw with Qwen-Image 2512 and edit with Qwen-Image-Edit 2511 (both Apache-2.0) and, since 2026-10-13, do not let Mage-Flow
-    # draw a picture those cannot ("engine_fallback": false: it fails with the reason). A PC without the Qwen files, or one that wants the
-    # lighter built-in engine back, sets them here once, e.g. {"image_model": "mage", "edit_model": "mage", "engine_fallback": true}:
-    # Mage-Flow is the model whose licence is unclear (see NOTICE.md), so keep the fallback off for work that must be commercial-use.
+    # defaults draw with Qwen-Image 2512 and edit with Qwen-Image-Edit 2511 (both Apache-2.0) and, since 2026-10-13, do not let the
+    # built-in engine draw a picture those cannot ("engine_fallback": false: it fails with the reason). A PC without the Qwen files, or
+    # one that wants the lighter built-in engine back, sets them here once, e.g. {"image_model": "moss", "edit_model": "moss",
+    # "engine_fallback": true}: MOSS-Image is Apache-2.0 too (see NOTICE.md).
     "options": {},
     # The job worker's watchdog (npcgen/jobs.py): a step with no sign of life for stall_minutes is stopped; one that was told to
     # stop and has not within cancel_grace_seconds is given up on and the queue moves on; a GPU hand-off that failed is tried again

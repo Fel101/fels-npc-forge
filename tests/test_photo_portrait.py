@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from npcgen import config, jobs as jobsmod, media, prompts, roll, service
-from npcgen.comfy import DEFAULT_MODELS
+from npcgen.comfy import DEFAULT_MODELS, graph_size
 from npcgen.jobs import DEFAULT_OPTIONS, Jobs
 from npcgen.library import Library
 
@@ -179,7 +179,7 @@ def test_with_no_source_photo_the_portrait_step_is_unchanged(world):
     seen = {}
     jobsmod.add_portrait_engine(lambda **ctx: seen.update(ctx) or None)     # takes nothing, just observes
     job, step, meta, data_bytes = draw()
-    assert data_bytes == media.label(FROM_SCRATCH, ['Mage-Flow']) and "source" not in meta and comfy.uploads == []
+    assert data_bytes == media.label(FROM_SCRATCH, ['MOSS-Image (built in)']) and "source" not in meta and comfy.uploads == []
     assert seen["npc"]["profile"]["first_name"] == "Mara"
 
 
@@ -190,11 +190,11 @@ def test_a_source_photo_is_edited_instead_of_generated_from_scratch(world):
     seen = {}
     jobsmod.add_portrait_engine(lambda **ctx: seen.update(ctx) or None)
     job, step, meta, data_bytes = draw()
-    assert data_bytes == media.label(FROM_PHOTO, ['Mage-Flow-Edit']) and meta["source"] == "photo"
+    assert data_bytes == media.label(FROM_PHOTO, ['MOSS-Image Edit (built in)']) and meta["source"] == "photo"
     assert seen == {}, "PORTRAIT_ENGINES must not be consulted for a photo-sourced portrait"
     assert len(comfy.uploads) == 1 and comfy.uploads[0][0] == f"{npc_id}_source_photo.png"
     w, h = config.DEFAULTS["quality"]["standard"]["portrait"]
-    assert (comfy.graphs[-1]["4"]["inputs"]["width"], comfy.graphs[-1]["4"]["inputs"]["height"]) == (w, h)
+    assert graph_size(comfy.graphs[-1]) == (w, h)
     uploaded_name = f"npc_generator/{npc_id}_source_photo.png [temp]"
     assert comfy.graphs[-1]["20"]["inputs"]["image"] == uploaded_name, "the graph must reference the uploaded PHOTO, not the (nonexistent) portrait"
 

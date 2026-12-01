@@ -53,8 +53,24 @@ def test_the_tiers_need_what_the_measurements_allow():
     assert comfy_setup.tier_parts("24") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21"]
     assert comfy_setup.tier_parts("32") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21", "3d:pixal3d",
                                             "3d:trellis2"]
-    assert not any("mage" in comfy_setup.tier_parts(t) for t in ("16", "24", "32"))      # research only: never picked for you
+    optional = ("moss", "image:sensenova", "image:ming", "3d:idol")                         # not measured for the tiers
+    assert not any(part in comfy_setup.tier_parts(t) for part in optional for t in ("16", "24", "32"))
     assert comfy_setup.tier_parts(None) == comfy_setup.tier_parts("none") == []
+
+
+def test_the_new_engines_are_offered_with_the_files_their_graphs_load():
+    files = {part: comfy_setup.part_files(part) for part in ("moss", "image:sensenova", "image:ming", "3d:idol")}
+    assert files["moss"] == [("diffusion_models", "moss_image_sft_int8_convrot.safetensors"),
+                             ("text_encoders", "qwen3.5_9b_w4a8_gptq.safetensors"), ("vae", "flux2-vae_small.safetensors"),
+                             ("loras", "moss_image_edit_lora_rank_64_bf16.safetensors")]
+    assert set(files["image:sensenova"]) == {("checkpoints", "sensenova_u1.6_8b_mot_int8_convrot.safetensors"),
+                                             ("loras", "sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors")}
+    assert ("text_encoders", "ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors") in files["image:ming"]
+    assert ("diffusion_models", "idol_fp16.safetensors") in files["3d:idol"]
+    for part, names in files.items():
+        for folder, name in names:
+            assert comfy_setup.pin(folder, name), (part, folder, name)                          # every file is pinned
+    assert not any(row["repo"] == "Comfy-Org/Mage-Flow" for row in comfy_setup.manifest()["files"])
 
 
 def test_the_node_install_script_and_the_helper_copy_the_same_nodes():

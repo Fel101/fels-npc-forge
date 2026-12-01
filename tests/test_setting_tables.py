@@ -331,6 +331,6 @@ def test_no_art_style_describes_proportions_in_heads(data):
     """Chibi's prompt said "super-deformed proportions about two heads tall". Z-Image Turbo, which runs at cfg 1 and so never
     sees the "multiple people" in the negative prompt, read it literally: a second head or a second person behind the character
     in 4 of 6 portraits (same prompt and seeds, 2026-09-23). Worded as "an oversized head on a tiny body" it was 0 of 6, and
-    Mage-Flow's chibi portraits and full-body sprites came out the same as before at the same seeds."""
+    the chibi portraits and full-body sprites came out the same as before at the same seeds."""
     for style_id, style in data["styles"].items():
         assert "heads tall" not in style["style"] and "two heads" not in style["style"], style_id

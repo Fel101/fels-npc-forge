@@ -261,10 +261,10 @@ def test_a_request_is_checked():
 
 def test_best_quality_pins_the_engines_and_otherwise_the_models_settings_are_used():
     cfg = config.DEFAULTS
-    best = items.clean_options({"image_model": "mage", "edit_model": "mage", "seed": "7", "reroll": True}, cfg)
+    best = items.clean_options({"image_model": "moss", "edit_model": "moss", "seed": "7", "reroll": True}, cfg)
     assert best["best"] is True and (best["image_model"], best["edit_model"]) == ("zimage", "qwen2511") and best["seed"] == 7 and best["reroll"]
     mine = items.clean_options({"best": False, "image_model": "zimage", "edit_model": "bogus", "three_d_quality": "low"}, cfg)
-    assert mine["best"] is False and (mine["image_model"], mine["edit_model"], mine["three_d_quality"]) == ("zimage", "mage", "low")
+    assert mine["best"] is False and (mine["image_model"], mine["edit_model"], mine["three_d_quality"]) == ("zimage", "moss", "low")
     assert items.clean_options(None, cfg)["quality"] == "standard"
     with pytest.raises(ValueError, match="whole number"):
         items.clean_options({"seed": "lots"}, cfg)
@@ -276,8 +276,8 @@ def test_without_best_an_engine_that_is_not_named_is_the_apps_default_one():
     plain = items.clean_options({"best": False}, cfg)
     assert (plain["image_model"], plain["edit_model"]) == ("qwen2512", "qwen2511")
     assert items.clean_options({"best": False, "image_model": None, "edit_model": ""}, cfg)["image_model"] == "qwen2512"
-    configured = items.clean_options({"best": False}, {**cfg, "options": {"image_model": "mage", "edit_model": "mage"}})
-    assert (configured["image_model"], configured["edit_model"]) == ("mage", "mage")
+    configured = items.clean_options({"best": False}, {**cfg, "options": {"image_model": "moss", "edit_model": "moss"}})
+    assert (configured["image_model"], configured["edit_model"]) == ("moss", "moss")
     named = items.clean_options({"best": False, "image_model": "zimage"}, cfg)
     assert (named["image_model"], named["edit_model"]) == ("zimage", "qwen2511")
 

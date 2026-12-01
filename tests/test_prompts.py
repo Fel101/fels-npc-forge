@@ -209,7 +209,7 @@ def test_a_freeform_character_is_not_dressed_by_the_sprite_edit(data):
 
 
 def test_the_build_leads_the_description_so_a_portrait_shows_it(data):
-    """'stocky build' in the middle of the list drew a slim man on Qwen Image 2.1 and Mage-Flow; worded up front by what a
+    """'stocky build' in the middle of the list drew a slim man on Qwen Image 2.1; worded up front by what a
     head-and-shoulders picture shows ("stocky, broad-shouldered, thick-necked"), it drew him visibly broader (2026-09-23)."""
     style = data["styles"]["semi_real"]
     stocky = roll.roll_npc(data, "modern", {"gender": "male"}, {"appearance.build": "stocky", "profile.age": 24}, seed=1)
@@ -223,7 +223,7 @@ def test_the_build_leads_the_description_so_a_portrait_shows_it(data):
 
 
 def test_only_the_manga_style_is_turned_grey(data):
-    """Its words ask for no colour, yet a character described in colour came out coloured on Z-Image and Mage-Flow alike
+    """Its words ask for no colour, yet a character described in colour came out coloured on Z-Image
     (2026-09-25), so its finished pictures are turned grey after the cut-out (keying.grey_image)."""
     grey = [sid for sid, style in data["styles"].items() if style.get("monochrome")]
     assert grey == ["manga"]

@@ -1,4 +1,4 @@
-"""Minimal ComfyUI HTTP client plus the Mage-Flow graph builders (stdlib only)."""
+"""Minimal ComfyUI HTTP client plus the built-in graph builders (MOSS-Image, SenseNova U1.6, Ming Image 0.2 Design)."""
 import errno
 import hashlib
 import json
@@ -15,12 +15,23 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# MOSS-Image (Apache-2.0, see NOTICE.md). One 5B checkpoint draws and, with the edit LoRA, edits; the text encoder is a
+# Qwen3.5-9B and the VAE is FLUX.2 small. The two graphs mirror the ComfyUI "MOSS-Image: Text to Image" and
+# "MOSS-Image: Image Edit" templates, transcribed to the same node ids and settings.
 DEFAULT_MODELS = {
-    "unet_t2i": "mage_flow_int8_convrot.safetensors",
-    "unet_edit": "mage_flow_edit_int8_convrot.safetensors",
-    "clip": "qwen3vl_4b_bf16.safetensors",
-    "vae": "mage_flow_vae_bf16.safetensors",
+    "unet": "moss_image_sft_int8_convrot.safetensors",
+    "clip": "qwen3.5_9b_w4a8_gptq.safetensors",
+    "vae": "flux2-vae_small.safetensors",
+    "edit_lora": "moss_image_edit_lora_rank_64_bf16.safetensors",
 }
+
+# MOSS-Image sampling: the templates' own values (the t2i template trades the official 50 steps / cfg 3 for 25 / 2.5).
+MOSS_STEPS = 25
+MOSS_CFG = 2.5
+MOSS_EDIT_STEPS = 30
+MOSS_EDIT_CFG = 4.0
+MOSS_EDIT_FORMAT = "Moss-Image-Edit"   # the layout the edit LoRA was trained with; any other value drifts identity
+MOSS_SLG_LAYERS = "22"                 # skip-layer guidance on the negative branch, the layer the templates ship
 
 
 class ComfyError(RuntimeError):
@@ -285,8 +296,8 @@ class Comfy:
         except ComfyError as e:
             return {"online": False, "error": str(e), "missing": []}
         missing = []
-        for folder, key in (("diffusion_models", "unet_t2i"), ("diffusion_models", "unet_edit"),
-                            ("text_encoders", "clip"), ("vae", "vae")):
+        for folder, key in (("diffusion_models", "unet"), ("text_encoders", "clip"), ("vae", "vae"),
+                            ("loras", "edit_lora")):
             try:
                 have = self.get_json(f"/models/{folder}", timeout=10)
             except ComfyError:
@@ -479,59 +490,303 @@ def _format_exec_error(status):
     return "ComfyUI reported a failed run"
 
 
-# ---- graph builders -------------------------------------------------------
-def _loaders(models, unet_key):
+# ---- graph builders -------------------------------------------------------------------------------
+def _moss_loaders(models):
+    """The three loader nodes both MOSS-Image graphs start with (node ids 1-3)."""
     return {
-        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": models[unet_key], "weight_dtype": "default"}},
-        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": models["clip"], "type": "mage", "device": "default"}},
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": models["unet"], "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": models["clip"], "type": "moss_image", "device": "default"}},
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": models["vae"]}},
     }
 
 
-def _sample_and_decode(seed, steps, cfg):
-    return {
-        "5": {"class_type": "KSampler", "inputs": {
-            "model": ["1", 0], "positive": ["4", 0], "negative": ["4", 1], "latent_image": ["4", 2],
-            "seed": int(seed), "steps": int(steps), "cfg": float(cfg),
-            "sampler_name": "euler", "scheduler": "simple", "denoise": 1}},
-        "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["3", 0]}},
-        "7": {"class_type": "PreviewImage", "inputs": {"images": ["6", 0]}},
-    }
+def _moss_slg(model):
+    """Skip-layer guidance on the negative branch, the one extra both MOSS-Image templates ship."""
+    return {"class_type": "SkipLayerGuidanceDiTSimple", "inputs": {
+        "model": model, "double_layers": "", "single_layers": MOSS_SLG_LAYERS, "start_percent": 0.0, "end_percent": 1.0}}
 
 
-def t2i_graph(models, prompt, negative, width, height, seed, steps=30, cfg=5.0):
-    """Text-to-image, mirroring the user's image_mage_flow_t2i_int8 workflow."""
-    g = _loaders(models, "unet_t2i")
-    g["4"] = {"class_type": "TextEncodeMageFlowEdit", "inputs": {
-        "clip": ["2", 0], "vae": ["3", 0], "prompt": prompt, "negative_prompt": negative,
+def t2i_graph(models, prompt, negative, width, height, seed, steps=MOSS_STEPS, cfg=MOSS_CFG):
+    """Text-to-image, mirroring the user's image_moss_image_t2i workflow (MOSS-Image SFT, no edit LoRA).
+
+    `negative` is the model's recommended line ("nsfw, worst quality, bad anatomy, watermark, jpeg artifact"). MOSS-Image
+    runs at a real cfg, so unlike the cfg-1 engines it does use the negative branch.
+    """
+    g = _moss_loaders(models)
+    g["4"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}}
+    g["5"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": negative}}
+    g["6"] = {"class_type": "EmptyFlux2LatentImage", "inputs": {
         "width": int(width), "height": int(height), "batch_size": 1}}
-    g.update(_sample_and_decode(seed, steps, cfg))
+    g["8"] = _moss_slg(["1", 0])
+    g["9"] = {"class_type": "KSampler", "inputs": {
+        "model": ["8", 0], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0],
+        "seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+        "sampler_name": "er_sde", "scheduler": "simple", "denoise": 1}}
+    g["10"] = {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}}
+    g["11"] = {"class_type": "PreviewImage", "inputs": {"images": ["10", 0]}}
     return g
 
 
-def edit_graph(models, image, prompt, seed, steps=30, cfg=5.0, megapixels=1.0, size=None, negative=""):
-    """Instruction edit of one or more reference images, mirroring the image_mage_flow_edit_int8 workflow.
+_LATENT_NODES = ("EmptyFlux2LatentImage", "EmptySD3LatentImage", "EmptyLatentImage", "EmptyHiDreamO1LatentImage")
 
-    `image` is a ComfyUI image name, or a list of them for multi-reference editing (Mage-Flow-Edit takes up to 16;
-    1-3 work best). All references are resized to the output size by the encoder, so pass references that already
-    share the output's aspect ratio. size=None keeps the first (rescaled) reference's size; size=(w, h) forces it.
+
+def graph_size(graph):
+    """(width, height) a text-to-image or edit graph will draw at: the literal size when it is baked in, else None when the
+    graph follows a reference's shape (only ComfyUI knows that). The latent node is found by its class, so a caller can ask
+    whichever builder made the graph rather than assume its node ids."""
+    latent = next((n for n in graph.values() if n.get("class_type") in _LATENT_NODES), None)
+    if latent is None:
+        return None
+    width, height = latent["inputs"]["width"], latent["inputs"]["height"]
+    if isinstance(width, list) or isinstance(height, list):
+        return None
+    return int(width), int(height)
+
+
+def graph_seed(graph):
+    """The seed the graph will draw with, whichever of the builders made it: a KSampler's own seed, or the noise node a
+    custom sampler (Ming's SamplerCustomAdvanced) draws from."""
+    for node in graph.values():
+        if node.get("class_type") == "KSampler":
+            return node["inputs"]["seed"]
+    for node in graph.values():
+        if node.get("class_type") == "RandomNoise":
+            return node["inputs"]["noise_seed"]
+    return None
+
+
+def graph_prompt(graph):
+    """The positive prompt text the graph encodes, whichever of the builders made it (the negative is the other encoder,
+    which an edit graph has two of)."""
+    for node in graph.values():
+        kind = node.get("class_type")
+        if kind in ("CLIPTextEncode", "TextEncodeMOSSImageEdit", "TextEncodeMingImageEdit"):
+            text = node["inputs"].get("prompt") or node["inputs"].get("text")
+            if text:
+                return text
+    return None
+
+
+def edit_graph(models, image, prompt, seed, steps=MOSS_EDIT_STEPS, cfg=MOSS_EDIT_CFG, megapixels=1.0, size=None, negative=""):
+    """Instruction edit of one or more reference images, mirroring the image_moss_image_edit workflow.
+
+    `image` is a ComfyUI image name, or a list of them (the edit LoRA takes up to four; 1-3 work best). Each reference is
+    scaled to the output size and encoded into the prompt node as reference latents, so pass references that already share
+    the output's aspect ratio. size=None keeps the first (rescaled) reference's size; size=(w, h) forces it.
     """
     refs = [image] if isinstance(image, str) else list(image)
-    g = _loaders(models, "unet_edit")
+    g = _moss_loaders(models)
+    g["4"] = {"class_type": "LoraLoaderModelOnly", "inputs": {
+        "model": ["1", 0], "lora_name": models["edit_lora"], "strength_model": 1.0}}
     encoder_inputs = {}
     for j, name in enumerate(refs):
         load_id, scale_id = str(20 + 2 * j), str(21 + 2 * j)
         g[load_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
         g[scale_id] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
             "image": [load_id, 0], "upscale_method": "lanczos", "megapixels": float(megapixels), "resolution_steps": 16}}
-        encoder_inputs[f"images.image_{j + 1}"] = [scale_id, 0]
+        encoder_inputs[f"images.image_{j}"] = [scale_id, 0]
     if size is None:
         g["10"] = {"class_type": "GetImageSize", "inputs": {"image": ["21", 0]}}
         width, height = ["10", 0], ["10", 1]
     else:
         width, height = int(size[0]), int(size[1])
-    g["4"] = {"class_type": "TextEncodeMageFlowEdit", "inputs": {
-        "clip": ["2", 0], "vae": ["3", 0], **encoder_inputs, "prompt": prompt,
-        "negative_prompt": negative, "width": width, "height": height, "batch_size": 1}}
-    g.update(_sample_and_decode(seed, steps, cfg))
+    g["11"] = {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}}
+    g["12"] = {"class_type": "TextEncodeMOSSImageEdit", "inputs": {
+        "clip": ["2", 0], "vae": ["3", 0], "prompt": prompt, "edit_format": MOSS_EDIT_FORMAT, "image_strength": 1.0,
+        **encoder_inputs}}
+    g["13"] = {"class_type": "TextEncodeMOSSImageEdit", "inputs": {
+        "clip": ["2", 0], "vae": ["3", 0], "prompt": negative, "edit_format": MOSS_EDIT_FORMAT, "image_strength": 1.0,
+        **encoder_inputs}}
+    g["14"] = _moss_slg(["4", 0])
+    g["15"] = {"class_type": "KSampler", "inputs": {
+        "model": ["14", 0], "positive": ["12", 0], "negative": ["13", 0], "latent_image": ["11", 0],
+        "seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+        "sampler_name": "euler", "scheduler": "normal", "denoise": 1}}
+    g["16"] = {"class_type": "VAEDecode", "inputs": {"samples": ["15", 0], "vae": ["3", 0]}}
+    g["17"] = {"class_type": "PreviewImage", "inputs": {"images": ["16", 0]}}
     return g
+
+
+# ---- SenseNova U1.6 and Ming Image 0.2 Design ---------------------------------------------------------------------
+# Both are transcribed from the ComfyUI templates "SenseNova U1.6: Text to Image / Image Edit" and "Ming Image 0.2 Design:
+# Text to Image / Image Edit", with the prompt enhancer left out: the wording NPC Forge builds goes to the model as written
+# (the enhancer would rewrite it, and its own text encoder is another 16-18 GB on the card).
+SENSENOVA_CHECKPOINT = "sensenova_u1.6_8b_mot_int8_convrot.safetensors"
+SENSENOVA_LORA = "sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors"
+SENSENOVA_PASSES = 5          # the self-correction loop: it draws, reads its own picture and corrects, up to this many times
+SENSENOVA_STEPS = 8           # ... one 8-step pass each (the 8-step LoRA), so about 40 steps in all rather than 250
+SENSENOVA_CFG = 1.0
+MING_UNET = "ming_image_0.2_design_int8_convrot.safetensors"
+MING_CLIP = "ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors"
+MING_VAE = "ming_image_vae_bf16.safetensors"
+MING_STEPS = 12
+MING_MAX_SHIFT, MING_BASE_SHIFT = 1.15, 0.5
+MING_SHIFT_SIZE = 1536        # the canvas the template computes the Flux shift at when the size follows a reference
+
+
+def _refs_size(g, size, megapixels, first_ref):
+    """(width, height) for the empty latent: the size asked for, or the first reference scaled to `megapixels` (as a link,
+    since only ComfyUI knows that size). The node ids are the builders', so a caller can ask rather than assume them."""
+    if size is not None:
+        return int(size[0]), int(size[1])
+    g["90"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+        "image": first_ref, "upscale_method": "lanczos", "megapixels": float(megapixels), "resolution_steps": 16}}
+    g["91"] = {"class_type": "GetImageSize", "inputs": {"image": ["90", 0]}}
+    return ["91", 0], ["91", 1]
+
+
+def _scaled_refs(g, refs, size, megapixels):
+    """Load every reference and scale them all onto one canvas, returning (width, height) for the latent and the autogrow
+    inputs for the encoder. The big models encode the references at the canvas the latent uses (Ming resizes them to the
+    first one, SenseNova's template measures the resized reference), so they are scaled here rather than left at whatever
+    size they came in.
+
+    The keys are the API's flat dotted form (`images.image_1`), not a nested dict: ComfyUI matches an autogrow input by
+    that exact key, and a nested `images` dict is dropped without a word (the node is handed an empty dict), so the
+    picture would be drawn from the prompt alone. Qwen 2.1's builder uses the same form.
+    """
+    images, loads = {}, []
+    for j, name in enumerate(refs):
+        load_id = str(20 + 2 * j)
+        g[load_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        loads.append(load_id)
+    width, height = _refs_size(g, size, megapixels, [loads[0], 0])
+    for j, load_id in enumerate(loads):
+        scale_id = str(21 + 2 * j)
+        g[scale_id] = {"class_type": "ImageScale", "inputs": {
+            "image": [load_id, 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "disabled"}}
+        images[f"images.image_{j + 1}"] = [scale_id, 0]
+    return width, height, images
+
+
+def _sensenova_self_correction(g, positive, negative, latent, seed, steps, cfg):
+    """The loop both SenseNova graphs draw in (node ids 10-19): the model is asked to look at the picture it has made and
+    correct it, and stops as soon as it asks for no further image (EndLoop's termination), or after SENSENOVA_PASSES.
+
+    The carried value is [positive, negative, the picture so far]; the first pass has no picture yet, so the switch hands the
+    conditioning node nothing (its `samples` is optional) rather than the empty latent."""
+    g["10"] = {"class_type": "CreateList", "inputs": {
+        "inputs.input0": positive, "inputs.input1": negative, "inputs.input2": latent}}
+    g["11"] = {"class_type": "StartLoop", "inputs": {
+        "mode": "simple", "mode.num_iterations": SENSENOVA_PASSES, "cache_iterations": False,
+        "initial_iteration_value": ["10", 0]}}
+    g["12"] = {"class_type": "GetItemFromList", "inputs": {"list": ["11", 4], "index": 0}}
+    g["13"] = {"class_type": "GetItemFromList", "inputs": {"list": ["11", 4], "index": 1}}
+    g["14"] = {"class_type": "GetItemFromList", "inputs": {"list": ["11", 4], "index": 2}}
+    g["15"] = {"class_type": "ComfySwitchNode", "inputs": {"on_false": ["14", 0], "switch": ["11", 1]}}
+    g["16"] = {"class_type": "SenseNovaConditioning", "inputs": {
+        "clip": ["1", 1], "conditioning": ["12", 0], "negative": ["13", 0], "task": "self-correction",
+        "task.samples": ["15", 0], "max_tokens": 1024}}
+    g["17"] = {"class_type": "KSampler", "inputs": {
+        "model": ["2", 0], "positive": ["16", 0], "negative": ["16", 2], "latent_image": ["14", 0],
+        "seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+        "sampler_name": "euler", "scheduler": "simple", "denoise": 1}}
+    g["18"] = {"class_type": "CreateList", "inputs": {
+        "inputs.input0": ["16", 0], "inputs.input1": ["16", 2], "inputs.input2": ["17", 0]}}
+    g["19"] = {"class_type": "EndLoop", "inputs": {
+        "output_value": ["18", 0], "next_iteration_value": ["18", 0], "accumulate": False, "termination0": ["16", 1]}}
+    return g
+
+
+def _sensenova_loaders():
+    """The checkpoint both SenseNova graphs start with (node ids 1-2): one file holds the model, the text encoder and the VAE,
+    and the 8-step LoRA is what makes a pass cost 8 steps instead of 50."""
+    return {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": SENSENOVA_CHECKPOINT}},
+        "2": {"class_type": "LoraLoaderModelOnly", "inputs": {
+            "model": ["1", 0], "lora_name": SENSENOVA_LORA, "strength_model": 1.0}},
+    }
+
+
+def sensenova_t2i(prompt, width, height, seed, steps=SENSENOVA_STEPS):
+    """Text to image with SenseNova U1.6, mirroring the user's image_sensenova_u16_t2i workflow (self-correction on, the
+    8-step LoRA, no prompt enhancer). There is no negative prompt: a pass runs at cfg 1, where the negative branch has no
+    effect, so the loop carries an empty one only to keep the conditioning pair complete."""
+    g = _sensenova_loaders()
+    g["3"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}}
+    g["4"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": ""}}
+    g["5"] = {"class_type": "EmptyHiDreamO1LatentImage", "inputs": {
+        "width": int(width), "height": int(height), "batch_size": 1}}
+    _sensenova_self_correction(g, ["3", 0], ["4", 0], ["5", 0], seed, steps, SENSENOVA_CFG)
+    g["40"] = {"class_type": "GetItemFromList", "inputs": {"list": ["19", 0], "index": 0}}
+    g["41"] = {"class_type": "GetItemFromList", "inputs": {"list": ["19", 0], "index": 2}}
+    g["42"] = {"class_type": "SenseNovaInterleaveDecode", "inputs": {
+        "clip": ["1", 1], "conditioning": ["40", 0], "samples": ["41", 0]}}
+    g["43"] = {"class_type": "PreviewImage", "inputs": {"images": ["42", 1]}}
+    return g
+
+
+def sensenova_edit(refs, prompt, negative, seed, steps=SENSENOVA_STEPS, size=None, megapixels=1.0):
+    """Instruction edit of one or more reference images with SenseNova U1.6, mirroring image_sensenova_u16_image_edit
+    (HiDream-O1 Reference Images, then the same self-correction loop). `size` forces the canvas; size=None keeps the first
+    reference's shape at `megapixels`, as the other big engines do."""
+    refs = [refs] if isinstance(refs, str) else list(refs)
+    g = _sensenova_loaders()
+    g["3"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}}
+    g["4"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": negative}}
+    width, height, images = _scaled_refs(g, refs, size, megapixels)
+    g["6"] = {"class_type": "HiDreamO1ReferenceImages", "inputs": {
+        "positive": ["3", 0], "negative": ["4", 0], **images}}
+    g["7"] = {"class_type": "EmptyHiDreamO1LatentImage", "inputs": {
+        "width": width, "height": height, "batch_size": 1}}
+    _sensenova_self_correction(g, ["6", 0], ["6", 1], ["7", 0], seed, steps, SENSENOVA_CFG)
+    g["40"] = {"class_type": "GetItemFromList", "inputs": {"list": ["19", 0], "index": 0}}
+    g["41"] = {"class_type": "GetItemFromList", "inputs": {"list": ["19", 0], "index": 2}}
+    g["42"] = {"class_type": "SenseNovaInterleaveDecode", "inputs": {
+        "clip": ["1", 1], "conditioning": ["40", 0], "samples": ["41", 0]}}
+    g["43"] = {"class_type": "PreviewImage", "inputs": {"images": ["42", 1]}}
+    return g
+
+
+def _ming_loaders():
+    """The three files both Ming graphs start with (node ids 1-3)."""
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": MING_UNET, "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": MING_CLIP, "type": "qwen_image", "device": "default"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": MING_VAE}},
+    }
+
+
+def _ming_sampler(g, model, conditioning, latent, seed, steps, width, height):
+    """The sampling half both Ming graphs share (node ids 4-15): the template's Flux shift, the kitchen attention backend,
+    then Euler with the LCM sampler and a simple 12-step schedule. Ming is drawn at cfg 1 with no negative branch at all
+    (BasicGuider takes the positive conditioning only), so an edit's negative wording never reaches the model."""
+    g["4"] = {"class_type": "ModelSamplingFlux", "inputs": {
+        "model": model, "max_shift": MING_MAX_SHIFT, "base_shift": MING_BASE_SHIFT,
+        "width": int(width), "height": int(height)}}
+    g["5"] = {"class_type": "ModelAttentionBackend", "inputs": {"model": ["4", 0], "attention": "comfy kitchen attention"}}
+    g["8"] = {"class_type": "RandomNoise", "inputs": {"noise_seed": int(seed)}}
+    g["9"] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}
+    g["10"] = {"class_type": "BasicScheduler", "inputs": {
+        "model": ["5", 0], "scheduler": "simple", "steps": int(steps), "denoise": 1}}
+    g["11"] = {"class_type": "BasicGuider", "inputs": {"model": ["5", 0], "conditioning": conditioning}}
+    g["12"] = {"class_type": "SamplerLCM", "inputs": {"s_noise": 1.02, "s_noise_end": 1.0, "noise_clip_std": 0.0}}
+    g["13"] = {"class_type": "SamplerCustomAdvanced", "inputs": {
+        "noise": ["8", 0], "guider": ["11", 0], "sampler": ["12", 0], "sigmas": ["10", 0], "latent_image": latent}}
+    g["14"] = {"class_type": "VAEDecode", "inputs": {"samples": ["13", 0], "vae": ["3", 0]}}
+    g["15"] = {"class_type": "PreviewImage", "inputs": {"images": ["14", 0]}}
+    return g
+
+
+def ming_t2i(prompt, width, height, seed, steps=MING_STEPS):
+    """Text to image with Ming Image 0.2 Design, mirroring the user's image_ming_image_01_design_t2i workflow (no prompt
+    enhancer). There is no negative branch: the template draws at cfg 1 with the positive conditioning only."""
+    g = _ming_loaders()
+    g["6"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}}
+    g["7"] = {"class_type": "EmptyLatentImage", "inputs": {
+        "width": int(width), "height": int(height), "batch_size": 1}}
+    return _ming_sampler(g, ["1", 0], ["6", 0], ["7", 0], seed, steps, width, height)
+
+
+def ming_edit(refs, prompt, negative, seed, steps=MING_STEPS, size=None, megapixels=1.0):
+    """Instruction edit of one to eight reference images with Ming Image 0.2 Design, mirroring
+    image_ming_image_01_design_image_edit. TextEncodeMingImageEdit resizes every reference after the first to the first one's
+    canvas and the latent has to match it, so the references are scaled to the canvas the latent uses."""
+    refs = [refs] if isinstance(refs, str) else list(refs)
+    g = _ming_loaders()
+    width, height, images = _scaled_refs(g, refs, size, megapixels)
+    g["6"] = {"class_type": "TextEncodeMingImageEdit", "inputs": {
+        "clip": ["2", 0], "vae": ["3", 0], "prompt": prompt, **images}}
+    g["7"] = {"class_type": "EmptyLatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}}
+    return _ming_sampler(g, ["1", 0], ["6", 0], ["7", 0], seed, steps,
+                         width if isinstance(width, int) else MING_SHIFT_SIZE, height if isinstance(height, int) else MING_SHIFT_SIZE)

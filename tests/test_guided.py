@@ -12,7 +12,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from npcgen import anim, config, engines, media, pose, roll, service
-from npcgen.comfy import DEFAULT_MODELS
+from npcgen.comfy import DEFAULT_MODELS, graph_prompt, graph_seed
 from npcgen.library import Library
 
 PALETTE = dict(shirt=(60, 120, 85), trousers=(30, 80, 60), shoes=(110, 100, 75), skin=(200, 150, 120))
@@ -275,8 +275,8 @@ def test_each_frame_is_repainted_from_its_puppet_and_the_sprite(world, data):
     assert len(fake.graphs) == 4                                                  # one draw per frame: each was good
     first = fake.graphs[0]
     assert "puppet_right_0" in first["20"]["inputs"]["image"] and "anim_front" in first["22"]["inputs"]["image"]
-    assert "Repaint the rough figure" in first["4"]["inputs"]["prompt"] and first["5"]["inputs"]["seed"] == 100
-    assert len({g["5"]["inputs"]["seed"] for g in fake.graphs}) == 1              # one seed for the whole clip keeps the character the same
+    assert "Repaint the rough figure" in graph_prompt(first) and graph_seed(first) == 100
+    assert len({graph_seed(g) for g in fake.graphs}) == 1                         # one seed for the whole clip keeps the character the same
     scores = lib.get(npc_id)["assets"]["animations"]["walk"]["directions"]["right"]["scores"]
     assert [s["frame"] for s in scores] == [0, 1, 2, 3] and all(s["ok"] and s["candidate"] == 0 for s in scores)
     puppets = [Image.open(io.BytesIO(fake.files[g["20"]["inputs"]["image"]])) for g in fake.graphs]
@@ -304,7 +304,7 @@ def test_a_seed_that_fails_on_the_first_probe_is_dropped_for_the_whole_clip(worl
 
     monkeypatch.setattr(animator, "_edit", recorded)
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
-    seeds = [g["5"]["inputs"]["seed"] for g in fake.graphs]
+    seeds = [graph_seed(g) for g in fake.graphs]
     assert seeds == [100] + [100 + 7919] * 4                                       # one draw wasted, then every frame with the second seed
     meta = lib.get(npc_id)["assets"]["animations"]["walk"]["directions"]["right"]
     assert meta["seed"] == 100 + 7919 and all(s["ok"] for s in meta["scores"])
@@ -317,7 +317,7 @@ def test_both_probe_frames_must_pass_before_a_seed_is_kept(world, data):
     lib, npc_id, make = world
     fake, animator, job = make(["good", "zoomed", "good", "good"])                # stride fine, passing step zoomed in: try the next seed
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
-    seeds = [g["5"]["inputs"]["seed"] for g in fake.graphs]
+    seeds = [graph_seed(g) for g in fake.graphs]
     assert seeds == [100, 100] + [100 + 7919] * 4
     assert lib.get(npc_id)["assets"]["animations"]["walk"]["directions"]["right"]["seed"] == 100 + 7919
 
@@ -326,7 +326,7 @@ def test_a_later_frame_that_fails_is_redrawn_without_changing_the_clips_seed(wor
     lib, npc_id, make = world
     fake, animator, job = make(["good", "good", "zoomed", "good"])                # both probes pass; frame 2 is zoomed in once
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
-    seeds = [g["5"]["inputs"]["seed"] for g in fake.graphs]
+    seeds = [graph_seed(g) for g in fake.graphs]
     assert seeds == [100, 100, 100, 100 + 7919, 100]                               # only frame 2 borrowed another seed, once
     meta = lib.get(npc_id)["assets"]["animations"]["walk"]["directions"]["right"]
     assert meta["seed"] == 100 and meta["scores"][2]["candidate"] == 1 and meta["scores"][2]["ok"]
@@ -432,7 +432,7 @@ def test_each_frame_is_drawn_with_the_wording_for_its_kind_of_pose(world, data):
     lib, npc_id, make = world
     fake, animator, job = make([])
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
-    passing = ["The legs pass each other" in g["4"]["inputs"]["prompt"] for g in fake.graphs]
+    passing = ["The legs pass each other" in graph_prompt(g) for g in fake.graphs]
     assert passing == [False, True, False, True]                                   # contact, passing, contact, passing
 
 
@@ -472,7 +472,7 @@ def test_a_flat_shaded_style_draws_the_walk_from_words_and_the_canonical_view(wo
     assert len(fake.graphs) == 4                                                   # one draw per frame: no probing, no retries
     first = fake.graphs[0]
     assert "anim_view_right" in first["20"]["inputs"]["image"] and "anim_front" in first["22"]["inputs"]["image"]
-    prompt = first["4"]["inputs"]["prompt"]
+    prompt = graph_prompt(first)
     assert prompt.startswith("Show the same character walking in a side view facing right") and "left leg forward" in prompt
     assert not any("puppet" in name for name in fake.files)                        # nothing was drawn
     meta = lib.get(npc_id)["assets"]["animations"]["walk"]["directions"]["right"]
@@ -532,7 +532,7 @@ def test_an_eight_frame_walk_goes_through_the_whole_path(world, data):
     fake, animator, job = make([], dirs=("right", "left"), frames=8)
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
     assert len(fake.graphs) == 8
-    passing = ["The legs pass each other" in g["4"]["inputs"]["prompt"] for g in fake.graphs]
+    passing = ["The legs pass each other" in graph_prompt(g) for g in fake.graphs]
     assert passing == [False, True, False, False, False, False, True, False]        # drawn in the order 0, 2 (the probes), 1, 3, 4...: frames 2 and 6 are the passing steps
     assert sum(passing) == 2
     animator.assemble(job, lib.get(npc_id), data, "walk")

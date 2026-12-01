@@ -1,5 +1,5 @@
 {
-  "_readme": "Model sheet: portrait + front + both sides + back of one character, each drawn by Mage-Flow-Edit from the full-body sprite (the portrait view from the portrait when there is one). {who} is 'woman', 'man', 'character'..., {arms} comes from 'poses', {hair} is ', the hair' for people and empty for freeform characters, {hair_line} (people_extra only) states the hair from the character's data. Edit the wording freely: the server re-reads this file on every request. See docs/model-sheet.md for what was measured.",
+  "_readme": "Model sheet: portrait + front + both sides + back of one character, each drawn by the edit engine from the full-body sprite (the portrait view from the portrait when there is one). {who} is 'woman', 'man', 'character'..., {arms} comes from 'poses', {hair} is ', the hair' for people and empty for freeform characters, {hair_line} (people_extra only) states the hair from the character's data. Edit the wording freely: the server re-reads this file on every request. See docs/model-sheet.md for what was measured.",
 
   "views": {
     "portrait": {

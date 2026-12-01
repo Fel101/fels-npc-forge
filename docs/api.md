@@ -55,6 +55,13 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 53.** The built-in picture engine is `moss` (MOSS-Image and its edit LoRA), in place of `mage`: an
+  `image_model` or `edit_model` of `mage`, in a request or in `config.json`'s `options`, is taken as `moss`. Two more engines draw and edit,
+  `sensenova` and `ming`, and a 3D generator, `idol`, takes `three_d_idol_source` (`turnaround` or `sprite`) and
+  `three_d_idol_quality` (`draft` or `standard`); `GET /api/config` lists them as `three_d_idol_sources` and
+  `three_d_idol_qualities`. A picture the built-in engine drew records its `engine` label like the others; no label
+  means Mage-Flow drew it before 1.2. Set up ComfyUI offers the parts `moss`, `image:sensenova`, `image:ming` and
+  `3d:idol`. Hunyuan3D starts from the model sheet's front picture unless `three_d_hunyuan_source` says `sprite`.
 - **API 52.** `GET /api/gpu` adds `unload_external_models`: whether One model at a time also unloads
   LM Studio's and Ollama's models, on by default. `PUT /api/gpu/settings` takes it as a setting of its own, one
   setting per request. With the switch on, Forge now unloads them only after it holds the GPU alone.

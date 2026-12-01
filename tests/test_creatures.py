@@ -173,7 +173,7 @@ def test_the_trellis_graph_has_one_picture_in_and_a_glb_out():
 
 def test_the_concept_uses_the_commercial_engine():
     assert creaturemaker.CONCEPT_ENGINE == "qwen2512"
-    assert "mage" not in creaturemaker.CONCEPT_ENGINE
+    assert "moss" not in creaturemaker.CONCEPT_ENGINE
 
 
 def test_the_blender_script_is_valid_python():
@@ -191,7 +191,7 @@ def test_the_job_queue_knows_creature_targets():
     assert json.dumps(job.to_dict())
 
 
-def test_a_creature_job_never_lets_mage_flow_draw_its_picture():
+def test_a_creature_job_never_lets_the_built_in_engine_draw_its_picture():
     import threading
     import types
     from npcgen import jobs as jobsmod

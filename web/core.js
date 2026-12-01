@@ -76,8 +76,16 @@ export const safe = fn => async (...args) => { try { return await fn(...args); }
 const LS_KEY = 'npcforge.recipe.v1';
 // The engines that draw by default changed on 2026-10-13 (Qwen-Image 2512 draws, Qwen-Image-Edit 2511 edits, and no quiet Mage-Flow fallback). A recipe saved before then holds the old defaults
 // as if they had been chosen, so the new ones would never reach this browser: the first time it is loaded, an option that still has the old default is given the server's; anything else stays.
+// The stamp stays as it was when MOSS-Image replaced Mage-Flow in 1.2: a recipe stamped since chose its engines and its fallback on
+// purpose, and keeps them (one that named Mage-Flow is moved to MOSS-Image in loadRecipe).
 const ENGINES_STAMP = 'engines-2026-10-13';
 const OLD_ENGINE_DEFAULTS = { image_model: 'mage', edit_model: 'mage', engine_fallback: true };
+// The default 3D source changed on 2026-11-30: the model sheet's straight-on front picture, not the sprite (the shape then
+// lines up with the side and back pictures, so painting works much better). A recipe saved before then holds the old default
+// as if it had been chosen, so the first time it is loaded an option that still has the old default is given the server's;
+// anything else stays. A recipe saved from now on carries the stamp and has chosen on purpose.
+const DEFAULTS_STAMP = 'defaults-2026-11-30';
+const OLD_DEFAULTS = { three_d_hunyuan_source: 'sprite', three_d_idol_source: 'sprite' };
 export const S = {
   cfg: null, health: null, view: 'create', outdated: false,
   recipe: null,
@@ -97,6 +105,7 @@ function defaultRecipe() {
     setting: defaults.setting, style: defaults.style,
     assets: { portrait: defaults.assets.portrait, sprite: defaults.assets.sprite, model_3d: defaults.assets.model_3d, expressions: [...defaults.assets.expressions] },
     engines_stamp: S.outdated ? undefined : ENGINES_STAMP,         // (a recipe saved from now on has chosen its engines, or kept the defaults, on purpose: see loadRecipe; an older server still publishes the old defaults, so nothing is stamped)
+    defaults_stamp: S.outdated ? undefined : DEFAULTS_STAMP,       // (the same for the 3D source default: see OLD_DEFAULTS)
     options: { ...defaults.options }, constraints: { gender: '', age_group: '', occupation: '', origin: '', hair_color: '', hair_style: '', morphology: '' },
     presets: {},          // { setting id: { 'appearance.build': 'stocky', ... } }: the Advanced options, sent as locked fields when rolling
     count: 5, mode: 'roll', describe: '',
@@ -119,10 +128,19 @@ export function loadRecipe() {
       if (!S.cfg.styles[recipe.style]) recipe.style = base.style;
       if (!S.cfg.quality[recipe.options.quality]) recipe.options.quality = base.options.quality;
       recipe.engines_stamp = saved.engines_stamp;          // (not the fresh recipe's: this one has not been moved yet)
-      if (!S.outdated && saved.engines_stamp !== ENGINES_STAMP) {      // (an older server still says Mage-Flow: wait for the restart, or the stamp would keep it)
+      if (!S.outdated && saved.engines_stamp !== ENGINES_STAMP) {      // (an older server still publishes the old defaults: wait for the restart, or the stamp would keep them)
         for (const [key, was] of Object.entries(OLD_ENGINE_DEFAULTS)) if (recipe.options[key] === was) recipe.options[key] = base.options[key];
         recipe.engines_stamp = ENGINES_STAMP;
       }
+      if (!S.outdated && saved.defaults_stamp !== DEFAULTS_STAMP) {    // the 3D source default moved off the sprite (see OLD_DEFAULTS)
+        for (const [key, was] of Object.entries(OLD_DEFAULTS)) if (recipe.options[key] === was) recipe.options[key] = base.options[key];
+        recipe.defaults_stamp = DEFAULTS_STAMP;
+      }
+      // Mage-Flow was replaced by MOSS-Image (1.2): a recipe that still names the old built-in on purpose gets the new one, not the
+      // default engine, so a browser that had deliberately chosen the built-in keeps choosing it. This runs before the
+      // "a model this server does not offer" check, which would otherwise turn it into the default engine.
+      for (const [key, kind] of [['image_model', 'image'], ['edit_model', 'edit']])
+        if (recipe.options[key] === 'mage' && (S.cfg.engines?.[kind] || []).some(e => e.id === 'moss')) recipe.options[key] = 'moss';
       for (const [key, kind] of [['image_model', 'image'], ['edit_model', 'edit']])      // a model this server does not offer
         if (!(S.cfg.engines?.[kind] || []).some(e => e.id === recipe.options[key])) recipe.options[key] = base.options[key];
       if (typeof recipe.options.engine_fallback !== 'boolean') recipe.options.engine_fallback = base.options.engine_fallback;
@@ -131,6 +149,8 @@ export function loadRecipe() {
       if (!['turnaround', 'portrait'].includes(recipe.options.three_d_face_source)) recipe.options.three_d_face_source = 'turnaround';
       if (!['sprite', 'turnaround'].includes(recipe.options.three_d_hunyuan_source)) recipe.options.three_d_hunyuan_source = 'sprite';
       if (!['standard', 'fine'].includes(recipe.options.three_d_hunyuan_detail)) recipe.options.three_d_hunyuan_detail = 'standard';
+      if (!['sprite', 'turnaround'].includes(recipe.options.three_d_idol_source)) recipe.options.three_d_idol_source = 'sprite';
+      if (!['draft', 'standard'].includes(recipe.options.three_d_idol_quality)) recipe.options.three_d_idol_quality = 'standard';
       if (!['low', 'medium'].includes(recipe.options.rig_skeleton)) recipe.options.rig_skeleton = 'low';
       if (!['auto', 'basic', 'library'].includes(recipe.options.rig_clips)) recipe.options.rig_clips = 'auto';
       if (!['medium', 'high'].includes(recipe.options.head_quality)) recipe.options.head_quality = 'medium';

@@ -1,12 +1,12 @@
 """Generate an empty environment plate for a 3D scene through the normal GPU queue.
 
 The picture engine is the one the page's Models panel names, the app's default when none is named: Qwen-Image 2512 (Apache-2.0) since
-2026-10-14, Mage-Flow before. Mage-Flow takes a negative prompt that keeps people out of the plate; every other engine runs at cfg 1 and
-ignores it, so there the emptiness is in the positive wording alone (see `wording`). Measured with Qwen-Image 2512: a market square with
-fruit stalls, the hardest setting because there are stalls to stand behind, six seeds looked at full size: no vendor in any (two have a
-dark patch at an edge that might be one); a forest gate, a tavern, an Old West street and a spaceship corridor, three seeds each, looked
-at as thumbnails: nobody. Black letterbox bars were drawn once in 102 test plates (a "wide cinematic" picture); they are cut off here
-whatever engine drew the plate.
+2026-10-14, the built-in engine before that. MOSS-Image takes a negative prompt that keeps people out of the plate; every other engine runs
+at cfg 1 and ignores it, so there the emptiness is in the positive wording alone (see `wording`). Measured with Qwen-Image 2512: a
+market square with fruit stalls, the hardest setting because there are stalls to stand behind, six seeds looked at full size: no vendor
+in any (two have a dark patch at an edge that might be one); a forest gate, a tavern, an Old West street and a spaceship corridor, three
+seeds each, looked at as thumbnails: nobody. Black letterbox bars were drawn once in 102 test plates (a "wide cinematic" picture); they
+are cut off here whatever engine drew the plate.
 """
 import io
 import random
@@ -24,13 +24,13 @@ DARK = 20              # a row is black when its brightest pixel is below this (
 
 
 def wording(prompt, engine_id):
-    """(positive, negative) prompt of the plate. Mage-Flow keeps the wording it was tuned with, and its negative prompt keeps people out.
+    """(positive, negative) prompt of the plate. MOSS-Image keeps the wording it was tuned with, and its negative prompt keeps people out.
     Every other engine ignores the negative prompt, so the emptiness is said in the positive wording, as a place that is deserted and
     unattended: "empty scene with no people" still drew vendors behind the stalls of a market in 7 of 12 pictures, this wording in none
     of 6 (a variant that did not name the stalls and counters drew them again, in at least 2 of 6). The cost is furniture: with nobody
     there, the engine fills the plate with unattended counters, benches and booths. "Cinematic" is left out because it is what draws
-    black bars. The negative prompt is always the same, because the Mage-Flow fallback may end up using it."""
-    if engine_id == "mage":
+    black bars. The negative prompt is always the same, because the built-in engine may end up using it."""
+    if engine_id == "moss":
         positive = (f"Wide cinematic environment background plate: {prompt}. Empty scene with no people, "
                     "no characters, no figures, no text. A clear, open walkable foreground with visible ground "
                     "and a distant horizon. Eye-level camera, coherent perspective, detailed environment, 16:9.")
@@ -61,7 +61,7 @@ def bars(image):
 
 
 def engine_of(worker, job):
-    """(engine id, whether Mage-Flow may draw the plate when that engine cannot): what the job names, else the app's defaults."""
+    """(engine id, whether MOSS-Image may draw the plate when that engine cannot): what the job names, else the app's defaults."""
     from .service import default_options        # (late: service imports jobs, and jobs imports this module)
     base = default_options(worker.cfg)
     fallback = job.options.get("engine_fallback")
@@ -74,7 +74,7 @@ def run(worker, job, step):
     engine, fallback = engine_of(worker, job)
     positive, negative = wording(prompt, engine)
     quality = worker.cfg["quality"]["standard"]
-    with engines.strict(not fallback):          # a plate its engine cannot draw fails with the reason instead of Mage-Flow drawing it
+    with engines.strict(not fallback):          # a plate its engine cannot draw fails with the reason instead of the built-in one drawing it
         png, meta = engines.image(worker.comfy, engine, positive, negative, 1280, 720,
                                   random.randrange(2 ** 32), quality["steps"], worker.cfg["cfg"], job.cancel)
     notes = [ENGINE_NOTE + meta["engine_note"]] if meta.get("engine_note") else []

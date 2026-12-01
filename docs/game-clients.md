@@ -7,22 +7,22 @@ An AI agent (Claude Code, Codex, opencode...) can use the MCP server instead: [a
 
 ## The engines a request gets, and how to change them once, in config.json
 
-Since 2026-10-13 a request that names no engine is drawn by **Qwen-Image 2512** (text to image) and edited by **Qwen-Image-Edit 2511**, both Apache-2.0, with **no Mage-Flow fallback**. The built-in Mage-Flow is what every prompt was tuned on, and its README says **research use only**.
-A PC that has not the Qwen files, or wants the lighter Mage-Flow back, names its engines once in `config.json` (a request that names none gets these; a request that names one still wins; `GET /api/config` → `defaults.options` says what the server will use, and the page follows it):
+Since 2026-10-13 a request that names no engine is drawn by **Qwen-Image 2512** (text to image) and edited by **Qwen-Image-Edit 2511**, both Apache-2.0, with **no fallback** to the built-in engine (MOSS-Image since 1.2, Apache-2.0). The prompts here were first tuned on Mage-Flow, the built-in engine before 1.2, so MOSS-Image may need the wording adjusted.
+A PC that has not the Qwen files, or wants the lighter built-in engine back, names its engines once in `config.json` (a request that names none gets these; a request that names one still wins; `GET /api/config` → `defaults.options` says what the server will use, and the page follows it):
 
 ```json
-{ "options": { "image_model": "mage", "edit_model": "mage", "engine_fallback": true } }
+{ "options": { "image_model": "moss", "edit_model": "moss", "engine_fallback": true } }
 ```
 
-A client that names no engine, such as a companion app asking for one portrait with `{"options": {"quality": "standard"}}`, now gets Qwen: about 30 s, and it needs about 36 GB of free RAM and 29 GB of free VRAM to start, so with another model on the GPU it can fail where Mage-Flow used to draw. Such a client can name `"image_model": "mage", "engine_fallback": true` itself.
+A client that names no engine, such as a companion app asking for one portrait with `{"options": {"quality": "standard"}}`, now gets Qwen: about 30 s, and it needs about 36 GB of free RAM and 29 GB of free VRAM to start, so with another model on the GPU it can fail where the lighter built-in engine would have drawn. Such a client can name `"image_model": "moss", "engine_fallback": true` itself.
 
-- **A misspelt or wrong engine is refused**, not replaced: `image_model: "qwen25122"` is a 400 that lists the engines there are (`mage`, `zimage`, `qwen21`, `qwen2512`), and so is naming an
-  edit engine (`qwen2511`) as the image engine. It used to become Mage-Flow without a word.
+- **A misspelt or wrong engine is refused**, not replaced: `image_model: "qwen25122"` is a 400 that lists the engines there are (`moss`, `zimage`, `qwen21`, `qwen2512`, `sensenova`, `ming`), and so is naming an
+  edit engine (`qwen2511`) as the image engine. It used to become the built-in engine without a word.
 - **`engine_fallback: false`** (the option, per request or in `config.json`; the default since 2026-10-13): a picture whose engine cannot draw it (not enough free RAM or VRAM, a model file missing) **fails the step
-  with the reason** instead of Mage-Flow drawing it. A shortage of memory or a GPU that is not empty yet is tried again first (below). With `true`, which is what it did before, the
-  picture is drawn by Mage-Flow and its record carries `engine_note` saying why. (The Items tab's own engines do not read this option: Items still fall back. The Scenes tab's stage backgrounds do, since 2026-10-14: they are drawn with the engine the page or request names, Qwen-Image 2512 by default, and fail the same way.)
+  with the reason** instead of the built-in engine drawing it. A shortage of memory or a GPU that is not empty yet is tried again first (below). With `true`, which is what it did before, the
+  picture is drawn by MOSS-Image and its record carries `engine_note` saying why. (The Items tab's own engines do not read this option: Items still fall back. The Scenes tab's stage backgrounds do, since 2026-10-14: they are drawn with the engine the page or request names, Qwen-Image 2512 by default, and fail the same way.)
 - **To see what drew a picture**: its record (`assets.portrait`, `assets.sprite`, each `expressions` and sheet view) has `engine` (the label, e.g. `Qwen-Image 2512 + Lightning`;
-  no `engine` means Mage-Flow) and `engine_note` when it fell back. The 164 Qwen portraits of that game's run have no `engine_note` at all.
+  no `engine` means Mage-Flow, the built-in engine before 1.2; MOSS-Image records its own) and `engine_note` when it fell back. The 164 Qwen portraits of that game's run have no `engine_note` at all.
 - Which licences: [licences.md](licences.md) (every model, rated) and [NOTICE.md](../NOTICE.md). Qwen Image 2.1 is non-commercial; Qwen-Image 2512 and Qwen-Image-Edit 2511 are Apache-2.0.
   **To check what a game's characters may be used for**: every row of `GET /api/npcs` has `commercial` (`yes`, `conditions`, `unclear`, `no`, or `none` while nothing is made), and
   `GET /api/npcs/<id>/licences` lists the models behind one character, worst first. A run that kept `engine_fallback: false` (the default) and used only the Apache-2.0 engines for its pictures and
@@ -88,7 +88,7 @@ What it does when something goes wrong:
 | Another program holds ComfyUI | A step waits at most **30 minutes**, then fails naming the holder (*It is held by process 1234 (npc-worker in server.py) since 18:12:04.*), `comfy_busy`, and the job stops. |
 | Another program holds GPU memory on ComfyUI's card (`gpu_busy`) | After the gate's 90 s the step fails **without trying again** and **the job stops**: the rest of its steps are not run (`reason` above). Before API 44 every step waited and failed the same way: ten expressions took an hour. |
 | ComfyUI keeps its memory (`gpu_comfy_held`) or ComfyUI is busy (`comfy_busy`) | The step is **tried again twice, 30 seconds apart**; if it still fails, the job stops the same way. |
-| A big engine finds too little RAM or VRAM (`low_memory`) | The step is **tried again twice, 30 seconds apart**, then fails with the reason, and the job goes on with its other steps. With `engine_fallback: false` this is what replaces a silent Mage-Flow picture. |
+| A big engine finds too little RAM or VRAM (`low_memory`) | The step is **tried again twice, 30 seconds apart**, then fails with the reason, and the job goes on with its other steps. With `engine_fallback: false` this is what replaces a silent fallback picture. |
 | ComfyUI cannot be reached (`comfy_down`) | The step fails and the job stops. |
 | A step makes no sign of life for **45 minutes** | It is asked to stop and fails with *Nothing happened in this step for 45 minutes* (`stalled`). |
 | A step is cancelled and does not stop | After **2 minutes** the job is given up on (cancelled) and a new worker takes the queue: it no longer takes a restart. |

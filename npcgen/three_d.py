@@ -32,14 +32,15 @@ PIXAL_FACE_SOURCES = {
 # Imani, whose sprite stands slightly turned: outline match with the sheet's front picture 0.807 from the sprite, 0.934
 # from the sheet's front, and painting the sprite-made model put copies of her face on her cheeks.
 HUNYUAN_SOURCES = {
-    "sprite": {
-        "label": "Full-body sprite",
-        "summary": "The character's sprite, as drawn. Fine for a shape you will not paint from the pictures.",
-    },
+    # the default since 2026-11-30: the straight-on front picture the side and back pictures share
     "turnaround": {
         "label": "Model sheet front · best for painting",
         "summary": "The model sheet's straight-on front picture (made first if missing). The shape then lines up with the "
                    "side and back pictures, so painting it from them works much better.",
+    },
+    "sprite": {
+        "label": "Full-body sprite",
+        "summary": "The character's sprite, as drawn. Fine for a shape you will not paint from the pictures.",
     },
 }
 
@@ -116,6 +117,54 @@ DECODE_NODE = "NPCForgeTrellis2ShapeDecode"      # NPC Forge's own ComfyUI node 
 TRELLIS2_MODEL = "TencentARC/Pixal3D"            # the Trellis2 node pack's name for Pixal3D, whose multi-view weights it loads
 FOUR_VIEW_GENERATORS = ("pixal3d", "trellis2")   # made from the model sheet's front, left, back and right pictures
 
+# Idol (Sperid Labs' fine-tune of TripoSplat, Apache-2.0) draws one picture into a gaussian splat and turns that into a mesh. It is the
+# only generator here that makes colour as well as shape, and it writes the colour onto the mesh's vertices (COLOR_0)
+# rather than a UV texture, so npcgen/unwrap.py carries it into the texture instead of painting over it.
+IDOL_UNET = "idol_fp16.safetensors"
+IDOL_CLIP = "dino_v3_vit_h_bf16.safetensors"
+IDOL_DECODER = "idol_decoder_fp16.safetensors"
+IDOL_ENCODER = "flux2-vae.safetensors"
+IDOL_LORA = ""                                   # (the SFT checkpoint already is the edit model; no separate LoRA)
+
+# The splat is drawn from one square picture of the character. The template's own settings: 20 steps, cfg 3.0, dpmpp_2m.
+IDOL_STEPS, IDOL_CFG, IDOL_SEED = 20, 3.0, 46
+IDOL_GAUSSIANS = 262144                          # matches the octree density; higher oversamples, it does not add detail
+IDOL_SIZE = 1024                                 # the model is trained at 1024; other sizes run but are off-distribution
+IDOL_TEXTURE_SIZE = 384                          # SplatToMesh's density grid: 384 gives about 180k-300k vertices here
+
+# How much of the splat becomes surface, and how the mesh is finished. Measured on this PC (R9700): the template's own
+# settings take 60-100 s for one character. "draft" trades the grid for speed, "standard" is the template's.
+IDOL_QUALITIES = {
+    "draft": {
+        "label": "Draft · about 1 min",
+        "summary": "A 256 grid over the splat (about 80k-130k vertices): quick, and enough to judge the shape.",
+        "estimate": "About 1 minute",
+        "resolution": 256, "smooth": 0, "min_component": 500,
+    },
+    "standard": {
+        "label": "Standard · about 1.5 min",
+        "summary": "A 384 grid (about 180k-300k vertices), the template's own setting: the shape and colour the model "
+                   "was tuned for.",
+        "estimate": "About 1-2 minutes",
+        "resolution": 384, "smooth": 0, "min_component": 500,
+    },
+}
+
+# The picture Idol is made from. Unlike the four-view generators it needs one picture only; the model sheet's front picture
+# is the default (2026-11-30) because it is straight-on and drawn larger and cleaner than the sprite.
+IDOL_SOURCES = {
+    # the default since 2026-11-30: drawn larger and cleaner than the sprite
+    "turnaround": {
+        "label": "Model sheet front · sharper",
+        "summary": "The model sheet's straight-on front picture (made first if missing), which is drawn larger and "
+                   "cleaner than the sprite.",
+    },
+    "sprite": {
+        "label": "Full-body sprite",
+        "summary": "The character's sprite, as drawn. One picture is all Idol needs.",
+    },
+}
+
 GENERATORS = {
     "hunyuan21": {
         "label": "Hunyuan3D v2.1",
@@ -126,6 +175,18 @@ GENERATORS = {
         "nodes": ("ImageOnlyCheckpointLoader", "LoadImage", "ModelSamplingAuraFlow", "EmptyLatentHunyuan3Dv2",
                   "Hunyuan3Dv2Conditioning", "KSampler", "VAEDecodeHunyuan3D", "VoxelToMesh", "SaveGLB",
                   "RenderMesh", "SaveImage", "CLIPVisionEncode"),
+    },
+    "idol": {
+        "label": "Idol",
+        "short": "Idol",
+        "note": "Local ComfyUI shape AND colour from one picture: a gaussian splat turned into a mesh whose colour is "
+                "painted onto its vertices. About 1-2 minutes. Apache-2.0; it reads DINOv3, which has its own conditions.",
+        "textured": True,
+        "files": [("diffusion_models", IDOL_UNET), ("clip_vision", IDOL_CLIP), ("vae", IDOL_DECODER),
+                  ("vae", IDOL_ENCODER), ("background_removal", "birefnet.safetensors")],
+        "nodes": ("UNETLoader", "CLIPVisionLoader", "VAELoader", "LoadImage", "LoadBackgroundRemovalModel",
+                  "RemoveBackground", "TripoSplatPreprocessImage", "TripoSplatConditioning", "KSampler",
+                  "VAEDecodeTripoSplat", "SplatToMesh", "SaveGLB", "RenderMesh", "SaveImage"),
     },
     "pixal3d": {
         "label": "Pixal3D multi-view",
@@ -287,7 +348,7 @@ def hunyuan_source_choices():
 
 
 def clean_hunyuan_source(value):
-    """Return a supported Hunyuan3D source picture, defaulting existing recipes to the sprite."""
+    """Return a supported Hunyuan3D source picture; an unknown value falls back to the sprite."""
     return value if isinstance(value, str) and value in HUNYUAN_SOURCES else "sprite"
 
 
@@ -299,6 +360,27 @@ def hunyuan_detail_choices():
 def clean_hunyuan_detail(value):
     """Return a supported Hunyuan3D shape detail, defaulting existing recipes to the tested 256 grid."""
     return value if isinstance(value, str) and value in HUNYUAN_DETAILS else "standard"
+
+
+def idol_quality_choices():
+    """Descriptions and estimates for Idol's per-run quality selector."""
+    return [{"id": key, "label": value["label"], "summary": value["summary"], "estimate": value["estimate"]}
+            for key, value in IDOL_QUALITIES.items()]
+
+
+def clean_idol_quality(value):
+    """Return a supported Idol quality preset, defaulting existing recipes to the template's own setting."""
+    return value if isinstance(value, str) and value in IDOL_QUALITIES else "standard"
+
+
+def idol_source_choices():
+    """Descriptions for the picture Idol is made from."""
+    return [{"id": key, **value} for key, value in IDOL_SOURCES.items()]
+
+
+def clean_idol_source(value):
+    """Return a supported Idol source picture; an unknown value falls back to the sprite."""
+    return value if isinstance(value, str) and value in IDOL_SOURCES else "sprite"
 
 
 def cut_out(picture):
@@ -448,6 +530,48 @@ def import_availability(comfy):
     return {"missing": _missing_nodes(comfy, IMPORT_NODES)}
 
 
+def idol_graph(image, npc_id, job_id, seed, quality="standard"):
+    """Idol (Sperid Labs' TripoSplat fine-tune): one picture -> gaussian splat -> mesh with colour on its vertices.
+
+    Mirrors the ComfyUI "Idol" template: BiRefNet cuts the picture out, the splat is sampled from it at cfg 3.0, and
+    SplatToMesh turns the gaussians into a surface. The colour rides on COLOR_0 rather than a UV texture, so
+    npcgen/unwrap.py carries it into the texture when the model is cleaned up.
+
+    The picture is cut out and squared by BiRefNet plus TripoSplatPreprocessImage, so pass a picture that already has
+    alpha (the sprite) or a plain background (a model-sheet view); either works.
+    """
+    settings = IDOL_QUALITIES[clean_idol_quality(quality)]
+    seed = int(seed if seed is not None else secrets.randbits(31)) % (2 ** 31)
+    prefix = f"npcforge/{npc_id}-{job_id}"
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": IDOL_UNET, "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": IDOL_CLIP}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": IDOL_DECODER}},
+        "4": {"class_type": "VAELoader", "inputs": {"vae_name": IDOL_ENCODER}},
+        "5": {"class_type": "LoadImage", "inputs": {"image": image}},
+        "6": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": "birefnet.safetensors"}},
+        "7": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["6", 0], "image": ["5", 0]}},
+        "8": {"class_type": "TripoSplatPreprocessImage", "inputs": {
+            "image": ["5", 0], "mask": ["7", 0], "erode_radius": 1, "size": IDOL_SIZE}},
+        "9": {"class_type": "TripoSplatConditioning", "inputs": {
+            "clip_vision": ["2", 0], "vae": ["4", 0], "image": ["8", 0]}},
+        "10": {"class_type": "KSampler", "inputs": {
+            "model": ["1", 0], "positive": ["9", 0], "negative": ["9", 1], "latent_image": ["9", 2],
+            "seed": seed, "steps": IDOL_STEPS, "cfg": IDOL_CFG, "sampler_name": "dpmpp_2m", "scheduler": "simple",
+            "denoise": 1.0}},
+        "11": {"class_type": "VAEDecodeTripoSplat", "inputs": {
+            "samples": ["10", 0], "vae": ["3", 0], "num_gaussians": IDOL_GAUSSIANS, "seed": seed}},
+        "12": {"class_type": "SplatToMesh", "inputs": {
+            "splat": ["11", 0], "resolution": settings["resolution"], "kernel": 5, "smooth": settings["smooth"],
+            "level": 0.6, "min_component": settings["min_component"], "min_opacity": 0.02, "color_sharpen": 2.0,
+            "solid": True, "fill": 20.0}},
+        "13": {"class_type": "SaveGLB", "inputs": {"mesh": ["12", 0], "filename_prefix": prefix}},
+        "14": {"class_type": "RenderMesh", "inputs": {
+            "mesh": ["12", 0], "mode": "auto", "width": 512, "height": 512, "background": "#F5F5F5"}},
+        "15": {"class_type": "SaveImage", "inputs": {"images": ["14", 0], "filename_prefix": prefix + "-preview"}},
+    }
+
+
 def _pixal_shape(cond, settings, seed):
     """Nodes 41-54: the structure, shape and upsample samplers and the texture stage, conditioned by the multi-view
     conditioning node `cond` (a node id) and the four Pixal3D model loaders 0-3."""
@@ -529,6 +653,7 @@ def import_graph(model_file, npc_id, job_id, quality="medium"):
 
 IMPORT_OUTPUTS = ("6", "8")           # import_graph's saved GLB and its preview picture (mesh_tail's base + 3 and + 5)
 TRELLIS2_OUTPUTS = ("82", "84")       # the same two in trellis2_graph
+IDOL_OUTPUTS = ("13", "15")           # the same two in idol_graph
 
 
 def trellis2_graph(images, npc_id, job_id, seed, quality="medium"):

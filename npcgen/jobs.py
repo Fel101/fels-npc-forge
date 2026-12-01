@@ -35,22 +35,24 @@ DEFAULT_OPTIONS = {
     "sprite_view": "front",
     "seed": None,
     "reroll": False,                 # regenerating an existing asset: use a fresh random seed
-    "image_model": "qwen2512",       # the engine that draws from text: portraits, independent sprites (see npcgen/engines.py; Qwen-Image 2512 is Apache-2.0, Mage-Flow's licence is unclear)
+    "image_model": "qwen2512",       # the engine that draws from text: portraits, independent sprites (see npcgen/engines.py; Qwen-Image 2512 is Apache-2.0)
     "edit_model": "qwen2511",        # the engine that edits: photo portraits, matched sprites, expressions, sheets, animation (Qwen-Image-Edit 2511, Apache-2.0)
-    "three_d_model": "hunyuan21",    # local ComfyUI 3D generator (Hunyuan3D v2.1, Pixal3D or Trellis2)
+    "three_d_model": "hunyuan21",    # local ComfyUI 3D generator (Hunyuan3D v2.1, Pixal3D, Trellis2 or Idol)
     "three_d_quality": "medium",     # Pixal3D mesh/texture balance (low, medium, high); Trellis2: the faces kept; ignored by Hunyuan
     "three_d_face_source": "turnaround",  # Pixal3D close-up face-texture reference
     "three_d_soften_eyes": False,    # Trellis2: the eyes filled with skin in the pictures its SHAPE is made from (npcgen/eyesoft.py)
     "three_d_glasses_off": False,    # Trellis2: the glasses taken off the pictures the model is made and painted from (npcgen/glassesoff.py)
-    "three_d_hunyuan_source": "sprite",   # Hunyuan3D's picture: the sprite, or the model sheet's front (best for painting)
+    "three_d_hunyuan_source": "turnaround",   # Hunyuan3D's picture: the model sheet's front (best for painting) or the sprite
     "three_d_hunyuan_detail": "standard",  # Hunyuan3D's shape grid: standard (256) or finer (slower, smoother faces)
+    "three_d_idol_source": "turnaround",   # Idol's picture: the model sheet's front (sharper) or the sprite
+    "three_d_idol_quality": "standard",  # Idol's splat grid: draft (faster) or the template's standard (npcgen/three_d.py)
     "rig_skeleton": "low",           # the skeleton a rig gets: low (23 bones) or medium (60: fingers, jaw...; npcgen/rig3d.py)
     "rig_clips": "auto",             # its clips: basic (Idle, Walk, Wave) or library (Quaternius'; auto = library when installed)
     "head_quality": "medium",        # the detailed head's Pixal3D setting: medium or high (npcgen/head3d.py)
     "head_expression": "neutral",    # its face: neutral (best for animating) or as in the portrait
     "head_match_hair": False,        # paint its hair only from hair (SAM 3.1, npcgen/hairmask.py): only when ticked
     "engine_fallback": False,        # False (since 2026-10-13): a picture engine that cannot draw (not enough free memory, files missing) fails the step with the
-                                     # reason instead of Mage-Flow drawing it, so no picture is quietly drawn by a model whose licence is unclear; True: Mage-Flow draws it and says so
+                                     # reason instead of the built-in MOSS-Image drawing it, so a big engine's failure is never hidden; True: MOSS-Image draws it and says so
     "portrait_framing": "bust",      # how much of the character the portrait shows: bust, half (to the waist) or full (npcgen/prompts.py)
     "game_faces": cleanup3d.GAME_FACES,   # the clean-up's game version: how many faces (a preset name or a number; npcgen/cleanup3d.py)
 }
@@ -524,7 +526,7 @@ class Jobs:
         return job.to_dict()
 
     def submit_scene_background(self, scene_id, options=None):
-        """`options` (service.clean_options) names the picture engine and whether Mage-Flow may draw the plate when that engine cannot;
+        """`options` (service.clean_options) names the picture engine and whether MOSS-Image may draw the plate when that engine cannot;
         a request that names none gets the app's defaults (npcgen/scene_background.py)."""
         if self.scenes is None:
             raise RuntimeError("Scene store is unavailable")
@@ -552,7 +554,7 @@ class Jobs:
             raise RuntimeError("Item store is unavailable")
         item = self.items.get(item_id)
         steps = items.plan(item, request)
-        options = {**(options or {}), "engine_fallback": False}      # an item's pictures are never drawn by Mage-Flow (see DEFAULTS)
+        options = {**(options or {}), "engine_fallback": False}      # an item's pictures are never drawn by the built-in engine (see DEFAULTS)
         job = Job(None, item["name"], steps, options, target_type="item", item_id=item_id)
         job.on_change = self._persist
         job.lock = self.lock
@@ -580,7 +582,7 @@ class Jobs:
         steps = creatures.plan(creature, request)
         if not steps:
             raise ValueError("Those steps are already made. Choose them again to redo them.")
-        options = {**(options or {}), "engine_fallback": False}      # a creature's concept is never drawn by Mage-Flow (see DEFAULTS)
+        options = {**(options or {}), "engine_fallback": False}      # a creature's concept is never drawn by the built-in engine (see DEFAULTS)
         job = Job(None, creature["name"], steps, options, target_type="creature", creature_id=creature_id)
         job.on_change = self._persist
         job.lock = self.lock
@@ -706,8 +708,9 @@ class Jobs:
         paint_views = bool(paint_wanted and blank_model)
         paint_needs_sprite = bool(paint_views and "sprite" not in have)
         sprite_will_change = bool(assets.get("sprite") or model_3d_needs_sprite or paint_needs_sprite)
-        hunyuan_front = bool(assets.get("model_3d") and not pixal_3d
-                             and three_d.clean_hunyuan_source(options.get("three_d_hunyuan_source")) == "turnaround")
+        hunyuan_front = bool(assets.get("model_3d") and not pixal_3d and any((
+            engine == "hunyuan21" and three_d.clean_hunyuan_source(options.get("three_d_hunyuan_source")) == "turnaround",
+            engine == "idol" and three_d.clean_idol_source(options.get("three_d_idol_source")) == "turnaround")))
         model_views = three_d.PIXAL_SHEET_VIEWS if pixal_3d or paint_views else ("front",) if hunyuan_front else ()
         pixal_views = []
         if model_views:
@@ -754,7 +757,8 @@ class Jobs:
                              and view not in (sheet or {}).get("views", ()) else f"Sheet: {view.replace('_', ' ')}")
                     steps.append(step("sheet", view, label))
         if assets.get("model_3d"):
-            label = {"pixal3d": "Pixal3D textured model", "trellis2": "Trellis2 model from four pictures"}.get(engine, "Hunyuan3D v2.1 model")
+            label = {"pixal3d": "Pixal3D textured model", "trellis2": "Trellis2 model from four pictures",
+                     "idol": "Idol model (shape and colour)"}.get(engine, "Hunyuan3D v2.1 model")
             if engine == "trellis2" and options.get("three_d_glasses_off") and eyesoft.glasses_of(npc):
                 label += ", glasses taken off the pictures"
             if engine == "trellis2" and options.get("three_d_soften_eyes"):
@@ -1194,7 +1198,23 @@ class Jobs:
                 raise ComfyError("There is no full-body sprite to use for 3D generation")
             engine = three_d.clean(opt.get("three_d_model"))
             stripped = None                                  # (only the Trellis2 branch takes glasses off; the end of the step asks every generator)
-            if engine == "trellis2":
+            if engine == "idol":
+                quality = three_d.clean_idol_quality(opt.get("three_d_idol_quality"))
+                source = lib.read_asset(job.npc_id, sprite_meta["file"])
+                idol_source = three_d.clean_idol_source(opt.get("three_d_idol_source"))
+                if idol_source == "turnaround":
+                    meta = npc.get("assets", {}).get("sheet", {}).get("views", {}).get("front") or {}
+                    if not meta.get("file") or meta.get("stale") or meta.get("source_sprite_created") != sprite_meta.get("created"):
+                        raise ComfyError("Idol from the model sheet needs a current front picture. Regenerate the 3D model to make it.")
+                    # cut the panel's backdrop off first: prepare_reference only crops to a figure that has alpha, so an
+                    # RGB panel would be scaled whole and the figure would come out smaller than the sprite's
+                    source = three_d.cut_out(lib.read_asset(job.npc_id, meta["file"]))
+                prepared = three_d.prepare_reference(source)
+                image_name = comfy.upload_image(prepared, f"{job.npc_id}_idol_input.png")
+                graph = three_d.idol_graph(image_name, job.npc_id, job.id, seed, quality=quality)
+                timeout = 1800
+                saved_nodes = three_d.IDOL_OUTPUTS
+            elif engine == "trellis2":
                 quality = three_d.clean_quality(opt.get("three_d_quality"))
                 views = npc.get("assets", {}).get("sheet", {}).get("views", {})
                 pictures = {}
@@ -1319,6 +1339,10 @@ class Jobs:
                     shutil.rmtree(lib.resolve(job.npc_id, glassesoff.DIR), ignore_errors=True)
                 if engine == "pixal3d":
                     info["front_reference"] = front_reference
+            elif engine == "idol":
+                info["quality"] = quality
+                info["quality_label"] = three_d.IDOL_QUALITIES[quality]["label"].split(" · ", 1)[0]
+                info["source_picture"] = idol_source
             else:
                 info["source_picture"] = hunyuan_source
                 info["quality"] = detail
@@ -1585,13 +1609,13 @@ class Jobs:
 
     @staticmethod
     def _engine_note(step, used):
-        """Say on the step when the chosen engine could not draw it and Mage-Flow did instead."""
+        """Say on the step when the chosen engine could not draw it and the built-in one did instead."""
         if used.get("engine_note"):
             step["note"] = ENGINE_NOTE + used["engine_note"]
 
     @staticmethod
     def _engine_meta(used):
-        """What an asset records about its engine: the name of one that is not built in, or why Mage-Flow drew it instead."""
+        """What an asset records about its engine: its name, and why the built-in one drew it when the chosen one could not."""
         return {k: used[k] for k in ("engine", "engine_note") if used.get(k)}
 
     def _reference(self, job, portrait_meta):

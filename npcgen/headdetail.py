@@ -7,7 +7,7 @@ Painting from sharper pictures alone could gain at most that 1.3x, and a bigger 
 
 So, only when asked (the "Sharper face" button; never automatically):
   1. Close-ups. The head of each turnaround view is cut out and upscaled 4x by an upscale model in ComfyUI. Only an
-     upscaler: Mage-Flow-Edit redrawing the close-up (strength 0.35 to 1) changed the character (lip colour in one view
+     upscaler: the edit model redrawing the close-up (strength 0.35 to 1) changed the character (lip colour in one view
      only, eyelashes, restyled line work), and a change in one view but not the others shows as a mismatch on the model.
      The upscaled picture lines up with its view pixel for pixel, so it needs no fitting of its own (paint3d uses the
      view's fit, scaled).

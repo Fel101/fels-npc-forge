@@ -21,13 +21,26 @@
   ],
   "models": [
     {
+      "id": "moss", "kind": "picture", "role": "creates",
+      "name": "MOSS-Image and MOSS-Image Edit (built in)",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0 for the MOSS-Image checkpoints (Base and SFT), the Qwen3.5-9B text encoder it loads and the FLUX.2 VAE: free to use commercially, with no limit on what you do with the pictures. The edit LoRA (moss_image_edit_lora_rank_64_bf16.safetensors) ships from the same repository under the same licence. Keep the licence notice with the weights.",
+      "used_for": "Pictures and edits when it is chosen in Models (the Scenes tab's 3D stage backgrounds follow that choice too), and the picture another engine could not draw when the fallback is switched on (it is off by default since 2026-10-13, and Qwen-Image 2512 and Qwen-Image-Edit 2511 are the default engines).",
+      "links": [{"label": "MOSS-Image", "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT"}, {"label": "ComfyUI repackage", "url": "https://huggingface.co/Comfy-Org/MOSS-Image"}],
+      "licence_url": "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT/blob/main/LICENSE",
+      "checked": "2026-11-22",
+      "selectors": ["image:moss", "edit:moss"]
+    },
+    {
       "id": "mage", "kind": "picture", "role": "creates",
-      "name": "Mage-Flow and Mage-Flow-Edit (built in)",
+      "name": "Mage-Flow and Mage-Flow-Edit (built in before 1.2)",
       "licence": "MIT licence, but its authors say research use only",
       "status": "unclear",
       "short": "Microsoft says it is for research, not for products or services",
-      "summary": "The licence file is MIT, which would allow commercial use, but Microsoft's own README says the models are released for research purposes only and are not intended for product or service deployment. The two statements disagree, and nothing says who owns what it draws. Until that is settled, do not rely on it for work you sell: draw with Qwen-Image 2512 (the default) or Z-Image Turbo, and edit with Qwen-Image-Edit 2511 (the default).",
-      "used_for": "Pictures and edits when it is chosen in Models (the Scenes tab's 3D stage backgrounds follow that choice too), and the picture another engine could not draw when the fallback is switched on (it is off by default since 2026-10-13, and Qwen-Image 2512 and Qwen-Image-Edit 2511 are the default engines).",
+      "summary": "The licence file is MIT, which would allow commercial use, but Microsoft's own README says the models are released for research purposes only and are not intended for product or service deployment. The two statements disagree, and nothing says who owns what it draws. Until that is settled, do not rely on its pictures for work you sell: draw them again with any engine NPC Forge offers now.",
+      "used_for": "Pictures NPC Forge drew before 1.2, when Mage-Flow was the built-in engine: a picture that records no engine was drawn by it. NPC Forge 1.2 replaced it with MOSS-Image and no longer draws with it.",
       "links": [{"label": "Mage on GitHub", "url": "https://github.com/microsoft/Mage"}],
       "licence_url": "https://github.com/microsoft/Mage#license",
       "checked": "2026-10-13",
@@ -58,6 +71,32 @@
       "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "checked": "2026-10-13",
       "selectors": ["image:qwen2512"]
+    },
+    {
+      "id": "sensenova", "kind": "picture", "role": "creates",
+      "name": "SenseNova U1.6 (and its 8-step LoRA)",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0 for the U1.6 checkpoint and for the 8-step LoRA it draws with: free to use commercially, with no limit on what you do with the pictures. The prompt enhancer some templates offer is a separate model under a different licence, so NPC Forge leaves it off. Keep the licence notice with the weights.",
+      "used_for": "Pictures and edits when it is chosen in Models (portraits, sprites, expressions, model sheets, animation frames).",
+      "links": [{"label": "SenseNova U1.6", "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT"}, {"label": "ComfyUI repackage", "url": "https://huggingface.co/Comfy-Org/SenseNova-U1"}],
+      "licence_url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/blob/main/LICENSE",
+      "checked": "2026-11-29",
+      "selectors": ["image:sensenova", "edit:sensenova"]
+    },
+    {
+      "id": "ming", "kind": "picture", "role": "creates",
+      "name": "Ming Image 0.2 Design",
+      "licence": "MIT",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "MIT for the Ming-Image 0.2 Design checkpoint, its Ling-mini text encoder and the VAE: free to use commercially, with no limit on what you do with the pictures. Keep the licence notice with the weights.",
+      "used_for": "Pictures and edits when it is chosen in Models (portraits, sprites, and the design work it was trained for: posters, layouts, lettering).",
+      "links": [{"label": "Ming-Image 0.2 Design", "url": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design"}, {"label": "ComfyUI repackage", "url": "https://huggingface.co/Comfy-Org/Ming-Image"}],
+      "licence_url": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design/blob/main/LICENSE",
+      "checked": "2026-11-29",
+      "selectors": ["image:ming", "edit:ming"]
     },
     {
       "id": "qwen2511", "kind": "picture", "role": "creates",
@@ -109,6 +148,20 @@
       "licence_url": "https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE",
       "checked": "2026-10-13",
       "selectors": ["three_d:hunyuan21"]
+    },
+    {
+      "id": "idol", "kind": "three_d", "role": "creates",
+      "name": "Idol (Sperid Labs' fine-tune of TripoSplat)",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use (it reads DINOv3, which has its own conditions)",
+      "summary": "Apache-2.0, as Sperid Labs' model card declares it, and the same for Comfy-Org's ComfyUI package of it, which also holds the FLUX.2 VAE that encodes the picture: free to use commercially. It reads image features from DINOv3, which has its own conditions (see DINOv3), and cuts the picture out with BiRefNet (MIT), so a model made with it is rated by the strictest of them.",
+      "used_for": "3D models made from one picture: shape and colour together, where the other generators make shape only.",
+      "links": [{"label": "Idol", "url": "https://huggingface.co/speridlabs/idol"}, {"label": "ComfyUI repackage", "url": "https://huggingface.co/Comfy-Org/Idol"}],
+      "licence_url": "https://huggingface.co/speridlabs/idol",
+      "checked": "2026-12-01",
+      "selectors": ["three_d:idol"],
+      "uses": ["dinov3", "birefnet"]
     },
     {
       "id": "pixal3d", "kind": "three_d", "role": "creates",

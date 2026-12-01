@@ -57,7 +57,7 @@ def _job(scene, **options):
 
 
 class Drawn:
-    """engines.image replaced: remembers every call and answers like the real one (Mage-Flow's meta is empty, another engine's names itself)."""
+    """engines.image replaced: remembers every call and answers like the real one (every engine names itself, the built-in one too)."""
 
     def __init__(self, monkeypatch):
         self.calls, self.png, self.note = [], _png(), None
@@ -66,7 +66,7 @@ class Drawn:
     def __call__(self, comfy, engine_id, positive, negative, width, height, seed, steps, cfg, cancel=None):
         self.calls.append({"engine": engine_id, "positive": positive, "negative": negative, "size": (width, height),
                            "strict": getattr(engines._STRICT, "on", False)})
-        meta = {} if engine_id == "mage" else {"engine": engines.IMAGE_ENGINES[engine_id]["label"]}
+        meta = {"engine": engines.IMAGE_ENGINES[engine_id]["label"]}
         return self.png, ({**meta, "engine_note": self.note} if self.note else meta)
 
 
@@ -89,20 +89,20 @@ def test_the_background_is_drawn_by_the_apps_default_engine_and_never_falls_back
     assert step == {}
 
 
-def test_a_scene_that_names_mage_flow_gets_it_with_the_negative_prompt_that_keeps_people_out(stage, drawn):
+def test_a_scene_that_names_the_built_in_engine_gets_it_with_the_negative_prompt_that_keeps_people_out(stage, drawn):
     scenes, scene = stage
-    scene_background.run(_worker(scenes), _job(scene, image_model="mage", engine_fallback=True), {})
+    scene_background.run(_worker(scenes), _job(scene, image_model="moss", engine_fallback=True), {})
     call = drawn.calls[0]
-    assert call["engine"] == "mage" and "people" in call["negative"] and call["strict"] is False
-    assert "no people" in call["positive"] and "cinematic" in call["positive"]      # the wording Mage-Flow was tuned with
-    assert scenes.get(scene["id"])["background"]["engine"] == "Mage-Flow"
+    assert call["engine"] == "moss" and "people" in call["negative"] and call["strict"] is False
+    assert "no people" in call["positive"] and "cinematic" in call["positive"]      # the wording the built-in engine was tuned with
+    assert scenes.get(scene["id"])["background"]["engine"] == "MOSS-Image (built in)"
 
 
 def test_an_engine_that_ignores_the_negative_prompt_gets_the_emptiness_in_the_positive_wording():
-    mage, negative = scene_background.wording("A forest gate", "mage")
+    moss, negative = scene_background.wording("A forest gate", "moss")
     other, other_negative = scene_background.wording("A forest gate", "qwen2512")
-    assert "A forest gate" in mage and "A forest gate" in other and other_negative == negative
-    assert "no people" in mage and "cinematic" in mage
+    assert "A forest gate" in moss and "A forest gate" in other and other_negative == negative
+    assert "no people" in moss and "cinematic" in moss
     assert "nobody in it" in other and "unattended" in other and "edge to edge" in other
     assert "cinematic" not in other             # what draws the black letterbox bars
 
@@ -111,11 +111,11 @@ def test_config_json_moves_the_default_engine_of_the_backgrounds_too(stage, draw
     scenes, scene = stage
     scene_background.run(_worker(scenes, image_model="zimage"), _job(scene), {})
     assert drawn.calls[0]["engine"] == "zimage"
-    scene_background.run(_worker(scenes, image_model="mage", engine_fallback=True), _job(scene), {})
-    assert drawn.calls[1]["engine"] == "mage" and drawn.calls[1]["strict"] is False
+    scene_background.run(_worker(scenes, image_model="moss", engine_fallback=True), _job(scene), {})
+    assert drawn.calls[1]["engine"] == "moss" and drawn.calls[1]["strict"] is False
 
 
-def test_the_fallback_switch_of_the_job_decides_whether_mage_flow_may_draw_the_plate(stage, drawn):
+def test_the_fallback_switch_of_the_job_decides_whether_the_built_in_engine_may_draw_the_plate(stage, drawn):
     scenes, scene = stage
     scene_background.run(_worker(scenes), _job(scene, engine_fallback=True), {})
     scene_background.run(_worker(scenes), _job(scene, engine_fallback=False), {})
@@ -136,7 +136,7 @@ def test_a_plate_qwen_cannot_draw_fails_with_the_reason_unless_the_fallback_is_o
     assert refused.value.transient and not scenes.get(scene["id"]).get("background")
     step = {}
     scene_background.run(worker, _job(scene, engine_fallback=True), step)
-    assert scenes.get(scene["id"])["background"]["engine"] == "Mage-Flow"
+    assert scenes.get(scene["id"])["background"]["engine"] == "MOSS-Image (built in)"
     assert step["note"].startswith(ENGINE_NOTE) and "not enough free memory" in step["note"]
 
 
@@ -186,7 +186,7 @@ def test_the_job_carries_the_engine_choice_it_was_given_and_nothing_else_of_the_
     scenes, scene = stage
     jobs = Recorder(scenes)
     plain = jobs.submit_scene_background(scene["id"])
-    chosen = jobs.submit_scene_background(scene["id"], {"image_model": "mage", "engine_fallback": True, "quality": "draft", "seed": 7})
+    chosen = jobs.submit_scene_background(scene["id"], {"image_model": "moss", "engine_fallback": True, "quality": "draft", "seed": 7})
     plain, chosen = (jobs.jobs[j["id"]] for j in (plain, chosen))
     assert plain.options == {"scene_background": {"prompt": "An empty forest gate"}}
-    assert chosen.options == {"scene_background": {"prompt": "An empty forest gate"}, "image_model": "mage", "engine_fallback": True}
+    assert chosen.options == {"scene_background": {"prompt": "An empty forest gate"}, "image_model": "moss", "engine_fallback": True}

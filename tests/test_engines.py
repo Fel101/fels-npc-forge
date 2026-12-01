@@ -2,7 +2,7 @@
 
 Nothing here needs a GPU. A stand-in for ComfyUI answers the calls the guarded runner makes (/system_stats, /queue, /history,
 /models, /free, /interrupt) and records them, so the memory rules can be checked step by step: when models are unloaded, when a
-picture is refused, and when it falls back to Mage-Flow."""
+picture is refused, and when it falls back to the built-in engine."""
 import copy
 import io
 import threading
@@ -13,7 +13,8 @@ from PIL import Image
 
 from npcgen import config, engines, gpu, service
 from npcgen import jobs as jobsmod
-from npcgen.comfy import DEFAULT_MODELS, Cancelled, edit_graph, t2i_graph
+from npcgen.comfy import (DEFAULT_MODELS, Cancelled, MING_STEPS, SENSENOVA_LORA, SENSENOVA_PASSES, SENSENOVA_STEPS,
+                          edit_graph, ming_edit, ming_t2i, sensenova_edit, sensenova_t2i, t2i_graph)
 from npcgen.jobs import DEFAULT_OPTIONS, Jobs
 from npcgen.library import Library
 
@@ -76,9 +77,9 @@ class FakeComfy:
     def interrupt(self):
         self.events.append("interrupt")
 
-    # the Mage-Flow path
+    # the built-in path
     def run(self, graph, cancel=None):
-        self.events.append("mage")
+        self.events.append("moss")
         self.graphs.append(graph)
         return png()
 
@@ -101,31 +102,110 @@ def draw(comfy, engine="zimage", size=(1024, 1024), cancel=None):
 
 
 def edit(comfy, engine="qwen2511", refs=("a.png",), size=(768, 1152), cancel=None, **kw):
-    return engines.edit(comfy, engine, list(refs), "make her wave", 7, 30, 3.5, size=size, negative="blurry", cancel=cancel, **kw)
+    # the built-in engine (MOSS-Image) uses its own cfg; the big ones ignore it. The value passed here is the app's edit_cfg.
+    return engines.edit(comfy, engine, list(refs), "make her wave", 7, 30, 4.0, size=size, negative="blurry", cancel=cancel, **kw)
 
 
-# ---- Mage-Flow: exactly what the app did before engines existed -------------------------------------------------------------------
-def test_mage_flow_builds_the_very_same_graphs_as_before():
+# ---- MOSS-Image: the built-in engine, with its own sampling -------------------------------------------------------------------
+def test_moss_builds_the_graphs_the_workflow_templates_specify():
+    """The built-in engine ignores the caller's steps and cfg and uses MOSS-Image's own (2.5, and 4.0 for the edit LoRA)."""
     comfy = FakeComfy()
-    png_bytes, meta = draw(comfy, "mage", (768, 768))
-    assert meta == {} and comfy.events == ["mage"]
-    assert comfy.graphs[-1] == t2i_graph(DEFAULT_MODELS, "a pirate captain", "blurry", 768, 768, 7, 30, 5.0)
-    engines.edit(comfy, "mage", "p.png", "smile", 3, 30, 3.5, megapixels=0.6, negative="n")
-    assert comfy.graphs[-1] == edit_graph(DEFAULT_MODELS, "p.png", "smile", 3, 30, 3.5, megapixels=0.6, negative="n")
-    engines.edit(comfy, "mage", ["a.png", "b.png"], "walk", 3, 25, 3.5, size=(576, 864), negative="n")
-    assert comfy.graphs[-1] == edit_graph(DEFAULT_MODELS, ["a.png", "b.png"], "walk", 3, 25, 3.5, size=(576, 864), negative="n")
+    png_bytes, meta = draw(comfy, "moss", (768, 768))
+    assert meta == {"engine": "MOSS-Image (built in)"} and comfy.events == ["moss"]      # its name goes with the picture (licences)
+    assert comfy.graphs[-1] == t2i_graph(DEFAULT_MODELS, "a pirate captain", "blurry", 768, 768, 7)
+    assert engines.edit(comfy, "moss", "p.png", "smile", 3, 30, 4.0, megapixels=0.6, negative="n")[1] == {"engine": "MOSS-Image Edit (built in)"}
+    assert comfy.graphs[-1] == edit_graph(DEFAULT_MODELS, "p.png", "smile", 3, megapixels=0.6, negative="n")
+    engines.edit(comfy, "moss", ["a.png", "b.png"], "walk", 3, 30, 4.0, size=(576, 864), negative="n")
+    assert comfy.graphs[-1] == edit_graph(DEFAULT_MODELS, ["a.png", "b.png"], "walk", 3, size=(576, 864), negative="n")
 
 
 @pytest.mark.parametrize("engine", [None, "", "no-such-model"])
-def test_an_unknown_or_missing_engine_is_mage_flow(engine):
+def test_an_unknown_or_missing_engine_is_the_built_in_one(engine):
     comfy = FakeComfy()
-    assert draw(comfy, engine)[1] == {} and comfy.events == ["mage"]
+    assert draw(comfy, engine)[1] == {"engine": "MOSS-Image (built in)"} and comfy.events == ["moss"]
+
+
+# ---- SenseNova U1.6 and Ming Image 0.2 Design -----------------------------------------------------------------------------------
+def test_sensenova_draws_in_its_self_correction_loop():
+    """The template's loop: up to five passes of eight steps, each one handed the picture before it, and the loop ends as soon
+    as the model asks for no new picture. The first pass has no picture yet, so the switch hands the conditioning node none."""
+    graph = sensenova_t2i("a knight", 832, 1216, 9)
+    _links_resolve(graph)
+    assert graph["1"]["class_type"] == "CheckpointLoaderSimple" and graph["2"]["inputs"]["lora_name"] == SENSENOVA_LORA
+    loop = graph["11"]["inputs"]
+    assert loop["mode"] == "simple" and loop["mode.num_iterations"] == SENSENOVA_PASSES
+    assert graph["19"]["inputs"]["termination0"] == ["16", 1]                 # ... the model's own "no more changes"
+    assert graph["16"]["inputs"]["task"] == "self-correction"
+    assert graph["15"]["inputs"] == {"on_false": ["14", 0], "switch": ["11", 1]}
+    sampler = graph["17"]["inputs"]
+    assert (sampler["steps"], sampler["cfg"], sampler["seed"]) == (SENSENOVA_STEPS, 1.0, 9)
+    assert graph["43"]["inputs"]["images"] == ["42", 1]                       # the picture comes from the interleave decode
+    assert graph["42"]["inputs"]["samples"] == ["41", 0]
+
+
+def test_sensenova_edit_reads_its_reference_through_hidream_o1():
+    graph = sensenova_edit(["a.png", "b.png"], "make her wave", "blurry", 4, size=(576, 864))
+    _links_resolve(graph)
+    reference = graph["6"]
+    assert reference["class_type"] == "HiDreamO1ReferenceImages"
+    assert reference["inputs"]["positive"] == ["3", 0] and reference["inputs"]["negative"] == ["4", 0]
+    # the API's flat dotted keys: a nested "images" dict is dropped by ComfyUI and the picture is drawn from the prompt alone
+    assert list(reference["inputs"]) == ["positive", "negative", "images.image_1", "images.image_2"]
+    assert "images" not in reference["inputs"]
+    assert graph["7"]["inputs"]["width"] == 576 and graph["7"]["inputs"]["height"] == 864
+    assert graph["16"]["inputs"]["conditioning"] == ["12", 0]                 # the loop starts from the referenced prompt
+    assert graph["16"]["inputs"]["negative"] == ["13", 0]
+
+
+def test_ming_draws_with_its_own_sampler_and_no_negative_branch():
+    """Ming's template has no negative branch at all (BasicGuider takes the positive only) and draws with the LCM sampler."""
+    graph = ming_t2i("a knight", 832, 1216, 9)
+    _links_resolve(graph)
+    assert graph["4"]["inputs"]["max_shift"] == 1.15 and graph["4"]["inputs"]["base_shift"] == 0.5
+    assert graph["5"]["inputs"]["attention"] == "comfy kitchen attention"
+    assert graph["12"]["class_type"] == "SamplerLCM"
+    assert graph["10"]["inputs"]["steps"] == MING_STEPS
+    assert graph["8"]["inputs"]["noise_seed"] == 9
+    assert graph["11"]["inputs"]["conditioning"] == ["6", 0]
+    assert not [n for n in graph.values() if n["class_type"] == "CLIPTextEncode" and not n["inputs"]["text"]]
+    assert graph["15"]["inputs"]["images"] == ["14", 0]
+
+
+def test_ming_edit_scales_every_reference_to_the_canvas_it_draws_on():
+    """TextEncodeMingImageEdit resizes every reference after the first onto the first one's canvas and the latent has to match
+    it, so each reference is scaled to the canvas the latent uses. The encoder's inputs are the API's flat dotted keys."""
+    graph = ming_edit(["a.png", "b.png"], "make her wave", "blurry", 4, size=(576, 864))
+    _links_resolve(graph)
+    encoder = graph["6"]
+    assert encoder["class_type"] == "TextEncodeMingImageEdit"
+    assert "images" not in encoder["inputs"]
+    assert [encoder["inputs"][f"images.image_{j}"] for j in (1, 2)] == [["21", 0], ["23", 0]]
+    for scale_id in ("21", "23"):
+        assert graph[scale_id]["inputs"]["width"] == 576 and graph[scale_id]["inputs"]["height"] == 864
+    assert graph["7"]["inputs"]["width"] == 576
+
+
+@pytest.mark.parametrize("kind", ["image", "edit"])
+def test_the_two_new_engines_are_offered_and_an_unknown_one_still_falls_back(kind):
+    table = engines.IMAGE_ENGINES if kind == "image" else engines.EDIT_ENGINES
+    offered = [row["id"] for row in engines.choices()[kind]]
+    assert offered[-2:] == ["sensenova", "ming"]
+    assert engines.clean("sensenova", kind) == "sensenova" and engines.clean("ming", kind) == "ming"
+    comfy = FakeComfy()
+    if kind == "image":
+        _, meta = draw(comfy, "ming", (768, 768))
+        assert meta == {"engine": "Ming Image 0.2 Design"} and comfy.events[-1] == "submit"
+        assert comfy.graphs[-1] == table["ming"]["build"]("a pirate captain", 768, 768, 7, table["ming"]["steps"])
+    else:
+        _, meta = edit(comfy, "sensenova")
+        assert meta == {"engine": "SenseNova U1.6 Edit"} and comfy.events[-1] == "submit"
+    assert "moss" not in comfy.events and "interrupt" not in comfy.events
 
 
 def test_options_take_only_known_engines_of_the_right_kind_and_refuse_the_rest():
-    """A misspelt engine used to become Mage-Flow without a word: in a commercial project that is a picture it may not use."""
+    """A misspelt engine used to become the built-in engine without a word: a typo should not silently change what drew a picture."""
     clean = lambda raw: service.clean_options(raw, config.DEFAULTS)
-    assert clean({})["image_model"] == "qwen2512" and clean({})["edit_model"] == "qwen2511"        # (since 2026-10-13; it was Mage-Flow)
+    assert clean({})["image_model"] == "qwen2512" and clean({})["edit_model"] == "qwen2511"        # (since 2026-10-13; the built-in engine was the default before then)
     assert clean({"image_model": None, "edit_model": ""})["image_model"] == "qwen2512"             # naming none is naming the default
     assert clean({"image_model": "zimage", "edit_model": "qwen2511"}) == {**clean({}), "image_model": "zimage", "edit_model": "qwen2511"}
     for raw, said in (({"image_model": "qwen2511"}, "an edit engine, not an image engine"),
@@ -135,29 +215,39 @@ def test_options_take_only_known_engines_of_the_right_kind_and_refuse_the_rest()
                       ({"image_model": ["zimage"]}, "unknown image engine")):
         with pytest.raises(ValueError, match=said):
             clean(raw)
-    with pytest.raises(ValueError, match="image_model takes one of: mage, zimage, qwen21, qwen2512"):
+    with pytest.raises(ValueError, match="image_model takes one of: moss, zimage, qwen21, qwen2512"):
         clean({"image_model": "nope"})
 
 
 def test_config_json_sets_the_engines_a_request_without_them_gets():
-    """A PC that has not the Qwen files, or wants the lighter Mage-Flow back, names its engines once, in config.json's "options"."""
-    cfg = {**config.DEFAULTS, "options": {"image_model": "mage", "edit_model": "mage", "engine_fallback": True, "bogus": 1}}
-    assert service.default_options(cfg)["image_model"] == "mage" and "bogus" not in service.default_options(cfg)
+    """A PC that has not the Qwen files, or wants the lighter built-in engine back, names its engines once, in config.json's "options"."""
+    cfg = {**config.DEFAULTS, "options": {"image_model": "moss", "edit_model": "moss", "engine_fallback": True, "bogus": 1}}
+    assert service.default_options(cfg)["image_model"] == "moss" and "bogus" not in service.default_options(cfg)
     got = service.clean_options({}, cfg)
-    assert (got["image_model"], got["edit_model"], got["engine_fallback"]) == ("mage", "mage", True)
+    assert (got["image_model"], got["edit_model"], got["engine_fallback"]) == ("moss", "moss", True)
     chosen = service.clean_options({"image_model": "qwen2512", "engine_fallback": False}, cfg)       # a request still chooses
-    assert chosen["image_model"] == "qwen2512" and chosen["edit_model"] == "mage" and chosen["engine_fallback"] is False
+    assert chosen["image_model"] == "qwen2512" and chosen["edit_model"] == "moss" and chosen["engine_fallback"] is False
     built_in = service.clean_options({}, config.DEFAULTS)
-    assert (built_in["image_model"], built_in["edit_model"], built_in["engine_fallback"]) == ("qwen2512", "qwen2511", False)   # Apache-2.0 pair, no quiet Mage-Flow
+    assert (built_in["image_model"], built_in["edit_model"], built_in["engine_fallback"]) == ("qwen2512", "qwen2511", False)   # Apache-2.0 pair, no quiet fallback
     with pytest.raises(ValueError, match="engine_fallback must be true or false"):
         service.clean_options({"engine_fallback": "no"}, config.DEFAULTS)
     with pytest.raises(ValueError, match="unknown image engine"):                                    # a wrong config.json says so too
         service.clean_options({}, {**config.DEFAULTS, "options": {"image_model": "typo"}})
 
 
+def test_mage_flow_named_before_1_2_is_taken_as_the_built_in_moss_image():
+    """The 1.1 docs told a smaller card to name Mage-Flow in config.json; after the update it must not fail every picture."""
+    old = {**config.DEFAULTS, "options": {"image_model": "mage", "edit_model": "mage", "engine_fallback": True}}
+    got = service.clean_options({}, old)
+    assert (got["image_model"], got["edit_model"], got["engine_fallback"]) == ("moss", "moss", True)
+    assert service.clean_options({"image_model": "mage"}, config.DEFAULTS)["image_model"] == "moss"   # a script that names it too
+    with pytest.raises(ValueError, match="an image engine, not an edit engine"):
+        service.clean_options({"edit_model": "zimage"}, old)
+
+
 def test_the_default_engines_are_the_apache_licensed_qwen_pair_and_the_fallback_is_off():
     """2026-10-13, the owner's decision: Qwen-Image 2512 draws and Qwen-Image-Edit 2511 edits unless told otherwise, and a picture they cannot draw fails instead of
-    Mage-Flow (whose licence is unclear) drawing it. The licence list agrees: both defaults are rated commercial-use."""
+    the built-in engine drawing it. The licence list agrees: both defaults are rated commercial-use."""
     from npcgen import jobs, licences
     assert (jobs.DEFAULT_OPTIONS["image_model"], jobs.DEFAULT_OPTIONS["edit_model"], jobs.DEFAULT_OPTIONS["engine_fallback"]) == ("qwen2512", "qwen2511", False)
     assert jobs.DEFAULT_OPTIONS["image_model"] in engines.IMAGE_ENGINES and jobs.DEFAULT_OPTIONS["edit_model"] in engines.EDIT_ENGINES
@@ -166,37 +256,38 @@ def test_the_default_engines_are_the_apache_licensed_qwen_pair_and_the_fallback_
 
 
 def test_the_command_line_names_an_engine_only_when_asked_and_the_fallback_is_a_switch_either_way():
-    """Not naming one leaves it to config.json's "options" and then the built-in defaults (a command line that always said Mage-Flow could not be moved off it)."""
+    """Not naming one leaves it to config.json's "options" and then the built-in defaults (a command line that always said the built-in engine could not be moved off it)."""
     from npcgen import cli, roll
     parse = lambda *more: cli.build_parser(roll.load_data()).parse_args(["generate", *more])
     plain = parse("--portrait")
     assert (plain.image_model, plain.edit_model, plain.engine_fallback) == (None, None, None)
-    named = parse("--portrait", "--image-model", "mage", "--edit-model", "mage", "--engine-fallback")
-    assert (named.image_model, named.edit_model, named.engine_fallback) == ("mage", "mage", True)
+    named = parse("--portrait", "--image-model", "moss", "--edit-model", "moss", "--engine-fallback")
+    assert (named.image_model, named.edit_model, named.engine_fallback) == ("moss", "moss", True)
     assert parse("--portrait", "--no-engine-fallback").engine_fallback is False
-    for given, want in ((plain, ("qwen2512", "qwen2511", False)), (named, ("mage", "mage", True)), (parse("--no-engine-fallback"), ("qwen2512", "qwen2511", False))):
+    for given, want in ((plain, ("qwen2512", "qwen2511", False)), (named, ("moss", "moss", True)), (parse("--no-engine-fallback"), ("qwen2512", "qwen2511", False))):
         got = service.clean_options({"image_model": given.image_model, "edit_model": given.edit_model,
                                      **({"engine_fallback": given.engine_fallback} if given.engine_fallback is not None else {})}, config.DEFAULTS)
         assert (got["image_model"], got["edit_model"], got["engine_fallback"]) == want
 
 
-def test_strict_mode_fails_a_picture_instead_of_letting_mage_flow_draw_it():
+def test_strict_mode_fails_a_picture_instead_of_letting_the_built_in_engine_draw_it():
     with engines.strict():
         comfy = FakeComfy(ram_free=10)                                       # far too little RAM for a Qwen picture
         with pytest.raises(engines.EngineError, match=r"Qwen-Image 2512 \+ Lightning could not draw it: not enough free memory") as refused:
             draw(comfy, "qwen2512")
-        assert refused.value.transient and "mage" not in comfy.events        # nothing was drawn by Mage-Flow
+        assert refused.value.transient and "moss" not in comfy.events       # nothing was drawn by the built-in engine
         comfy = FakeComfy(ram_free=10)
         with pytest.raises(engines.EngineError, match="Qwen-Image-Edit 2511"):
             edit(comfy)
-        assert "mage" not in comfy.events
+        assert "moss" not in comfy.events
         with pytest.raises(engines.EngineError, match="ComfyUI is missing") as missing:
             draw(FakeComfy(files={}), "zimage")
         assert not missing.value.transient                                    # files that are not there will not come back
-        assert draw(FakeComfy(), "mage")[1] == {}                             # choosing Mage-Flow is not a fallback
+        assert "engine_note" not in draw(FakeComfy(), "moss")[1]            # choosing the built-in engine is not a fallback
     comfy = FakeComfy(ram_free=10)                                            # off again: the same call falls back, as it always did
     _, meta = draw(comfy, "qwen2512")
-    assert "not enough free memory" in meta["engine_note"] and comfy.events[-1] == "mage"
+    assert "not enough free memory" in meta["engine_note"] and comfy.events[-1] == "moss"
+    assert meta["engine"] == "MOSS-Image (built in)"                          # the picture says which engine really drew it
 
 
 def test_strict_mode_belongs_to_the_thread_that_asked_for_it():
@@ -242,11 +333,17 @@ def test_each_image_engine_builds_a_complete_graph(engine_id):
     spec = engines.IMAGE_ENGINES[engine_id]
     graph = spec["build"]("a knight", 832, 1216, 9, spec["steps"])
     _links_resolve(graph)
-    sampler = next(n for n in graph.values() if n["class_type"] == "KSampler")["inputs"]
-    assert sampler["cfg"] == 1.0 and sampler["steps"] == spec["steps"] and sampler["seed"] == 9
+    sampler = next((n for n in graph.values() if n["class_type"] == "KSampler"), None)
+    if sampler is not None:
+        inputs = sampler["inputs"]
+        assert inputs["cfg"] == 1.0 and inputs["steps"] == spec["steps"] and inputs["seed"] == 9
+    else:                                                                    # Ming draws with a custom sampler and a noise node
+        noise = next(n for n in graph.values() if n["class_type"] == "RandomNoise")["inputs"]
+        schedule = next(n for n in graph.values() if n["class_type"] == "BasicScheduler")["inputs"]
+        assert noise["noise_seed"] == 9 and schedule["steps"] == spec["steps"]
     latent = next(n for n in graph.values() if "Latent" in n["class_type"])["inputs"]
     assert (latent["width"], latent["height"]) == (832, 1216)
-    assert engines.engine_files(spec) and all(folder in ("diffusion_models", "text_encoders", "vae", "loras")
+    assert engines.engine_files(spec) and all(folder in ("diffusion_models", "text_encoders", "vae", "loras", "checkpoints")
                                               for folder, _ in engines.engine_files(spec))
 
 
@@ -261,10 +358,13 @@ def test_each_edit_engine_wires_one_to_three_references(engine_id, count):
     _links_resolve(graph)
     loads = {n["inputs"]["image"] for n in graph.values() if n["class_type"] == "LoadImage"}
     assert loads == set(refs)
-    encoders = [n["inputs"] for n in graph.values() if n["class_type"].startswith("TextEncodeQwen")]
+    encoders = [n["inputs"] for n in graph.values()
+                if n["class_type"].startswith("TextEncode") or n["class_type"] == "HiDreamO1ReferenceImages"]
+    assert encoders, engine_id
     for enc in encoders:
-        wired = [k for k in enc if k.startswith("image") or k.startswith("images.")]
-        assert len(wired) == count, (engine_id, enc)
+        images = enc.get("images")
+        wired = len(images) if isinstance(images, dict) else len([k for k in enc if k.startswith("image")])
+        assert wired == count, (engine_id, enc)
     latent = next(n for n in graph.values() if "Latent" in n["class_type"] and "Method" not in n["class_type"])["inputs"]
     assert (latent["width"], latent["height"]) == (576, 864)
 
@@ -328,17 +428,17 @@ def test_the_same_big_engine_is_unloaded_when_ram_runs_low_between_pictures():
     edit(comfy)
     comfy.ram_free = engines.KEEP_LOADED_FREE_RAM_MB // 1024 - 1
     _, meta = edit(comfy)
-    assert comfy.events == ["free", "submit", "free", "mage"] and "not enough free memory" in meta["engine_note"]
-    assert comfy.graphs[-1]["4"]["class_type"] == "TextEncodeMageFlowEdit"    # Mage-Flow drew it instead
+    assert comfy.events == ["free", "submit", "free", "moss"] and "not enough free memory" in meta["engine_note"]
+    assert comfy.graphs[-1]["2"]["class_type"] == "CLIPLoader"               # the built-in engine drew it instead
 
 
-def test_switching_between_big_engines_or_back_to_mage_flow_unloads_first():
+def test_switching_between_big_engines_or_back_to_the_built_in_engine_unloads_first():
     comfy = FakeComfy()
     draw(comfy, "qwen21")
     edit(comfy, "qwen21_edit")                                              # the same weights: no unload
     edit(comfy, "qwen2511")                                                 # other weights: unload
-    draw(comfy, "mage")                                                     # Mage-Flow needs the room too
-    assert comfy.events == ["free", "submit", "submit", "free", "submit", "free", "mage"]
+    draw(comfy, "moss")                                                    # the built-in engine needs the room too
+    assert comfy.events == ["free", "submit", "submit", "free", "submit", "free", "moss"]
     assert engines.loaded(comfy) is None
 
 
@@ -351,24 +451,24 @@ def test_release_unloads_a_big_engine_and_is_harmless_otherwise():
     assert comfy.events[-1] == "free" and engines.loaded(comfy) is None
 
 
-def test_running_short_of_ram_mid_picture_stops_it_and_mage_flow_draws_it():
+def test_running_short_of_ram_mid_picture_stops_it_and_the_built_in_engine_draws_it():
     comfy = FakeComfy(ram_during=4, finish=False)
     _, meta = edit(comfy)
     assert "short of memory" in meta["engine_note"] and "Qwen-Image-Edit 2511" in meta["engine_note"]
-    assert comfy.events == ["free", "submit", "interrupt", "free", "mage"] and engines.loaded(comfy) is None
+    assert comfy.events == ["free", "submit", "interrupt", "free", "moss"] and engines.loaded(comfy) is None
 
 
 def test_a_stalled_picture_is_stopped():
     comfy = FakeComfy(finish=False)
     _, meta = draw(comfy, "qwen2512")
-    assert "took more than" in meta["engine_note"] and comfy.events[-1] == "mage"
+    assert "took more than" in meta["engine_note"] and comfy.events[-1] == "moss"
 
 
 def test_missing_files_fall_back_before_anything_is_unloaded():
     comfy = FakeComfy(files={"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []})
     _, meta = draw(comfy, "zimage")
     assert "ComfyUI is missing diffusion_models/z_image_turbo_bf16.safetensors" in meta["engine_note"]
-    assert comfy.events == ["mage"]
+    assert comfy.events == ["moss"]
     assert engines.availability(comfy)["zimage"] and set(engines.availability(comfy)) == {
         k for t in (engines.IMAGE_ENGINES, engines.EDIT_ENGINES) for k, v in t.items() if "build" in v}
 
@@ -376,7 +476,7 @@ def test_missing_files_fall_back_before_anything_is_unloaded():
 def test_too_many_references_fall_back_rather_than_dropping_one():
     comfy = FakeComfy()
     _, meta = edit(comfy, refs=("a", "b", "c", "d"))
-    assert "at most 3" in meta["engine_note"] and comfy.events == ["mage"]
+    assert "at most 3" in meta["engine_note"] and comfy.events == ["moss"]
 
 
 def test_cancelling_stops_the_picture_and_is_not_a_fallback():
@@ -432,10 +532,10 @@ def test_portrait_sprite_and_expression_use_the_chosen_engines(world):
     assert asked[-1] == ("edit", "qwen21_edit", 1) and assets["expressions"]["happy"]["engine"] == "qwen21_edit"
 
 
-def test_a_job_saved_before_engines_existed_still_runs_on_mage_flow(world):
+def test_a_job_saved_before_engines_existed_still_runs_on_the_built_in_engine(world):
     run, asked, _ = world
     run("portrait", image_model=None)                                    # the option is simply absent in an old job record
-    assert asked[-1] == ("image", None)                                  # engines.image treats that as Mage-Flow (tested above)
+    assert asked[-1] == ("image", None)                                  # engines.image treats that as the built-in engine (tested above)
 
 
 def test_a_fallback_is_said_on_the_step_and_kept_with_the_picture(world):

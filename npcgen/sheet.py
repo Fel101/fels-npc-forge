@@ -1,4 +1,4 @@
-"""Model sheets: portrait, front, both sides and back of one character, each drawn by Mage-Flow-Edit.
+"""Model sheets: portrait, front, both sides and back of one character, each drawn by the built-in edit engine.
 
 How it works
 ------------

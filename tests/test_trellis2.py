@@ -175,14 +175,14 @@ def test_a_comfyui_that_cannot_be_asked_about_a_node_is_not_blamed_for_it():
 
 def test_the_other_generators_are_unchanged_by_the_new_checks():
     got = three_d.availability(Comfy())
-    assert set(got) == {"hunyuan21", "pixal3d", "trellis2"} and got["trellis2"] == []
+    assert set(got) == {"hunyuan21", "idol", "pixal3d", "trellis2"} and got["trellis2"] == []
     assert all(any(m.startswith(("nodes/", "checkpoints/", "diffusion_models/")) for m in got[k]) for k in ("hunyuan21", "pixal3d"))
 
 
 def test_the_new_generator_is_offered_and_every_generator_says_whether_it_has_colour():
     ids = [c["id"] for c in three_d.choices()]
-    assert ids == ["hunyuan21", "pixal3d", "trellis2"] and three_d.clean("trellis2") == "trellis2" and three_d.clean("other") == "hunyuan21"
-    assert {k: v["textured"] for k, v in three_d.GENERATORS.items()} == {"hunyuan21": False, "pixal3d": True, "trellis2": False}
+    assert ids == ["hunyuan21", "idol", "pixal3d", "trellis2"] and three_d.clean("trellis2") == "trellis2" and three_d.clean("other") == "hunyuan21"
+    assert {k: v["textured"] for k, v in three_d.GENERATORS.items()} == {"hunyuan21": False, "idol": True, "pixal3d": True, "trellis2": False}
     assert all(v["short"] for v in three_d.GENERATORS.values())
     assert three_d.FOUR_VIEW_GENERATORS == ("pixal3d", "trellis2")
 

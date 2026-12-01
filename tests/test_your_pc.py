@@ -262,11 +262,11 @@ def test_the_your_pc_box_reads_the_card_and_a_portrait_uses_its_tier_defaults(fo
     assert weights and all(name in drawn for name in weights)
     assert call(base, "GET", f"/api/npcs/{npc_id}")[1]["assets"]["portrait"]["engine"] == engines.IMAGE_ENGINES[image_model]["label"]
 
-    chosen = "mage" if card_gb == 16 else "zimage"                     # the person can still pick anything
+    chosen = "moss" if card_gb == 16 else "zimage"                     # the person can still pick anything
     job_id, npc_id = portrait(base, {"image_model": chosen})
     assert finished(base, job_id)["status"] == "done"
     drawn_with = call(base, "GET", f"/api/npcs/{npc_id}")[1]["assets"]["portrait"].get("engine")
-    assert drawn_with == (None if chosen == "mage" else engines.IMAGE_ENGINES[chosen]["label"])    # (Mage-Flow says nothing)
+    assert drawn_with == engines.IMAGE_ENGINES[chosen]["label"]          # (the built-in MOSS-Image names itself too)
 
 
 def test_the_switch_on_unloads_the_lab_lm_studio_and_ollama_first_and_holds_the_gpu_alone(forge, monkeypatch):

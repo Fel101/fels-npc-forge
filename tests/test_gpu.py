@@ -56,8 +56,9 @@ def test_the_models_a_graph_loads_decide_what_counts_as_a_different_model():
     another = gpu.graph_models(t2i_graph(models, "a witch", "blurry", 768, 768, 2))
     sprite = gpu.graph_models(edit_graph(models, ["ref.png"], "full body", 3))
     assert portrait == another                                  # same weights: no reload between pictures
-    assert portrait != sprite                                   # Mage-Flow and Mage-Flow-Edit are different models
-    assert models["unet_t2i"] in portrait and models["unet_edit"] in sprite
+    assert portrait != sprite                                   # the edit graph adds the LoRA, so it is different weights
+    assert models["unet"] in portrait and models["unet"] in sprite
+    assert models["edit_lora"] in sprite and models["edit_lora"] not in portrait
     assert "ref.png" not in sprite                              # a LoadImage input is not a model
 
 
@@ -75,11 +76,11 @@ def test_a_different_model_unloads_the_last_one_and_waits_for_an_empty_card(gate
     gate.claim(("voice", "qwen"), lambda: stopped.append("qwen"), comfy=card)
     card.used = [9.0, 9.0, 5.0, 1.2]                           # the worker's memory draining after it was stopped
     card.frees = 0
-    gate.claim(("comfy", ("mage.safetensors",)), comfy=card)
+    gate.claim(("comfy", ("moss.safetensors",)), comfy=card)
     assert stopped == ["qwen"]
     assert card.frees >= 1                                      # ComfyUI was told to unload everything too
     assert card.used == [1.2]                                   # it waited until the card read empty
-    assert gate.holder() == ("comfy", ("mage.safetensors",))
+    assert gate.holder() == ("comfy", ("moss.safetensors",))
     assert gate.last_switch["from"] == "the qwen voice model" and gate.last_switch["used_mb"] == int(1.2 * 1024)
 
 

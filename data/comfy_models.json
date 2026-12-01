@@ -1,5 +1,5 @@
 {
- "checked": "2026-11-25",
+ "checked": "2026-12-01",
  "files": [
   {
    "folder": "diffusion_models",
@@ -138,39 +138,120 @@
   },
   {
    "folder": "diffusion_models",
-   "name": "mage_flow_int8_convrot.safetensors",
-   "repo": "Comfy-Org/Mage-Flow",
-   "revision": "6ff68fbf3c667325e961d551691b246791d5eec0",
-   "path": "diffusion_models/mage_flow_int8_convrot.safetensors",
-   "size": 4159146848,
-   "sha256": "e081068163d7793b7e0d54ae2a773d3ac1c0d5b099c09b69dcbff36448485ae8"
-  },
-  {
-   "folder": "diffusion_models",
-   "name": "mage_flow_edit_int8_convrot.safetensors",
-   "repo": "Comfy-Org/Mage-Flow",
-   "revision": "6ff68fbf3c667325e961d551691b246791d5eec0",
-   "path": "diffusion_models/mage_flow_edit_int8_convrot.safetensors",
-   "size": 4159146848,
-   "sha256": "e7ce4c48df7cd044f53d69fd1dbdb18a5fca320c34945b8289ba5b5e627c9221"
+   "name": "moss_image_sft_int8_convrot.safetensors",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "path": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+   "size": 5413698958,
+   "sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"
   },
   {
    "folder": "text_encoders",
-   "name": "qwen3vl_4b_bf16.safetensors",
-   "repo": "Comfy-Org/Mage-Flow",
-   "revision": "6ff68fbf3c667325e961d551691b246791d5eec0",
-   "path": "text_encoders/qwen3vl_4b_bf16.safetensors",
-   "size": 8875719384,
-   "sha256": "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34"
+   "name": "qwen3.5_9b_w4a8_gptq.safetensors",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "path": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+   "size": 7343591088,
+   "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c"
   },
   {
    "folder": "vae",
-   "name": "mage_flow_vae_bf16.safetensors",
-   "repo": "Comfy-Org/Mage-Flow",
-   "revision": "6ff68fbf3c667325e961d551691b246791d5eec0",
-   "path": "vae/mage_flow_vae_bf16.safetensors",
-   "size": 345053056,
-   "sha256": "34e076dc1e8a15321e1e07be5111d59cf16dd10b804b7c7e20b4de29013427e0"
+   "name": "flux2-vae_small.safetensors",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "path": "vae/flux2-vae_small.safetensors",
+   "size": 249521340,
+   "sha256": "d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b"
+  },
+  {
+   "folder": "loras",
+   "name": "moss_image_edit_lora_rank_64_bf16.safetensors",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "path": "loras/moss_image_edit_lora_rank_64_bf16.safetensors",
+   "size": 297382216,
+   "sha256": "17a48b8c605dcffdedb92a2b887d18cf316505be90802717669fb6556098dcdf"
+  },
+  {
+   "folder": "checkpoints",
+   "name": "sensenova_u1.6_8b_mot_int8_convrot.safetensors",
+   "repo": "Comfy-Org/SenseNova-U1",
+   "revision": "1945bcc8fbd56b9ed09aee3e207ea269ad64858d",
+   "path": "checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors",
+   "size": 17628895236,
+   "sha256": "f6e5dc3bfb2023c3d009a8134b8dea8481551afb21b4a03b0e40ce7c651b6f78"
+  },
+  {
+   "folder": "loras",
+   "name": "sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors",
+   "repo": "Comfy-Org/SenseNova-U1",
+   "revision": "1945bcc8fbd56b9ed09aee3e207ea269ad64858d",
+   "path": "loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors",
+   "size": 814855596,
+   "sha256": "e37315e45125c53b3aeccaf99a58343409a0b7b344454a8978d29d993bb9b2c5"
+  },
+  {
+   "folder": "diffusion_models",
+   "name": "ming_image_0.2_design_int8_convrot.safetensors",
+   "repo": "Comfy-Org/Ming-Image",
+   "revision": "a9c56d4ca8f91013ed55b698fa43197856769a39",
+   "path": "diffusion_models/ming_image_0.2_design_int8_convrot.safetensors",
+   "size": 6175239953,
+   "sha256": "40732a86d99e47df8decc99acdee45ee42fd5d7ea6d3c70d5b6d40ec999a55a1"
+  },
+  {
+   "folder": "text_encoders",
+   "name": "ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors",
+   "repo": "Comfy-Org/Ming-Image",
+   "revision": "a9c56d4ca8f91013ed55b698fa43197856769a39",
+   "path": "text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors",
+   "size": 19507670525,
+   "sha256": "ea4403f8b20a46585273e277ea3ce505e0b96469e0b6ff3e9884654691fd9310"
+  },
+  {
+   "folder": "vae",
+   "name": "ming_image_vae_bf16.safetensors",
+   "repo": "Comfy-Org/Ming-Image",
+   "revision": "a9c56d4ca8f91013ed55b698fa43197856769a39",
+   "path": "vae/ming_image_vae_bf16.safetensors",
+   "size": 253816696,
+   "sha256": "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a"
+  },
+  {
+   "folder": "diffusion_models",
+   "name": "idol_fp16.safetensors",
+   "repo": "Comfy-Org/Idol",
+   "revision": "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705",
+   "path": "diffusion_models/idol_fp16.safetensors",
+   "size": 741106994,
+   "sha256": "9abf6a99fc6bdad701901b12de8fe1b256f02cae4948f7489d25d86b11b52a93"
+  },
+  {
+   "folder": "clip_vision",
+   "name": "dino_v3_vit_h_bf16.safetensors",
+   "repo": "Comfy-Org/Idol",
+   "revision": "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705",
+   "path": "clip_vision/dino_v3_vit_h_bf16.safetensors",
+   "size": 1681247696,
+   "sha256": "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53"
+  },
+  {
+   "folder": "vae",
+   "name": "idol_decoder_fp16.safetensors",
+   "repo": "Comfy-Org/Idol",
+   "revision": "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705",
+   "path": "vae/idol_decoder_fp16.safetensors",
+   "size": 576148442,
+   "sha256": "6a146a1e6b2653f74422f7ea835eb8715c547c7de8fc4545051f15c247ae54a9"
+  },
+  {
+   "folder": "vae",
+   "name": "flux2-vae.safetensors",
+   "repo": "Comfy-Org/Idol",
+   "revision": "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705",
+   "path": "vae/flux2-vae.safetensors",
+   "size": 336211292,
+   "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
   }
  ]
 }

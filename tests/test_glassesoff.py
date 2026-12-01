@@ -111,7 +111,7 @@ def test_one_picture_has_only_its_head_redrawn_at_three_times_the_size(monkeypat
     comfy.last = big
     png, info = glassesoff.strip_picture(comfy, _png(picture), "x_noglasses_front.png", 7, 4, 3.5)
     assert comfy.uploads == [("x_noglasses_front.png", (side * 3, side * 3))]                  # the crop was tripled
-    assert calls[0]["engine"] == glassesoff.ENGINE == "mage" and "Take the glasses off" in calls[0]["prompt"] and "glasses" in calls[0]["negative"]
+    assert calls[0]["engine"] == glassesoff.ENGINE == "moss" and "Take the glasses off" in calls[0]["prompt"] and "glasses" in calls[0]["negative"]
     glassesoff.strip_picture(comfy, _png(picture), "y.png", 7, 4, 3.5, engine="qwen2511")
     assert calls[1]["engine"] == "qwen2511"                                                    # the job's own Edit model, when it names one
     got = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"), int)

@@ -149,6 +149,7 @@ def test_refine_unwraps_a_bare_model_and_paints_it_from_blank(monkeypatch):
     calls = []
     monkeypatch.setattr(unwrap, "unwrap", lambda model, report: (calls.append("unwrap"), report.update(unwrap={}), b"unwrapped")[2])
     monkeypatch.setattr(unwrap, "needs_texture", lambda model: True)
+    monkeypatch.setattr(unwrap, "carries_colour", lambda model: False)
     monkeypatch.setattr(paint3d, "paint", lambda model, views, report=None, closeups=None, blank=False, hair=None, hands=None, hand_pixels=None: (
         calls.append(("paint", model, blank)), b"painted")[1])
     monkeypatch.setattr(cleanup3d, "remove_inner_skin", lambda model, report: (report.update(inner_skin={}), model)[1])

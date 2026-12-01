@@ -1,7 +1,7 @@
 # Animation with Mage-Flow-Edit: what we tried and what worked
 
 Goal: turn one character into a game-ready walk cycle (up to four directions) that still looks like the same person in
-every frame. Mage-Flow-Edit has no notion of "animation", so each frame is its own edit of a reference image. This page
+every frame. Mage-Flow-Edit, the built-in edit engine before 1.2, has no notion of "animation", so each frame is its own edit of a reference image. This page
 records the experiments that shaped the pipeline, including the ones that failed, so you can judge (and re-run) them.
 
 The first experiments below ("round 1") come from a **pixel-art test character** (a barista in a green apron) at 576x864, 20

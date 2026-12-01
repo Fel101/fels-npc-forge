@@ -59,7 +59,7 @@ def test_the_cleared_picture_engines_are_the_apache_ones_and_the_others_say_why_
     """The owner asked whether Qwen as the default is fine for commercial work: this pins the answer the page shows."""
     assert [licences.selector_status(s) for s in ("image:zimage", "image:qwen2512", "edit:qwen2511")] == ["yes", "yes", "yes"]
     assert licences.selector_status("image:qwen21") == "no" and licences.selector_status("edit:qwen21_edit") == "no"
-    assert licences.selector_status("image:mage") == "unclear" and licences.selector_status("edit:mage") == "unclear"
+    assert licences.selector_status("image:moss") == "yes" and licences.selector_status("edit:moss") == "yes"
     assert licences.selector_status("voice:breeze") == "no"
     assert licences.selector_status("upscaler:4x-UltraSharp.pth") == "no"
 
@@ -100,10 +100,20 @@ def test_a_character_with_nothing_made_has_nothing_to_rate():
 
 
 def test_a_picture_with_no_engine_recorded_was_drawn_by_mage_flow_and_is_not_cleared():
+    """Mage-Flow, the built-in engine before 1.2, recorded no engine: such a picture keeps its rating after the update."""
     assert licences.verdict(made(portrait={"file": "portrait.png"})) == "unclear"
     fell_back = made(portrait={"file": "portrait.png", "engine_note": "Z-Image Turbo could not draw it: out of memory"})
     report = licences.check(fell_back)
     assert report["verdict"] == "unclear" and list(models_of(report)) == ["mage"]        # the note says Mage-Flow drew it instead
+
+
+def test_a_picture_the_built_in_moss_image_drew_names_it_and_is_cleared():
+    drawn = made(portrait={"file": "portrait.png", "engine": "MOSS-Image (built in)"},
+                 sprite={"engine": "MOSS-Image Edit (built in)", "mode": "match"})
+    report = licences.check(drawn)
+    assert report["verdict"] == "yes" and list(models_of(report)) == ["moss"]
+    fell_back = made(portrait={"engine": "MOSS-Image (built in)", "engine_note": "Z-Image Turbo could not draw it: out of memory"})
+    assert licences.verdict(fell_back) == "yes"                                           # since 1.2 a fallback names MOSS-Image
 
 
 def test_pictures_from_the_apache_engines_are_cleared_and_qwen_image_2_1_is_not():
@@ -129,7 +139,7 @@ def test_a_sprite_that_is_an_edit_of_the_portrait_is_credited_to_the_edit_engine
     npc = made(portrait={"engine": "Z-Image Turbo"}, sprite={"engine": QWEN_EDIT, "mode": "match"})
     assert set(models_of(licences.check(npc))) == {"zimage", "qwen2511"}
     built_in = made(sprite={"mode": "match"})
-    assert licences.check(built_in)["models"][0]["id"] == "mage"                                           # (Mage-Flow-Edit is Mage-Flow)
+    assert licences.check(built_in)["models"][0]["id"] == "mage"                                           # (Mage-Flow-Edit: one entry with Mage-Flow)
 
 
 def test_a_helper_that_only_measures_counts_only_when_it_is_not_cleared():

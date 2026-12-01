@@ -208,11 +208,29 @@ Any other model with no texture takes the same path: one imported from another w
 Trellis2 shape of Airi (836 s alone, 920 s while the machine was busy), against 2 to 4 for Hunyuan's 130,000 to 280,000 faces.
 A model that came with its own texture is imported as it is and takes the Pixal3D path (126 s for a 697,000-face one).
 
+### Idol: colour on the vertices (`npcgen/unwrap.py`)
+
+Idol (Sperid Labs' fine-tune of TripoSplat) is the one generator that makes colour as well as shape, but it writes that colour
+onto the mesh's vertices (`COLOR_0`) rather than into a UV texture. `unwrap` therefore does two different things depending
+on what the model carries:
+
+- **A model with no colour** (Hunyuan's shapes, a raw Trellis2 shape): the new texture starts at the blank grey (128), and
+  `paint(blank=True)` fills what no picture sees from the nearest painted surface. Unchanged from before.
+- **A model with colour on its vertices** (Idol): the vertex colour is drawn into the new UV layout first — each texel takes
+  the barycentric blend of its triangle's three vertex colours — and the model is then painted with `blank=False`, so the
+  pictures *refine* the generator's colour where they see the surface and the generator's colour stands where they do not.
+
+`unwrap.carries_colour` is what tells the two apart, and `cleanup3d.refine` uses it only to decide whether the model may be
+painted without the four sheet pictures — never to skip the unwrap. A model with no UV texture is always unwrapped, whatever
+colour it carries, because unwrapping is what turns vertex colour into a texture at all. (Measured on Airi: Idol's
+179,000-vertex mesh, unwrap 225 s, painted texels averaging sRGB 38/19/11 against the source vertices' 48/24/14 — the
+difference is atlas filtering and the darker side of the model. A colourless model still gets a texture that is 100% blank.)
+
 **The picture Hunyuan is made from matters most.** Made from Imani's sprite, in which she stands slightly turned, her model
 matched the sheet's front picture at 0.807 and painting it put copies of her face on her cheeks (the side pictures'
 profile landing on a head turned differently). Made from the sheet's front picture it matched at 0.934 and painted
-cleanly. That is the **Hunyuan3D picture** choice (`three_d_hunyuan_source`, sprite by default so existing recipes are
-unchanged).
+cleanly. That is the **Hunyuan3D picture** choice (`three_d_hunyuan_source`; the model sheet's front by default since
+2026-11-30, with the sprite still selectable for a recipe that wants it).
 
 What stays: the face is only as good as Hunyuan's shape of it. At octree 256 a voxel is about 7 mm, so a nose is a few
 voxels wide; where its nose or hairline differs from the picture, the nose side shows through the cheek paint or a

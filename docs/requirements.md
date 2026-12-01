@@ -7,13 +7,14 @@ ComfyUI nodes, after a yes: [comfyui-setup.md](comfyui-setup.md) has each file's
 (Qwen Image 2.1 and the Trellis2 node pack it leaves to you). To do it by hand:
 
 - A running ComfyUI (0.36 or newer) at `http://127.0.0.1:8188`.
-- The files of the default engines, Qwen-Image 2512 and Qwen-Image-Edit 2511 with their 4-step Lightning LoRAs (what they need on each size of card: [hardware.md](hardware.md)): `diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors`, `diffusion_models/Qwen-Image-Edit-2511-FP8_e4m3fn.safetensors`, `text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`, `loras/Qwen-Image-Lightning-4steps-V2.0.safetensors` and `loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors`. Without them a picture fails and names what is missing; to use the lighter Mage-Flow instead, set `"options": {"image_model": "mage", "edit_model": "mage", "engine_fallback": true}` in `config.json` (or pick it in Models).
+- The files of the default engines, Qwen-Image 2512 and Qwen-Image-Edit 2511 with their 4-step Lightning LoRAs (what they need on each size of card: [hardware.md](hardware.md)): `diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors`, `diffusion_models/Qwen-Image-Edit-2511-FP8_e4m3fn.safetensors`, `text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors`, `vae/qwen_image_vae.safetensors`, `loras/Qwen-Image-Lightning-4steps-V2.0.safetensors` and `loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors`. Without them a picture fails and names what is missing; to use the lighter built-in MOSS-Image instead, set `"options": {"image_model": "moss", "edit_model": "moss", "engine_fallback": true}` in `config.json` (or pick it in Models).
 - For a 16 GB card, Z-Image Turbo ([Tongyi-MAI/Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), Apache-2.0, as ComfyUI packages it):
   `diffusion_models/z_image_turbo_bf16.safetensors`, `text_encoders/qwen_3_4b.safetensors`, `vae/ae.safetensors`.
-- Optional, the built-in Mage-Flow engine: these files in ComfyUI (from [Comfy-Org/Mage-Flow](https://huggingface.co/Comfy-Org/Mage-Flow)):
-  `diffusion_models/mage_flow_int8_convrot.safetensors`, `diffusion_models/mage_flow_edit_int8_convrot.safetensors`,
-  `text_encoders/qwen3vl_4b_bf16.safetensors`, `vae/mage_flow_vae_bf16.safetensors`.
-  Other variants work if you name them in `config.json`. Every prompt, animation check and model sheet was first tuned on Mage-Flow.
+- Optional, the built-in MOSS-Image engine: these files in ComfyUI (from [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image)):
+  `diffusion_models/moss_image_sft_int8_convrot.safetensors`, `text_encoders/qwen3.5_9b_w4a8_gptq.safetensors`,
+  `vae/flux2-vae_small.safetensors` and `loras/moss_image_edit_lora_rank_64_bf16.safetensors` (the edit LoRA).
+  Other variants work if you name them in `config.json`. Every prompt, animation check and model sheet was first tuned on
+  Mage-Flow, the built-in engine before 1.2.
 - Optional, for the **Models** card (below): the files of any other engine you want to pick. ComfyUI's `/models` lists are
   checked, and an engine whose files are missing is shown as "not installed".
 - For Hunyuan3D v2.1: its ComfyUI nodes and `hunyuan_3d_v2.1.safetensors` in the checkpoint list. For Pixal3D: ComfyUI's
@@ -28,8 +29,8 @@ ComfyUI nodes, after a yes: [comfyui-setup.md](comfyui-setup.md) has each file's
   `python\` when there is none.
 - Optional **FFmpeg** on `PATH` for Scene maker MP4 export. Scene editing and preview work without it.
 
-Read [NOTICE.md](../NOTICE.md) first: it lists the licence of every model NPC Forge can use, including Microsoft's statement that
-Mage-Flow is released for research and not intended for product or service deployment.
+Read [NOTICE.md](../NOTICE.md) first: it lists the licence of every model NPC Forge can use, and Microsoft's statement that
+Mage-Flow, the built-in engine before 1.2, is released for research and not intended for product or service deployment.
 
 ## Start
 

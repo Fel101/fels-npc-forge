@@ -94,7 +94,7 @@ What the models look like (the pictures are in the app's Items tab):
   shape painted from six pictures instead of four took 443 s against 410 s, and its high-angle pictures matched the shape at 0.75 (front) and
   0.87 (back). The front, sides and back were good before and are unchanged. A picture from the Edit model's idea of "45 degrees up" is a
   guess, so a poor outline match counts less, as for the others.
-- **The Edit model matters.** The same pictures drawn by the built-in engines (Mage-Flow for the main picture, Mage-Flow-Edit for the views)
+- **The Edit model matters.** The same pictures drawn by the built-in engines (MOSS-Image for the main picture, its edit LoRA for the views)
   were not usable: the main picture of the cutlass was a straight dagger, its four views came out almost the same, and the helmet's "back"
   view was the front again (the boots came out right). That is why *Best quality* names Z-Image Turbo and Qwen-Image-Edit 2511.
 - **The high-angle views suit things with a top, not long thin ones.** Asked for a view from above and one from 45 degrees up, in front and

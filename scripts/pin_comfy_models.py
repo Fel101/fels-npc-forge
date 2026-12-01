@@ -2,6 +2,7 @@
 repository and the commit it is taken from, its size and its SHA-256, read from Hugging Face's own file list.
 
     python scripts/pin_comfy_models.py            write data/comfy_models.json from the repositories' current commits
+    python scripts/pin_comfy_models.py --add      pin only the files not pinned yet, and drop pins no source names; keep the rest
     python scripts/pin_comfy_models.py --check    check that every pinned commit still serves the same size and SHA-256
 
 Run it only when a pin has to change: the commit, size and hash are what the helper checks each download against. It reads
@@ -37,10 +38,19 @@ SOURCES = [
     ("vae", "trellis_2_shape_vae_bf16.safetensors", "Comfy-Org/Pixal3D", "vae/trellis_2_shape_vae_bf16.safetensors"),
     ("vae", "trellis_2_texture_vae_bf16.safetensors", "Comfy-Org/Pixal3D", "vae/trellis_2_texture_vae_bf16.safetensors"),
     ("background_removal", "birefnet.safetensors", "Comfy-Org/BiRefNet", "background_removal/birefnet.safetensors"),
-    ("diffusion_models", "mage_flow_int8_convrot.safetensors", "Comfy-Org/Mage-Flow", "diffusion_models/mage_flow_int8_convrot.safetensors"),
-    ("diffusion_models", "mage_flow_edit_int8_convrot.safetensors", "Comfy-Org/Mage-Flow", "diffusion_models/mage_flow_edit_int8_convrot.safetensors"),
-    ("text_encoders", "qwen3vl_4b_bf16.safetensors", "Comfy-Org/Mage-Flow", "text_encoders/qwen3vl_4b_bf16.safetensors"),
-    ("vae", "mage_flow_vae_bf16.safetensors", "Comfy-Org/Mage-Flow", "vae/mage_flow_vae_bf16.safetensors"),
+    ("diffusion_models", "moss_image_sft_int8_convrot.safetensors", "Comfy-Org/MOSS-Image", "diffusion_models/moss_image_sft_int8_convrot.safetensors"),
+    ("text_encoders", "qwen3.5_9b_w4a8_gptq.safetensors", "Comfy-Org/MOSS-Image", "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"),
+    ("vae", "flux2-vae_small.safetensors", "Comfy-Org/MOSS-Image", "vae/flux2-vae_small.safetensors"),
+    ("loras", "moss_image_edit_lora_rank_64_bf16.safetensors", "Comfy-Org/MOSS-Image", "loras/moss_image_edit_lora_rank_64_bf16.safetensors"),
+    ("checkpoints", "sensenova_u1.6_8b_mot_int8_convrot.safetensors", "Comfy-Org/SenseNova-U1", "checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors"),
+    ("loras", "sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors", "Comfy-Org/SenseNova-U1", "loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors"),
+    ("diffusion_models", "ming_image_0.2_design_int8_convrot.safetensors", "Comfy-Org/Ming-Image", "diffusion_models/ming_image_0.2_design_int8_convrot.safetensors"),
+    ("text_encoders", "ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors", "Comfy-Org/Ming-Image", "text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors"),
+    ("vae", "ming_image_vae_bf16.safetensors", "Comfy-Org/Ming-Image", "vae/ming_image_vae_bf16.safetensors"),
+    ("diffusion_models", "idol_fp16.safetensors", "Comfy-Org/Idol", "diffusion_models/idol_fp16.safetensors"),
+    ("clip_vision", "dino_v3_vit_h_bf16.safetensors", "Comfy-Org/Idol", "clip_vision/dino_v3_vit_h_bf16.safetensors"),
+    ("vae", "idol_decoder_fp16.safetensors", "Comfy-Org/Idol", "vae/idol_decoder_fp16.safetensors"),
+    ("vae", "flux2-vae.safetensors", "Comfy-Org/Idol", "vae/flux2-vae.safetensors"),
 ]
 API = (os.environ.get("HF_ENDPOINT") or comfy_setup.HUB).rstrip("/") + "/api/models"
 
@@ -58,9 +68,13 @@ def _tree(repo, revision, cache):
     return cache[(repo, revision)]
 
 
-def pin():
+def pin(add=False):
     heads, trees, files = {}, {}, []
+    kept = {(f["folder"], f["name"]): f for f in comfy_setup.manifest().get("files") or []} if add else {}
     for folder, name, repo, path in SOURCES:
+        if (folder, name) in kept:
+            files.append(kept[(folder, name)])
+            continue
         if repo not in heads:
             heads[repo] = _get(f"{API}/{repo}")["sha"]
         row = _tree(repo, heads[repo], trees).get(path)
@@ -96,4 +110,6 @@ def check():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="check the pins instead of writing them")
-    check() if parser.parse_args().check else pin()
+    parser.add_argument("--add", action="store_true", help="pin only the files not pinned yet")
+    args = parser.parse_args()
+    check() if args.check else pin(add=args.add)

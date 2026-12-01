@@ -121,6 +121,11 @@ import it has no colour of its own, so paint it afterwards with **Clean up + pai
 python -m npcgen generate --ids <character-id> --model-3d --three-d-model trellis2 --refine-3d
 ```
 
+**Idol** (`--three-d-model idol`) is the other generator that works from one picture instead of four, and the only one that
+makes colour: it draws a gaussian splat and turns it into a mesh whose colour is on the vertices, so unlike Trellis2 it does
+not need painting from the pictures afterwards (the clean-up carries its colour into a texture, see
+[model-cleanup.md](model-cleanup.md)). It needs ComfyUI 0.43 or newer and the files in the README's requirements list.
+
 `--three-d-quality low|medium|high` sets how many faces it keeps, as for an import (medium: 700,000). It is the only setting:
 the sampling is the node pack's own example for this route (heun, 25 + 12 + 12 steps, cascade to 1024; a finer cascade was not
 better, below). Measured on Airi: 232 seconds for the shape and about 25 for the clean-up when the route was run by hand, and

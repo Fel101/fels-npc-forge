@@ -29,7 +29,7 @@
   Picking a hair colour replaces the rolled colour and nothing else: the same seed gives the same person with other hair.
   Built-in settings always list before any that an extension adds, whatever `order` each one states. The **About**
   button at the bottom of the left panel shows what NPC Forge is and the licence note.
-- **Art styles** in `styles.json`: `style` and `negative` go into the Mage-Flow prompt, `edit_name` names the style when
+- **Art styles** in `styles.json`: `style` and `negative` go into the picture prompt (the negative reaches only MOSS-Image: the other engines run at cfg 1), `edit_name` names the style when
   editing from the portrait, `backdrop` is the portrait background when transparency is off, `hard_edges` turns off edge
   softening for cut-outs (flat-shaded styles want this), `monochrome: true` turns every finished picture of the style to
   shades of grey after the cut-out (manga: a character described in colour still came out coloured on every engine, whatever
@@ -39,7 +39,7 @@
   five newer styles were checked on one character each and all kept the puppet, including the two others that also use
   flat cel shading (comic, chibi); if a new flat-shaded style you add does the same, give it `guided_walk: false` too).
 - **Config**: an optional `config.json`, for example
-  `{"comfy_url": "http://127.0.0.1:8188", "port": 8766, "edit_cfg": 3.5, "models": {"unet_t2i": "mage_flow_bf16.safetensors"}}`.
+  `{"comfy_url": "http://127.0.0.1:8188", "port": 8766, "edit_cfg": 3.5, "models": {"unet": "moss_image_sft_bf16.safetensors"}}`.
   Environment variables `NPCGEN_COMFY_URL`, `NPCGEN_PORT`, `NPCGEN_LIBRARY` and `NPCGEN_AUTH_TOKEN` also work.
   On a normal start, a saved port of 8765 moves to 8766 because Voice Lab uses 8765. To keep using 8765 on purpose, set
   `NPCGEN_PORT=8765` or start with `python server.py --port 8765`.
