@@ -3,7 +3,7 @@
 The **Items** tab (between Library and Scenes) makes weapons, armour pieces, helmets and hats, glasses, shoes and boots, bags, props and
 garments. **Glasses and fitted clothes are the two families that are not drawn**: a frame a millimetre and a half thick and a lens you can see through cannot be made
 by an image-to-3D generator, so glasses are built from measurements instead, at once and with no GPU ([glasses.md](glasses.md)); clothes that must fit a body and move with
-it (a shirt, trousers, a skirt, a dress, an open jacket, a bib apron) are the Body Designer's patterns, built from a few settings the same way and fitted to a designed body (the Body Designer add-on, not part of this release). Everything else is made
+it (a shirt, trousers, a skirt, a dress, an open jacket, a bib apron) are the Body Designer's patterns, built from a few settings the same way and fitted to a designed body (the Body Designer, not available in this release). Everything else is made
 the way a character's 3D model is ([model-import.md](model-import.md), *Best quality in one click*), only there is no character in it:
 
 1. **A main picture** from the description: a studio shot of the single object on a plain white background.
@@ -28,7 +28,7 @@ Each step has its own button too (**Redraw** for the pictures, **Redo the shape*
 | Bags | backpack, satchel, belt pouch, quiver, sack |
 | Props | barrel, crate, treasure chest, lantern, bottle, book, torch, and *Other*: name it yourself |
 | Garments | coat or jacket, shirt, dress, trousers, cloak, robe: objects, drawn on an invisible mannequin (not clothes that fit a body: those are the Fitted clothes below) |
-| Fitted clothes | sleeveless shirt, fitted trousers, knee-length skirt, sleeveless dress, open jacket, bib apron: built from measurements and tried on a designed body (needs the Body Designer add-on) |
+| Fitted clothes | sleeveless shirt, fitted trousers, knee-length skirt, sleeveless dress, open jacket, bib apron: built from measurements and tried on a designed body (needs the Body Designer, not available in this release) |
 
 The kinds are a table, `data/items.json`, read fresh on every request: add a kind there (its noun, a default description, how its
 picture is staged, its usual size, where its origin goes) and it appears in the tab. Pairs (boots, gauntlets) are drawn as a matching pair
@@ -149,9 +149,9 @@ picture for the list is drawn in the background a few seconds later), and `pytho
 [glasses.md](glasses.md). A saved pair can also be fitted to a character's face (**Try them on a character** on the same page, `python -m npcgen item fit`, and
 the `face`, `fit`, `fits` and `worn` routes in [glasses.md](glasses.md#on-a-characters-face)): the item then carries a `fits` field, the nudge kept for each character.
 
-**Fitted clothes** (only with the Body Designer add-on, which is not part of this release) work the same way on the page (a designer with a live preview of the pattern, no pictures and no job) and have their own try-on: **Try it on a character** fits the garment (a shirt, trousers, a skirt, a dress, a jacket or an apron: the last two only over a body that wears a shirt and trousers, a skirt takes the trousers off and a dress takes off the shirt and the trousers)
+**Fitted clothes** (only with the Body Designer, which is not available in this release) work the same way on the page (a designer with a live preview of the pattern, no pictures and no job) and have their own try-on: **Try it on a character** fits the garment (a shirt, trousers, a skirt, a dress, a jacket or an apron: the last two only over a body that wears a shirt and trousers, a skirt takes the trousers off and a dress takes off the shirt and the trousers)
 to a character whose 3D model is a designed body, in place of the garment of that kind it was made with, in about half a minute (about a minute for a body with face shapes or spring bones, which is built again to fit it; `python -m npcgen item dress`, and the `dress` routes and
-`worn` in [api.md](api.md)). A shirt's length is offered from 0.9 to 1.0, what the Body Designer fits (see the Body Designer add-on's own notes).
+`worn` in [api.md](api.md)). A shirt's length is offered from 0.9 to 1.0, what the Body Designer fits.
 
 The API: `GET/POST /api/items`, `GET/PUT/DELETE /api/items/<id>`, `POST /api/items/<id>/make` (`{"request": {"make", "finish", "redo"},
 "options": {...}}`, one job per item at a time), `DELETE /api/items/<id>/assets/(hero|views|high|model_3d)`, `GET /api/items/<id>/files/<file>`
@@ -168,7 +168,7 @@ for **Best quality pictures** Z-Image Turbo and Qwen-Image-Edit 2511 ([models.md
   out as an open shell or a solid lens. They need a procedural maker. Glasses have one now ([glasses.md](glasses.md)); rings, a monocle's chain and
   goggles with a strap do not yet, and a bottle of glass is still drawn.
 - **The drawn Garments are objects, not fitted clothes.** They are drawn on an invisible mannequin and come out as closed shells; nothing fits one onto a character's body or skins it to a
-  skeleton. The Body Designer's six garments, a sleeveless shirt, fitted trousers, a knee-length skirt, a sleeveless knee-length dress, an open jacket and a bib apron, are the **Fitted clothes** family and are fitted to a designed body (the Body Designer add-on); a coat,
+  skeleton. The Body Designer's six garments, a sleeveless shirt, fitted trousers, a knee-length skirt, a sleeveless knee-length dress, an open jacket and a bib apron, are the **Fitted clothes** family and are fitted to a designed body (the Body Designer); a coat,
   or a dress with sleeves or to the floor, has no fitted version yet.
 - The four views are drawn by an edit model, so a detail can differ between them (a buckle on one side only); redraw the views (**Redraw the views**), or the
   shape (**Redo the shape**).

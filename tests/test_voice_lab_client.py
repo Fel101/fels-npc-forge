@@ -37,7 +37,8 @@ def lab(monkeypatch, tmp_path):
         def serve(self):
             data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             calls.append((self.command, self.path, self.headers, data))
-            status, answer = handlers.get((self.command, self.path), (404, {"error": "unknown route"}))
+            route = self.path.partition("?")[0]          # the Lab routes on the path; the query is for the reader
+            status, answer = handlers.get((self.command, route), (404, {"error": "unknown route"}))
             payload = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(payload)))

@@ -305,7 +305,7 @@ another. What it showed is a weakness of our arm clean-up where a hand rests on 
 
 ## In Godot
 
-Measured with Godot 4.7.2 (headless, 2026-10-06) on a designed body (the Body Designer add-on), which carries the same 85 clips by the same copier as a generated
+Measured with Godot 4.7.2 (headless, 2026-10-06) on a designed body (from the Body Designer), which carries the same 85 clips by the same copier as a generated
 character's rig, and on Quaternius' own file where noted. The file imports as a `Skeleton3D` (the bones in the order of the hierarchy, not of the glTF skin: match
 them by name) with the meshes under it and an `AnimationPlayer`; the rest pose is the file's inverse bind matrices to 0.0001 mm. These come from Godot's import, not
 from the file, and a game wants to know them:
@@ -324,13 +324,13 @@ from the file, and a game wants to know them:
   `deterministic` property.
 - Godot reorders and merges vertices at import (`generate_lods`), so vertex N of the scene is not vertex N of the file.
 - Three of the clips are 0.17 s still poses by design (`Pistol_Aim_Down`, `Pistol_Aim_Neutral`, `Pistol_Aim_Up`).
-- **Spring bones are the engine's job.** A designed body made with Swinging Long hair or Swinging skirt or dress has extra bones (`secondary_hair_*`, `secondary_skirt_*`, `secondary_dress_*`) that no clip keys, with their settings in `extras.forge_secondary` on each chain's first node; `examples/godot/forge_secondary_motion.gd` makes a `SpringBoneSimulator3D` from them (checked on 4.7.2: the chain bones move up to about 100 mm under a Dance clip and the body's own bones are untouched: the Body Designer add-on's own notes). The file has no colliders, so a game that wants the hair or the hem kept out of a body part has to add its own.
+- **Spring bones are the engine's job.** A designed body made with Swinging Long hair or Swinging skirt or dress has extra bones (`secondary_hair_*`, `secondary_skirt_*`, `secondary_dress_*`) that no clip keys, with their settings in `extras.forge_secondary` on each chain's first node; `examples/godot/forge_secondary_motion.gd` makes a `SpringBoneSimulator3D` from them (checked on 4.7.2: the chain bones move up to about 100 mm under a Dance clip and the body's own bones are untouched). The file has no colliders, so a game that wants the hair or the hem kept out of a body part has to add its own.
 
 ## Not done yet
 
 - Facial expressions (brows, eyelids, cheeks, lip corners) and eyes that look around: the generated face has no eyeballs,
   and its eyes are paint, so they need the face rebuilt (separate eyeballs) before bones can move them (the "high" tier).
-- Coat chains, and chains of spring bones on a model generated from pictures: a designed body's Long hair and its skirt or dress can carry them (the Body Designer add-on's own notes); nothing else does.
+- Coat chains, and chains of spring bones on a model generated from pictures: a designed body's Long hair and its skirt or dress can carry them; nothing else does.
 - Painting the body behind a resting hand from the other pictures without Clean hands (see the painted fingers above), and
   behind a forearm held against the body (an orange stripe of Clara's arm on her skirt).
 - Shoulder helper bones (or dual-quaternion skinning) for arms raised above the shoulder.

@@ -572,7 +572,7 @@ class ServerComfy(Folders):
         self.online = online
         self.base = "http://test-import-routes"
 
-    def health(self):
+    def health(self, timeout=5):
         return {"online": self.online, "missing": []}
 
     def get_json(self, path, timeout=30):

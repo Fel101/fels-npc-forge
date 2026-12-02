@@ -209,4 +209,4 @@ How the joints are placed, what the skin weights do and what is known not to wor
 
 ## A designed body
 
-The optional Body Designer for recipe-built bodies and fitted clothes is available separately.
+The Body Designer, for recipe-built bodies and fitted clothes, is not available in this release.

@@ -354,6 +354,10 @@ def visible_library():
 
 
 # ---- API -----------------------------------------------------------------------------------------------------------
+# The health answer must not wait long for ComfyUI: Voice Lab and the other apps ask it with their own two-second limit.
+HEALTH_PROBE_SECONDS = 1.0
+
+
 @route("GET", "/api/health")
 def health(q, body):
     identity = fels_suite.health_block(cfgmod.APP_ID, npcgen.__version__, API_VERSION)
@@ -361,7 +365,7 @@ def health(q, body):
         return {"fels": identity}
     app = current_app()
     comfy = app.comfy
-    status = comfy.health()
+    status = comfy.health(timeout=HEALTH_PROBE_SECONDS)
     if status.get("online"):
         hardware.remember(status.get("vram_total_mb"), status.get("gpu"))
     status["your_pc"] = hardware.your_pc()                          # the tier of ComfyUI's card, for the Models card's Your PC box
