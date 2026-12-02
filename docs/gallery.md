@@ -34,6 +34,25 @@ under two minutes. **Pixal3D** made the textured 3D model from those views in 26
 is MIT, but it reads Meta's DINOv3, whose licence adds conditions, so Forge rates the model "Allowed, with conditions".
 The turn was rendered in Blender from the GLB as Forge saved it, without any clean-up.
 
+## A rigged 3D model
+
+![Dov's 3D model turning, its mesh, its skeleton walking, and five animation clips](images/gallery/rig.webp)
+
+Dov Askelund is a second character: a fantasy fisherman of 19 in the stylised 3D style, made on October 11, 2026 by an
+earlier build of NPC Forge on the same PC. His portrait and sprite are by Qwen-Image 2512 and his model sheet by
+Qwen-Image-Edit 2511. **Trellis2 four pictures** made the shape from the sheet's front, sides and back in four minutes, at
+Medium. **Clean up + paint from pictures** removed the hidden inner skin (166,020 faces), cut the shape from 697,199 faces to
+100,000, unwrapped it and painted it from the four views, with **Sharper face**, **Match the hair** and **Clean hands**.
+**Attach the detailed head** was tried and failed ("the nose tip or the chin was not found"), so the face is the body's own.
+**Add skeleton + animations** placed the 60-bone medium skeleton from SDPose keypoints and copied the 85 library clips onto
+it. Trellis2 reads Meta's DINOv3, whose licence adds conditions, so Forge rates the model "Allowed, with conditions".
+
+The clip was rendered in Blender from `model_3d_rigged.glb` as Forge saved it: the painted model, its mesh (all triangles,
+no quads), the skeleton inside a see-through body, then the Walk, Wave, Jog, Dance and Talking clips. Nothing was fixed by
+hand. The skin weights are automatic, and the long coat shows it: in the jog and the dance, its tails stretch and tear
+between the legs. A main character would still need retopology and weight painting by hand. See
+[3D models](3d-models.md) and [the skeleton and its clips](rigging.md).
+
 ## A walk cycle
 
 ![Mirabel walking in four directions in 16-bit pixel art](images/gallery/walk.gif)
