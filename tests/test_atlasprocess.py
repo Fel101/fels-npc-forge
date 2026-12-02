@@ -86,7 +86,9 @@ def test_parent_serves_http_while_native_child_holds_gil_and_cancel_stops_child(
             finally:
                 cancel.set()
             with pytest.raises(Cancelled):
-                future.result(timeout=3)
+                # Stopping runs taskkill and waits for the worker: a busy CI runner has needed more than 3 s.
+                # An ignored cancel still fails: the layout's own 12 s limit raises AtlasProcessError, not Cancelled.
+                future.result(timeout=10)
             assert processes[0].poll() is not None
     finally:
         server.shutdown()
