@@ -111,7 +111,7 @@ the front for every millimetre). If ComfyUI is not running, or no face is found 
 instead (0.911 of the height up, 65 mm apart at 1.7 m: the medians of the eleven faces SDPose found in this library, a little lower and wider than a textbook
 adult's), with no GPU, and the scan says so; **Place by proportions** asks for that on purpose. A score under 0.6 from the detector is said too.
 The scan runs on a thread of its own, one at a time, so it never holds up a request; ComfyUI is unloaded afterwards unless the job worker has work.
-A model that says where its own eyes are needs none of this detection: a designed body (made by the Body Designer add-on) carries `eye_l` and `eye_r` in `asset.extras.landmarks`
+A model that says where its own eyes are needs none of this detection: a designed body (made by the Body Designer) carries `eye_l` and `eye_r` in `asset.extras.landmarks`
 (the front of each eyeball), so the scan takes them as they are (`source: "landmarks"`), reads the surface exactly, uses no GPU and no picture, and takes about 5 seconds.
 On the female and the male designed body (2026-10-07) a round wire pair came out 16 and 17 mm from the eyes with nothing inside the face; the female's nose is wide for the
 aviator pair's bridge, which the fit says (the lenses are held at 20 mm and the inner rims pressed 7 mm into the nose). What landmarks cannot give is the face's width, so the scale

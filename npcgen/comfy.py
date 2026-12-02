@@ -289,10 +289,12 @@ class Comfy:
         return json.loads(self._request("GET", path, timeout=timeout))
 
     # ---- status ----------------------------------------------------------
-    def health(self):
-        """Return {online, version, gpu, missing:[...]} without raising."""
+    def health(self, timeout=5):
+        """Return {online, version, gpu, missing:[...]} without raising. `timeout` bounds the first probe: with ComfyUI
+        not running, Windows refuses the connection only after about two seconds, so a caller that must answer quickly
+        asks for less."""
         try:
-            stats = self.get_json("/system_stats", timeout=5)
+            stats = self.get_json("/system_stats", timeout=timeout)
         except ComfyError as e:
             return {"online": False, "error": str(e), "missing": []}
         missing = []

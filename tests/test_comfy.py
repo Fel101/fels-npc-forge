@@ -355,3 +355,17 @@ def test_a_request_that_gets_no_answer_says_whether_comfyui_is_busy_or_closed(mo
         with pytest.raises(comfy_mod.ComfyUnreachable, match=words) as caught:
             client._request("GET", "/history/p1")
         assert caught.value.busy is busy and isinstance(caught.value, comfy_mod.ComfyError)
+
+
+def test_health_bounds_its_first_probe_so_a_caller_that_must_answer_quickly_can():
+    client = Comfy("http://127.0.0.1:9")
+    asked = []
+
+    def get_json(path, timeout=30):
+        asked.append((path, timeout))
+        raise ComfyError("nothing listens")
+
+    client.get_json = get_json
+    assert client.health(timeout=1.0)["online"] is False
+    assert client.health()["online"] is False
+    assert asked == [("/system_stats", 1.0), ("/system_stats", 5)]           # the default stays as it was

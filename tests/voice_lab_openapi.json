@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Fel's Voice Lab HTTP API",
-    "version": "0.4.0",
+    "version": "1.0.1",
     "summary": "The local service behind the Voice Lab's pages, for scripts and other programs.",
     "description": "Listens on 127.0.0.1 only. JSON in, JSON out, except where a call returns audio. Every error is a JSON object with an `error` message. See docs/API.md for the conventions, the speaking calls and the command-line tool.",
     "license": {
@@ -162,13 +162,13 @@
     "/api/catalog": {
       "get": {
         "operationId": "get_api_catalog",
-        "summary": "List every engine the Lab knows, with its pinned checkpoint, capabilities and license.",
+        "summary": "List every engine the Lab knows, with its support level, pinned checkpoint, capabilities and license.",
         "tags": [
           "Service"
         ],
         "responses": {
           "200": {
-            "description": "The engine catalog. An engine's `id` is the `engine` of the speaking calls; only engines whose `integration.service_api` is true answer them. Each engine also has `facts`, what its card on the Models page says, from the catalog, its adapter, its installer and the language screen: `first_model` (marked as a good first model), and `runs` (`cpu`, `gpu`, `gpu_memory_gb`), `voices` (`clones`, `presets`, `designs`, `converts`), `direction` (`takes`, `acts_tags`), `languages` (`offered`, each `label`, `language` and its `screen` result; `filter`, the languages the page's question matches) and `output` (`status`), each with its `text` in plain words.",
+            "description": "The engine catalog. An engine's `id` is the `engine` of the speaking calls; only engines whose `integration.service_api` is true answer them. `support` is `supported` (tested for every release on the Lab's test GPU and on the CPU where it runs), `works` (tested when it changes) or `experimental` (may break or have limits, described in `support_note`). Each engine has a `licence` rating and reason, and can have a separate `preset_licence` for its voice catalog. Each engine also has `facts`, what its card on the Models page says, from the catalog, its adapter, its installer and the language screen: `first_model` (marked as a good first model), and `runs` (`cpu`, `gpu`, `gpu_memory_gb`), `voices` (`clones`, `presets`, `designs`, `converts`), `direction` (`takes`, `acts_tags`), `languages` (`offered`, each `label`, `language` and its `screen` result; `filter`, the languages the page's question matches) and `output` (`rating`, the model's licence rating; `preset_rating`, its voice catalog's where that has its own; and `status`, `restricted` or `unknown` as in an export's licence profile), each with its `text` in plain words.",
             "content": {
               "application/json": {
                 "schema": {
@@ -192,7 +192,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`device` (the service's: `cuda` for a graphics card, or `cpu`), `busy`, `engines` (one row per catalog engine: `id`, `name`, `integrated`, `installation`, `state`, `check`, `check_outdated`, `min_free_ram_gb`, `device` and, for an integrated engine, `switch`, `device_choice` and `gpu`), `ram`, `install`, `speed` and `store_error`. `installation` holds `installed`, `missing` (the files not found), `environment`, `checkpoint` and, while files are missing from an engine that has a guided installer, `installer`: the launcher in the lab folder that installs it. `min_free_ram_gb` is the free RAM in GB the Lab wants before it loads the engine (`null` when none is set), and `ram` is this computer's `total_gb` and `free_gb`. An engine's `device` is the one its worker is asked for, and `check` is its last check there. `switch` is what its GPU/CPU switch shows (`gpu` or `cpu`), `device_choice` the choice kept for it (`null` when it follows the service), and `gpu` holds `choosable` (GPU can be picked), `reason` (why not), `build` (the PyTorch build in its environment: `cuda`, `rocm`, `cpu` or `null`) and `install` (Install puts in its GPU build). An engine that is not installed and has a guided installer also has `install_size`: `download_bytes` and `disk_bytes` for a first install of the build its Install puts in, from the installer's own numbers (its plan gives the exact figure), or `null` when they cannot be read. `install` is the latest install started from the Models page, or `null` when none has run since the service started: `engine`, `name`, `nvidia` (the GPU build), `state` (`running`, `finished` or `failed`), `started_at`, `ended_at`, `seconds`, `exit_code`, `lines` (the end of its output) and `log` (all of it, a path under the lab folder).",
+            "description": "`device` (the service's: `cuda` for a graphics card, or `cpu`), `busy`, `engines` (one row per catalog engine: `id`, `name`, `integrated`, `installation`, `state`, `check`, `check_outdated`, `min_free_ram_gb`, `device` and, for an integrated engine, `switch`, `device_choice` and `gpu`), `ram`, `install`, `speed` and `store_error`. `installation` holds `installed`, `missing` (the files not found), `environment`, `checkpoint` and, while files are missing from an engine that has a guided installer, `installer`: the launcher in the lab folder that installs it. `min_free_ram_gb` is the free RAM in GB the Lab wants before it loads the engine (`null` when none is set), and `ram` is this computer's `total_gb` and `free_gb`. An engine's `device` is the one its worker is asked for, and `check` is its last check there. `switch` is what its GPU/CPU switch shows (`gpu` or `cpu`), `device_choice` the choice kept for it (`null` when it follows the service), and `gpu` holds `choosable` (GPU can be picked), `reason` (why not), `build` (the PyTorch build in its environment: `cuda`, `rocm`, `cpu` or `null`) and `install` (Install puts in its GPU build). An engine that is not installed and has a guided installer also has `install_size`: `download_bytes` and `disk_bytes` for a first install of the build its Install puts in, from the installer's own numbers (its plan gives the exact figure), or `null` when they cannot be read. Kokoro also has `install_variants` with `cpu` and `gpu` estimates. The GPU estimate is available on a computer that can install that build. `install` is the latest install started from the Models page, or `null` when none has run since the service started: `id`, `engine`, `name`, `nvidia` (requests a GPU build), `state` (`running`, `stopping`, `stopped`, `finished` or `failed`), `phase` (`preparing`, `environment`, `packages`, `downloading`, `unpacking`, `checking`, `finishing`, `waiting` or `null`), `started_at`, `ended_at`, `seconds`, `exit_code`, `lines` (the end of its output) and `log` (all of it, a path under the lab folder). A card that can retry an interrupted install has `install_resume` with its `nvidia` choice and the `phase` where it was interrupted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -357,6 +357,82 @@
           },
           "409": {
             "description": "An install is already running, or the model worker is busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/engines/{engine_id}/install/stop": {
+      "post": {
+        "operationId": "post_api_engines_engine_id_install_stop",
+        "summary": "Stop a guided model install. An active package command finishes first. Resumable model downloads are kept.",
+        "tags": [
+          "Service"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job_id": {
+                    "type": "string",
+                    "description": "The install's `id` from its progress."
+                  }
+                },
+                "required": [
+                  "job_id"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "description": "An engine id from `GET /api/catalog`.",
+            "example": "kokoro",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.-]{0,80}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`install`: the matching job, as in `GET /api/engines/status`. Poll until its state is final.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The job id is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current install does not match this job.",
             "content": {
               "application/json": {
                 "schema": {
@@ -578,7 +654,7 @@
             }
           },
           "503": {
-            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `setup-kokoro.bat`, `setup-phonon.bat`, `setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `setup-qwen.bat` with `--model` and the Qwen3-TTS model, `setup-voxcpm.bat`, `setup-breeze.bat` or `setup-drama3.bat`.",
+            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `tools\\setup-kokoro.bat`, `tools\\setup-phonon.bat`, `tools\\setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `tools\\setup-qwen.bat` with `--model` and the Qwen3-TTS model, `tools\\setup-voxcpm.bat`, `tools\\setup-breeze.bat` or `tools\\setup-drama3.bat`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -942,7 +1018,7 @@
         "description": "A Cast voice is named after its character when it is the character's only voice, or its only approved one; any Cast voice is also `Character (Label)`. Retired and rejected voices are left out. A preset voice keeps its model's name (`af_heart`, `Harper`), or is `model:voice` when a Cast voice or another model has that name. Kokoro's and Phonon's voices are those installed; a Qwen CustomVoice checkpoint's speakers are listed while it is loaded, since only the loaded checkpoint reports them. Nothing is loaded to answer.",
         "responses": {
           "200": {
-            "description": "`voices`: the Cast's voices first, then the preset voices of the models this service runs. Each has `name`, the one name to send back as `voice`; `aliases`, other names that mean it; `kind`, `cast` or `preset`; `model` and `model_name`; `label`; `languages`; `takes_direction`, whether its model uses an acting `direction`; `ready`, and `why_not`, a sentence saying what to do when it is not ready. A Cast voice also has `character`, `identity_id` and `status`; a preset voice has `voice_id`, its model's own name for it.",
+            "description": "`voices`: the Cast's voices first, then the preset voices of the models this service runs. Each has `name`, the one name to send back as `voice`; `aliases`, other names that mean it; `kind`, `cast` or `preset`; `model` and `model_name`; `label`; `languages`; `takes_direction`, whether its model uses an acting `direction`; `ready`, and `why_not`, a sentence saying what to do when it is not ready. `licence` has a `rating` (`yes`, `conditions`, `unclear` or `no`) and a `reason` for it. `made_from` is `recording` for a voice cloned from a recording (a person's voice, or any recording the Lab cannot trace to a design), `words` for one designed from words, and `model` for one of a model's own voices. A Cast voice also has `character`, `identity_id` and `status`; a preset voice has `voice_id`, its model's own name for it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1002,6 +1078,20 @@
                             "type": "string"
                           },
                           "voice_id": {
+                            "type": "string"
+                          },
+                          "licence": {
+                            "type": "object",
+                            "properties": {
+                              "rating": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "made_from": {
                             "type": "string"
                           }
                         }
@@ -1205,7 +1295,7 @@
             }
           },
           "503": {
-            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `setup-kokoro.bat`, `setup-phonon.bat`, `setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `setup-qwen.bat` with `--model` and the Qwen3-TTS model, `setup-voxcpm.bat`, `setup-breeze.bat` or `setup-drama3.bat`.",
+            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `tools\\setup-kokoro.bat`, `tools\\setup-phonon.bat`, `tools\\setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `tools\\setup-qwen.bat` with `--model` and the Qwen3-TTS model, `tools\\setup-voxcpm.bat`, `tools\\setup-breeze.bat` or `tools\\setup-drama3.bat`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1549,7 +1639,7 @@
             }
           },
           "503": {
-            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `setup-kokoro.bat`, `setup-phonon.bat`, `setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `setup-qwen.bat` with `--model` and the Qwen3-TTS model, `setup-voxcpm.bat`, `setup-breeze.bat` or `setup-drama3.bat`.",
+            "description": "The model is not installed (`code` `model_not_installed`). `error` begins by saying where to install it: Install on its Models & features card, or its launcher in the lab folder with the arguments that choose the model: `tools\\setup-kokoro.bat`, `tools\\setup-phonon.bat`, `tools\\setup-chatterbox.bat` (Chatterbox Turbo, or with `--original` Chatterbox 500M and Voice Conversion), `tools\\setup-qwen.bat` with `--model` and the Qwen3-TTS model, `tools\\setup-voxcpm.bat`, `tools\\setup-breeze.bat` or `tools\\setup-drama3.bat`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2045,7 +2135,7 @@
         },
         "responses": {
           "200": {
-            "description": "`clip` (transcript, origin, allowed use, hashes and warnings) and `engines`.",
+            "description": "`clip` (speaker ID and display name, transcript, origin, allowed use, release expiry, hashes and warnings) and `engines`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2148,7 +2238,7 @@
         ],
         "responses": {
           "201": {
-            "description": "`status`, Cast character, identity and reference IDs, and `warnings`.",
+            "description": "`status`, Cast character, identity and reference IDs, `clip` and `warnings`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2267,7 +2357,7 @@
         ],
         "responses": {
           "201": {
-            "description": "`status`, Cast character, identity and reference IDs, `warnings`, and `cleared`: whether the file went to the Recycle Bin.",
+            "description": "`status`, Cast character, identity and reference IDs, `clip`, `warnings`, and `cleared`: whether the file went to the Recycle Bin.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2369,7 +2459,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`schema_version` and `characters`. Each character has `id`, `name`, `description`, `tags` and `identities`; each identity has `id`, `engine_id`, `label`, `status` (`candidate`, `approved` or `rejected`), `kind` (`reference`, `fixed_voice` or `preset_voice`), `engine_options`, `approved_reference_id`, `notes` and `references` (the recordings, newest version first, each with `id`, `version`, `transcript`, `origin`, `allowed_use`, `duration_seconds` and `audio_url`). A voice can also report `voice_languages` and whether its `approved_recording_available` file is present. Retired items say so.",
+            "description": "`schema_version` and `characters`. Each character has `id`, `name`, `description`, `tags` and `identities`; each identity has `id`, `engine_id`, `label`, `status` (`candidate`, `approved` or `rejected`), `kind` (`reference`, `fixed_voice` or `preset_voice`), `engine_options`, `approved_reference_id`, `notes` and `references` (the recordings, newest version first, each with `id`, `version`, `transcript`, `origin`, `allowed_use`, `duration_seconds`, `audio_url` and `licence_rating`, null until one is chosen). Each voice has a `licence` with its effective rating and reason. A voice can also report `voice_languages` and whether its `approved_recording_available` file is present. Retired items say so.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2568,6 +2658,17 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "licence": {
+                          "type": "object",
+                          "properties": {
+                            "rating": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          }
                         }
                       }
                     },
@@ -2802,7 +2903,7 @@
     "/api/identities/{identity_id}/update": {
       "post": {
         "operationId": "post_api_identities_identity_id_update",
-        "summary": "Rename a voice, change its notes or Kokoro voice, or approve or reject it.",
+        "summary": "Update a voice, approve or reject it, or rate its recording's licence.",
         "tags": [
           "Cast"
         ],
@@ -2830,6 +2931,17 @@
                   "reference_version_id": {
                     "type": "string",
                     "description": "The recording to approve; needed to approve a cloning voice."
+                  },
+                  "licence_rating": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Recording use: `yes`, `conditions`, `unclear` or `no`. Use null to clear it."
+                  },
+                  "licence_reference_id": {
+                    "type": "string",
+                    "description": "The saved recording to rate. Defaults to the approved recording."
                   },
                   "engine_options": {
                     "type": "object",
@@ -2883,7 +2995,24 @@
                             "properties": {
                               "id": {
                                 "type": "string"
+                              },
+                              "licence_rating": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
+                            }
+                          }
+                        },
+                        "licence": {
+                          "type": "object",
+                          "properties": {
+                            "rating": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
                             }
                           }
                         }
@@ -3180,7 +3309,7 @@
         ],
         "responses": {
           "201": {
-            "description": "`reference`.",
+            "description": "`reference`. It keeps the take's licence rating (`licence_rating`), unless `allowed_use` is given or the take's own recording has no rating yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3766,7 +3895,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`takes`: each with `id`, `character_id`, `character_name`, `identity_id`, `identity_label`, `engine_id`, `reference_version_id`, `line_id`, `text`, `spoken_text`, `language`, `direction`, `settings`, `model`, `provenance`, `sample_rate`, `duration_seconds`, `status`, `rating`, `notes`, `created_at`, `loudness`, `waveform_checks`, `has_word_timings`, `has_phoneme_timings`, `parent_take_id` and `edit` (null unless the take is an edit of another take), `audio_url` and its retirement state.",
+            "description": "`takes`: each with `id`, `character_id`, `character_name`, `identity_id`, `identity_label`, `engine_id`, `reference_version_id`, `line_id`, `text`, `spoken_text`, `language`, `direction`, `settings`, `model`, `provenance`, `sample_rate`, `duration_seconds`, `status`, `rating`, `notes`, `created_at`, `loudness`, `waveform_checks`, `licence` (the rating and reason for the specific recording and model used), `has_word_timings`, `has_phoneme_timings`, `parent_take_id` and `edit` (null unless the take is an edit of another take), `audio_url` and its retirement state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10069,6 +10198,7 @@
     "GET /api/references",
     "GET /api/scenes/{scene_id}/preview",
     "GET /api/system/connect",
+    "GET /api/system/connected-apps",
     "GET /api/update/notice",
     "GET /api/updates",
     "GET /api/voice-library",

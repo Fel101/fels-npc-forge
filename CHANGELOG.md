@@ -2,6 +2,18 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.2.1 (2026-12-01)
+
+Fixes for the suite and the docs.
+
+### What changed for you
+
+- **NPC Forge answers quickly when ComfyUI is not running.** Voice Lab's **Connected apps** could list NPC Forge as not running,
+  because NPC Forge's status check took about two seconds to answer with ComfyUI off. The check now gives up on ComfyUI after
+  one second.
+- **The Body Designer is described as not available in this release,** in the 3D models, items, glasses and rigging pages. They
+  no longer point at notes that are not published.
+
 ## 1.2.0 (2026-12-01)
 
 A new built-in picture engine, two more picture engines and a 3D generator that makes colour.
