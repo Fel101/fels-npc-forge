@@ -2,7 +2,7 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## 1.2.1 (2026-12-01)
+## 1.2.1 (2026-12-02)
 
 Fixes for the suite and the docs.
 
