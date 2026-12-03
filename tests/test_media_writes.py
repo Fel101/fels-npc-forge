@@ -5,7 +5,7 @@ from pathlib import Path
 
 # Buffered Pillow encoders for intermediate ComfyUI/Blender inputs and textures. Their delivered files use media.label.
 INTERMEDIATE_PNG = {
-    "anim.py": ("front_reference", "_puppet"), "check3d.py": ("board",), "engines.py": ("_resized",),
+    "anim.py": ("front_reference", "_puppet"), "check3d.py": ("board",), "cutout_walk.py": ("detect",), "engines.py": ("_resized",),
     "eyes.py": ("locate",), "eyesoft.py": ("_png",), "glasses.py": ("_gradient_png",), "glassesoff.py": ("_png",),
     "head3d.py": ("png_bytes", "_mask"), "headdetail.py": ("crop", "_widen"),
     "headgraft.py": ("blend_colour", "fill_backing_colour"), "headpaint.py": ("_png", "paint"),
