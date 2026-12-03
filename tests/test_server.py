@@ -873,6 +873,13 @@ def test_the_cut_out_walk_is_asked_for_refused_in_plain_words_and_redrawn_throug
     assert walk["gait"] == "brisk" and walk["frames"] == 16 and len(walk["files"]["right"]) == 16 and walk["rig"] == made["rig"]
     assert walk["motion"]["distance_per_loop"] > made["motion"]["distance_per_loop"]          # longer steps
     assert api("GET", f"/api/npcs/{npc_id}")[1]["assets"]["animations"]["walk_cutout"]["frames"] == 16
+    status, blob = api("GET", f"/api/npcs/{npc_id}/export/walk_cutout/godot.zip?frame=128&dirs=right", raw=True)
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:                    # the export says how far it travels, at its size
+        atlas = json.loads(next(packed.read(n) for n in packed.namelist() if n.endswith("_walk_cutout.json")))
+    assert status == 200 and atlas["motion"]["direction_x"] == {"walk_cutout_right": 1}
+    assert abs(atlas["motion"]["distance_per_loop"] - walk["motion"]["distance_per_loop"] / 4) < 0.01
+    status, err = api("GET", f"/api/npcs/{npc_id}/export/walk_cutout/grid4.zip")
+    assert status == 400 and "side views only" in err["error"]
     assert "Unknown gait 'skip'" in api("POST", redraw, {"gait": "skip"})[1]["error"]
     assert api("POST", redraw, {"frames": 20})[0] == 400
     assert api("POST", redraw, {"frames": "16"})[0] == 400 and api("POST", redraw, {"frames": True})[0] == 400

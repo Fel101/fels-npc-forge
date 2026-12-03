@@ -23,6 +23,48 @@ Small pixel-art frames are snapped to **one palette shared by the whole clip**, 
 Every export carries a provenance block (generator, model, seeds). `python -m npcgen reassemble <character>` redoes alignment and the
 report from the stored raw frames without touching the GPU.
 
+### Walking the cut-out walk across the screen
+
+Every clip is drawn walking on the spot. The cut-out walk (`walk_cutout`) also says how far its feet carry it: the
+export's JSON has a `motion` block, in pixels at the size you exported.
+
+| Field | What it is |
+|---|---|
+| `distance_per_frame` | How far to move the sprite each time its frame changes; the planted foot then stays put |
+| `distance_per_loop` | The same for one loop of the walk |
+| `loop_seconds`, `pixels_per_second` | The walk's speed |
+| `direction_x` | `1` for the right view (it moves right), `-1` for the left; keyed like the JSON's `animations` |
+| `baseline` | The row the feet stand on, the same as `anchor[1]` |
+
+Move the sprite when its frame changes, not smoothly in between: a smooth move slides the planted foot within each
+frame. The hero sheet (`grid4`) refuses the cut-out walk, because it needs four frames in each of four directions.
+
+In Godot 4, export the right view into your project:
+
+```bash
+python -m npcgen export orin --clip walk_cutout --preset godot --dirs right --res-path res://orin --out my-game/orin
+```
+
+Then give an `AnimatedSprite2D` this script and put it where the feet should stand:
+
+```gdscript
+extends AnimatedSprite2D
+
+var step := 0.0
+
+func _ready() -> void:
+	var atlas: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://orin/orin-misfold_walk_cutout.json"))
+	var motion: Dictionary = atlas["motion"]
+	sprite_frames = load("res://orin/orin-misfold.tres")
+	offset.y = float(atlas["frame"][1]) * 0.5 - float(atlas["anchor"][1])    # the feet on this node's position
+	step = float(motion["distance_per_frame"]) * float(motion["direction_x"]["walk_cutout_right"])
+	frame_changed.connect(func() -> void: position.x += step * scale.x)
+	play(&"walk_cutout")
+```
+
+An export with both views has the animations `walk_cutout_left` and `walk_cutout_right`: play one and use its own
+`direction_x`. Played in a Godot scene, the planted heel stayed within 1 px of its place for each whole stance.
+
 Each clip gets a quality report: how much the legs move, how stable the head is, how well the palette holds. Directions
 that fail are flagged, not hidden.
 

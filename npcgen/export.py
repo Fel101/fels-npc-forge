@@ -65,6 +65,19 @@ def _provenance(npc, meta, groups, what):
             "note": "AI-generated. Review for suitability before shipping."}
 
 
+def _motion(meta, clip_id, dirs, size, anchor):
+    """How far a cut-out walk travels, at the exported frame size: a game moves the sprite `distance_per_frame` each time
+    the frame changes (`distance_per_loop` a loop), along `direction_x` for the animation playing, and the planted foot
+    stays put. None for a clip drawn walking on the spot."""
+    motion = meta.get("motion") or {}
+    if not motion.get("distance_per_loop"):
+        return None
+    loop = motion["distance_per_loop"] * size / (motion.get("canvas") or CANVAS)
+    return {"distance_per_loop": round(loop, 3), "distance_per_frame": round(loop / meta["frames"], 4),
+            "loop_seconds": motion["loop_seconds"], "pixels_per_second": round(loop / motion["loop_seconds"], 3),
+            "baseline": anchor[1], "direction_x": {f"{clip_id}_{d}": (-1 if d == "left" else 1) for d in dirs}}
+
+
 def pixelate_set(frames, colors=24, outline=False):
     """Snap frames to ONE shared small palette with hard alpha, like hand-made pixel art.
 
@@ -267,6 +280,10 @@ def build(lib, npc, clip_id, preset_id, options=None, models=None):
     meta = npc.get("assets", {}).get("animations", {}).get(clip_id)
     if not meta or not meta.get("files"):
         raise ValueError(f"This NPC has no finished '{clip_id}' animation yet")
+    if preset["dirs"] and meta.get("kind") == "rigged":             # the hero sheet's layout (RPG Maker's): 4 frames in 4 directions
+        raise ValueError(f"The {preset['label'].split(':')[0]} preset needs {preset['frames']} frames in each of "
+                         f"{', '.join(preset['dirs'])}, and the cut-out walk has side views only ({', '.join(meta['order'])}) with "
+                         f"{meta['frames']} frames: export it with the Generic atlas, Godot, Unity or Aseprite preset")
     dirs = options.get("dirs") or preset["dirs"] or meta["order"]
     missing = [d for d in dirs if d not in meta["files"]]
     if missing:
@@ -317,10 +334,17 @@ def build(lib, npc, clip_id, preset_id, options=None, models=None):
                                     "rects": [[a["x"] + i * size, a["y"], size, size] for i in range(a["frames"])]} for a in anims},
         "provenance": provenance,
     }
+    motion = _motion(meta, clip_id, dirs, size, atlas["anchor"])
+    if motion:
+        atlas["motion"] = motion
     if preset_id == "unity":
         manifest = _unity_manifest(anims, size, f"{stem}.png", pixel, atlas["anchor"], provenance)
+        if motion:
+            manifest["motion"] = motion
     elif preset_id == "aseprite":
         manifest = _aseprite_json(anims, size, f"{stem}.png", count, dirs, meta["loop"], meta["fps"], provenance)
+        if motion:
+            manifest["meta"]["npcforge"]["motion"] = motion
     else:
         manifest = atlas
     files[f"{stem}.json"] = json.dumps(manifest, indent=2).encode()

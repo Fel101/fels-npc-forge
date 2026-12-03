@@ -218,3 +218,47 @@ def test_godot_resource_path_cannot_inject_properties(world):
     lib, npc = world
     with pytest.raises(ValueError, match="safe res://"):
         export.build(lib, npc, "walk", "godot", {"res_path": 'res://sprites"\nscript = evil'})
+
+
+def _cutout_npc(tmp_path, frames=24):
+    """A character with a cut-out walk as Forge stores it: side views only, the left one mirrored, and the motion block."""
+    lib, npc = _walk_npc(tmp_path, style="semi_real")
+    files = {d: [] for d in ("left", "right")}
+    for d in files:
+        for i in range(frames):
+            rel = f"animations/walk_cutout/{d}_{i}.png"
+            lib.write_asset(npc["id"], rel, frame_png(i % 4))
+            files[d].append(rel)
+    meta = {"kind": "rigged", "label": "Walk, cut-out (side views)", "fps": 22.43, "loop": True, "frames": frames, "canvas": 512,
+            "created": "2026-12-03", "gait": "normal", "order": ["left", "right"], "files": files, "mirrored": {"left": "right"},
+            "motion": {"distance_per_loop": 313.2, "loop_seconds": 1.07, "canvas": 512, "baseline": 480}}
+    lib.update(npc["id"], lambda n: n["assets"]["animations"].update(walk_cutout=meta))
+    return lib, lib.get(npc["id"])
+
+
+def test_a_cut_out_walk_exports_24_frames_and_how_far_it_travels(tmp_path):
+    lib, npc = _cutout_npc(tmp_path)
+    files = export.build(lib, npc, "walk_cutout", "godot", {"frame": 128})
+    assert set(files) == {"maya-okafor_walk_cutout_left.png", "maya-okafor_walk_cutout_right.png", "maya-okafor_walk_cutout.json",
+                          "maya-okafor.tres", "preview.html"}
+    assert Image.open(io.BytesIO(files["maya-okafor_walk_cutout_right.png"])).size == (24 * 128, 128)
+    tres = files["maya-okafor.tres"].decode()
+    assert tres.count('"texture": SubResource("AtlasTexture_walk_cutout_right_') == 24 and '"speed": 22.4' in tres
+    atlas = json.loads(files["maya-okafor_walk_cutout.json"])
+    assert atlas["columns"] == 24 and atlas["anchor"] == [64, 120]
+    motion = atlas["motion"]                                         # at the exported size: 313.2 px at 512 is 78.3 px at 128
+    assert motion == {"distance_per_loop": 78.3, "distance_per_frame": 3.2625, "loop_seconds": 1.07, "pixels_per_second": 73.178,
+                      "baseline": 120, "direction_x": {"walk_cutout_left": -1, "walk_cutout_right": 1}}
+    one = json.loads(export.build(lib, npc, "walk_cutout", "godot", {"frame": 192, "dirs": ["right"]})["maya-okafor_walk_cutout.json"])
+    assert one["motion"]["distance_per_loop"] == 117.45 and one["motion"]["direction_x"] == {"walk_cutout_right": 1}
+    assert json.loads(export.build(lib, npc, "walk_cutout", "unity")["maya-okafor_walk_cutout.json"])["motion"]["distance_per_loop"] == 78.3
+    aseprite = json.loads(export.build(lib, npc, "walk_cutout", "aseprite")["maya-okafor_walk_cutout.json"])
+    assert aseprite["meta"]["npcforge"]["motion"]["distance_per_frame"] == 3.2625 and len(aseprite["frames"]) == 48
+    assert "motion" not in json.loads(export.build(lib, npc, "walk", "atlas")["maya-okafor_walk.json"])   # the AI walk walks on the spot
+
+
+def test_the_hero_sheet_refuses_a_cut_out_walk_and_says_which_presets_take_it(tmp_path):
+    lib, npc = _cutout_npc(tmp_path, frames=12)
+    with pytest.raises(ValueError, match=r"needs 4 frames in each of down, left, right, up, and the cut-out walk has side views "
+                                         r"only \(left, right\) with 12 frames: export it with the Generic atlas, Godot, Unity or Aseprite"):
+        export.build(lib, npc, "walk_cutout", "grid4")

@@ -82,7 +82,8 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   `default_gait` and `default_frames`. `POST /api/npcs/{npc}/animations/walk_cutout/redraw` with `{"gait", "frames"}`
   draws it again from its saved pieces in a few seconds, without ComfyUI. The clip's entry carries `gait`, `rig` (the
   saved pieces) and `motion`: `distance_per_loop` (pixels at `canvas`) and `loop_seconds`, which a game uses to move the
-  sprite at the speed the feet move, and `baseline`, the row the feet stand on.
+  sprite at the speed the feet move, and `baseline`, the row the feet stand on. Its exports carry `motion` too, at the
+  exported size (`distance_per_frame`, `direction_x` for each animation); the `grid4` preset refuses it with 400.
 - **API 53.** The built-in picture engine is `moss` (MOSS-Image and its edit LoRA), in place of `mage`: an
   `image_model` or `edit_model` of `mage`, in a request or in `config.json`'s `options`, is taken as `moss`. Two more engines draw and edit,
   `sensenova` and `ming`, and a 3D generator, `idol`, takes `three_d_idol_source` (`turnaround` or `sprite`) and

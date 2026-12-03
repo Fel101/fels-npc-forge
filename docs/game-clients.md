@@ -77,7 +77,8 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
   `{"gait": "brisk", "frames": 16}`. It is refused (409) while the character has work queued or running.
 - **Moving it in the game:** the clip's entry has `motion.distance_per_loop` (pixels at `motion.canvas`, 512) and
   `motion.loop_seconds`. Move the sprite that far each loop and the planted foot stays put on the ground. The feet
-  stand on row `motion.baseline` (480).
+  stand on row `motion.baseline` (480). An export's JSON carries the same block at the exported size, with a Godot
+  example in [animation-and-sheets.md](animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen).
 
 ## What the queue tells you
 
