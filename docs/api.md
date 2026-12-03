@@ -55,6 +55,16 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 54.** The cut-out walk, clip `walk_cutout`: a side-view walk cut from one drawing of the character in mid-step
+  and moved like a paper puppet, so every frame is the same character. `/api/generate` takes it like any clip, with
+  `animations.gait` (`normal`, `old` or `brisk`) and `animations.frames` (12, 16, 24 or 32; 24 when the frame count asked
+  for is another clip's). It makes left and right only: a request for `down` or `up` alone, or with only side-view clips,
+  is refused with 400. `options.walk_model` picks the engine that draws its step: `auto` (the default) is SenseNova when
+  it is set up and the card has room, else `edit_model`. `GET /api/config` lists the clip's `views`, `gaits`,
+  `default_gait` and `default_frames`. `POST /api/npcs/{npc}/animations/walk_cutout/redraw` with `{"gait", "frames"}`
+  draws it again from its saved pieces in a few seconds, without ComfyUI. The clip's entry carries `gait`, `rig` (the
+  saved pieces) and `motion`: `distance_per_loop` (pixels at `canvas`) and `loop_seconds`, which a game uses to move the
+  sprite at the speed the feet move.
 - **API 53.** The built-in picture engine is `moss` (MOSS-Image and its edit LoRA), in place of `mage`: an
   `image_model` or `edit_model` of `mage`, in a request or in `config.json`'s `options`, is taken as `moss`. Two more engines draw and edit,
   `sensenova` and `ming`, and a 3D generator, `idol`, takes `three_d_idol_source` (`turnaround` or `sprite`) and
@@ -80,7 +90,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   `GET /api/health?identity=1` to read just that object without waiting for the ComfyUI and tool checks.
 
 
-172 routes.
+173 routes.
 
 
 ## Server, settings and the queue
@@ -176,6 +186,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `GET` | `/api/npcs/{npc}/files/{path}` | Npc file. |
 | `GET` | `/api/export.zip` | Export zip. |
 | `GET` | `/api/npcs/{npc}/export/{clip}/{preset}.zip` | A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page). |
+| `POST` | `/api/npcs/{npc}/animations/{clip}/redraw` | Draw a cut-out walk again from its saved pieces, with another gait or frame count: body {"gait": "old", "frames": 32} (either may be left out). |
 | `GET` | `/api/npcs/{npc}/sheet.zip` | A finished model sheet as a ZIP: one PNG per view, the stitched sheet and a JSON record. |
 | `POST` | `/api/generate` | Queue pictures, animations, 3D and voice for a character: body {npc_id, assets, options}. |
 | `GET` | `/api/npcs/{npc}/body-3d` | What the designed-body card needs for this character: whether the Body tab saved a body for it, the base that suits its gender, and what its 3D model was designed from (or null). |

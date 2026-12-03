@@ -18,6 +18,9 @@ CONFIG = {
     "quality": {"draft": {}, "standard": {}}, "engines": {"image": [{"id": "qwen2512"}]},
     "sheet": {"views": [{"id": "portrait"}, {"id": "front"}]}, "defaults": {"setting": "fantasy", "style": "pixel"},
     "items": {"families": [{"id": "weapon", "maker": "photo"}, {"id": "glasses", "maker": "recipe"}]},
+    "animations": {"clips": [{"id": "walk", "kind": "generated", "frames": [4, 8]},
+                             {"id": "walk_cutout", "kind": "rigged", "frames": [12, 16, 24, 32], "views": ["side"],
+                              "gaits": ["normal", "old", "brisk"], "default_gait": "normal", "default_frames": 24}]},
 }
 
 
@@ -48,7 +51,11 @@ class FakeForge:
         if path == "/api/npcs":
             return [{"id": "a-1", "name": "Ann", "setting": "fantasy", "has": {"portrait": True, "sprite": False}},
                     {"id": "m-1", "name": "Mia", "setting": "models", "has": {"portrait": True}}]
-        if path.startswith("/api/npcs/m-1"):
+        if path.endswith("/redraw"):
+            return {"npc_id": "a-1", "clip": "walk_cutout", "animation": {
+                "gait": body.get("gait", "normal"), "frames": body.get("frames", 24), "fps": 22.43,
+                "motion": {"distance_per_loop": 313.2, "loop_seconds": 1.07, "canvas": 512}, "report": {"flags": []}}}
+        if path.startswith("/api/npcs/m-1") and method == "GET":
             return {"id": "m-1", "setting": "models"}
         if path.startswith("/api/npcs/") and not raw:
             return {"id": "a-1", "setting": "fantasy", "profile": {"first_name": "Ann"},
@@ -68,12 +75,12 @@ def call(name, arguments, forge=None):
     return answer["result"], forge
 
 
-def test_initialize_lists_eleven_tools_each_with_a_schema():
+def test_initialize_lists_twelve_tools_each_with_a_schema():
     init = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}, FakeForge())
     assert init["result"]["protocolVersion"] == "2024-11-05" and init["result"]["serverInfo"]["version"] == __version__
     assert mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, FakeForge()) is None
     tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, FakeForge())["result"]["tools"]
-    assert len(tools) == 11 and all(t["inputSchema"]["type"] == "object" and t["description"] for t in tools)
+    assert len(tools) == 12 and all(t["inputSchema"]["type"] == "object" and t["description"] for t in tools)
     assert mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}, FakeForge())["error"]["code"] == -32601
 
 
@@ -103,6 +110,29 @@ def test_a_described_character_is_rolled_from_the_words_saved_then_drawn():
     roll = [c for c in forge.calls if c[1] == "/api/roll"][0][2]
     assert roll["freeform"] == "a grumpy dwarf smith" and result["structuredContent"]["npc_ids"] == ["saved-1"]
     assert [c for c in forge.calls if c[1] == "/api/generate"][0][2]["npc_ids"] == ["saved-1"]
+
+
+def test_the_cut_out_walk_is_asked_for_and_redrawn_with_another_gait():
+    result, forge = call("generate_assets", {"npc_ids": ["a-1"], "make": {"cutout_walk": {"gait": "old", "frames": 32}},
+                                             "walk_model": "auto"})
+    body = [c for c in forge.calls if c[1] == "/api/generate"][0][2]
+    assert not result["isError"] and body["assets"]["animations"] == {"clips": ["walk_cutout"], "gait": "old", "frames": 32}
+    assert body["options"] == {"walk_model": "auto"}
+    body = [c for c in call("generate_assets", {"npc_ids": ["a-1"], "make": {"walk_cycle": True, "cutout_walk": True}})[1].calls
+            if c[1] == "/api/generate"][0][2]
+    assert body["assets"]["animations"] == {"clips": ["walk", "walk_cutout"]}
+    both = call("generate_assets", {"npc_ids": ["a-1"], "make": {"walk_cycle": True, "cutout_walk": {"frames": 32}}})[0]
+    assert both["isError"] and "redraw_walk" in both["content"][0]["text"]                # one frame count is shared by the clips
+    assert call("generate_assets", {"npc_ids": ["a-1"], "make": {"cutout_walk": {"speed": 2}}})[0]["isError"]
+    assert call("forge_options", {})[0]["structuredContent"]["cutout_walk"]["gaits"] == ["normal", "old", "brisk"]
+
+    result, forge = call("redraw_walk", {"npc_id": "a-1", "gait": "brisk", "frames": 16})
+    data = result["structuredContent"]
+    assert not result["isError"] and data["gait"] == "brisk" and data["frames"] == 16 and data["motion"]["distance_per_loop"] == 313.2
+    assert ("POST", "/api/npcs/a-1/animations/walk_cutout/redraw", {"gait": "brisk", "frames": 16}) in forge.calls
+    assert "gait" in call("redraw_walk", {"npc_id": "a-1"})[0]["content"][0]["text"]       # nothing to change
+    result, forge = call("redraw_walk", {"npc_id": "m-1", "gait": "old"})
+    assert result["isError"] and not any(c[1].endswith("/redraw") for c in forge.calls)
 
 
 def test_the_adult_features_stay_out():

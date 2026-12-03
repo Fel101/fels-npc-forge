@@ -37,7 +37,8 @@ ADULT_SETTINGS = {"models"}                       # the add-on setting requires 
 WAIT_LIMIT = 900
 POLL_SECONDS = 5
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}$")
-ASSETS = ("portrait", "sprite", "expressions", "sheet", "walk_cycle", "model_3d", "best_3d", "living")
+ASSETS = ("portrait", "sprite", "expressions", "sheet", "walk_cycle", "cutout_walk", "model_3d", "best_3d", "living")
+WALK_KEYS = ("gait", "frames")
 FORMATS = ("zip", "sheet", "godot", "unity", "aseprite", "atlas", "grid4", "dialogue_json", "dialogue_ink", "dialogue_yarn")
 
 INSTRUCTIONS = (
@@ -45,7 +46,9 @@ INSTRUCTIONS = (
     "forge_options (the settings, styles, ages, expressions and export formats it knows). make_characters rolls or describes "
     "characters and queues their pictures; pictures take about 30 s each on the GPU and run one at a time, so call "
     "wait_for_jobs afterwards. Then get_character or export_characters (ZIPs for Godot, Unity, Aseprite or a plain atlas, and "
-    "dialogue). Use export_card for a CHARX or PNG character card for chat apps. Nothing here makes adult content.")
+    "dialogue). Use export_card for a CHARX or PNG character card for chat apps. For a smooth side-view walk that keeps the "
+    "character, make cutout_walk; redraw_walk then changes its gait or frame count in seconds, without the GPU. Nothing here makes "
+    "adult content.")
 
 
 class ToolError(Exception):
@@ -136,8 +139,20 @@ def _assets(make, config):
         assets["expressions"] = [e for e in expressions if isinstance(e, str)]
     if make.get("sheet"):
         assets["sheet"] = {"views": [v["id"] for v in (config.get("sheet") or {}).get("views", [])]}
-    if make.get("walk_cycle"):
-        assets["animations"] = {"clips": ["walk"]}
+    walk = make.get("cutout_walk")
+    if make.get("walk_cycle") or walk:
+        assets["animations"] = {"clips": (["walk"] if make.get("walk_cycle") else []) + (["walk_cutout"] if walk else [])}
+    if isinstance(walk, dict):
+        unknown = sorted(set(walk) - set(WALK_KEYS))
+        if unknown:
+            raise ToolError(f"cutout_walk does not know {', '.join(unknown)}; it takes gait and frames.")
+        if walk.get("gait"):
+            assets["animations"]["gait"] = walk["gait"]
+        if walk.get("frames"):
+            if make.get("walk_cycle"):
+                raise ToolError("The cut-out walk's frames are asked for on their own: make it without walk_cycle, or change its "
+                                "frames afterwards with redraw_walk (a few seconds).")
+            assets["animations"]["frames"] = walk["frames"]
     for key in ("model_3d", "best_3d", "living"):
         if make.get(key):
             assets[key] = True
@@ -150,7 +165,7 @@ def _options(args):
     options = {}
     if args.get("quality"):
         options["quality"] = args["quality"]
-    for key in ("image_model", "edit_model"):
+    for key in ("image_model", "edit_model", "walk_model"):
         if args.get(key):
             options[key] = args[key]
     return options
@@ -180,6 +195,8 @@ def forge_options(forge, args):
         "qualities": list((config.get("quality") or {}).keys()),
         "engines": {kind: [e["id"] for e in rows] for kind, rows in (config.get("engines") or {}).items()},
         "make": list(ASSETS),
+        "cutout_walk": next(({k: c.get(k) for k in ("gaits", "default_gait", "frames", "default_frames", "views")}
+                             for c in (config.get("animations") or {}).get("clips", []) if c.get("kind") == "rigged"), None),
         "export_formats": list(FORMATS),
         "defaults": {"setting": (config.get("defaults") or {}).get("setting"), "style": (config.get("defaults") or {}).get("style")},
         "constraints": ["gender", "age_group", "occupation", "origin", "hair_color", "hair_style"],
@@ -355,6 +372,19 @@ def make_item(forge, args):
     return {"item_id": item["id"], "job_ids": [job.get("id")] if job.get("id") else [], "next": "wait_for_jobs (an item takes about 15-20 minutes)"}
 
 
+def redraw_walk(forge, args):
+    npc_id = _ids(args.get("npc_id"), "npc_id")[0]
+    if forge.request("GET", f"/api/npcs/{npc_id}").get("setting") in ADULT_SETTINGS:
+        raise ToolError("That character belongs to the adult features, which are not offered through MCP.")
+    body = {k: args[k] for k in WALK_KEYS if args.get(k)}
+    if not body:
+        raise ToolError("Say the gait (normal, old or brisk), the frames (12, 16, 24 or 32), or both.")
+    answer = forge.request("POST", f"/api/npcs/{npc_id}/animations/walk_cutout/redraw", body, timeout=180)
+    walk = answer.get("animation") or {}
+    return {"npc_id": npc_id, "gait": walk.get("gait"), "frames": walk.get("frames"), "fps": walk.get("fps"), "motion": walk.get("motion"),
+            "flags": (walk.get("report") or {}).get("flags", []), "next": "export_characters with clip walk_cutout"}
+
+
 def cancel_jobs(forge, args):
     ids = args.get("job_ids")
     if ids:
@@ -372,14 +402,21 @@ def _schema(properties, required=()):
     return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
 
 
+WALK = {"type": "object", "properties": {"gait": {"type": "string", "enum": ["normal", "old", "brisk"]},
+                                         "frames": {"type": "integer", "enum": [12, 16, 24, 32]}}, "additionalProperties": False}
 MAKE = {"type": "object", "description": "What to draw: portrait, sprite (transparent full body), expressions (true for the usual four, or a list), "
-        "sheet (model sheet), walk_cycle (4-direction walk), model_3d, best_3d (the best 3D chain, slow), living (living portrait). "
+        "sheet (model sheet), walk_cycle (4-direction walk, each frame drawn by the AI), cutout_walk (a side-view walk cut from one "
+        "drawing of the character mid-step, so it stays the same character: left and right only, true or {gait, frames}; a coat, "
+        "robe or dress over the legs is refused), model_3d, best_3d (the best 3D chain, slow), living (living portrait). "
         "Each picture is about 30 s on the GPU; 3D takes 5-30 minutes.",
         "properties": {"portrait": {"type": "boolean"}, "sprite": {"type": "boolean"},
                        "expressions": {"oneOf": [{"type": "boolean"}, {"type": "array", "items": {"type": "string"}}]},
-                       "sheet": {"type": "boolean"}, "walk_cycle": {"type": "boolean"}, "model_3d": {"type": "boolean"},
+                       "sheet": {"type": "boolean"}, "walk_cycle": {"type": "boolean"},
+                       "cutout_walk": {"oneOf": [{"type": "boolean"}, WALK]}, "model_3d": {"type": "boolean"},
                        "best_3d": {"type": "boolean"}, "living": {"type": "boolean"}}, "additionalProperties": False}
 QUALITY = {"type": "string", "description": "draft, standard or high (forge_options lists them)."}
+WALK_MODEL = {"type": "string", "description": "The edit engine that draws a cut-out walk's step: auto (SenseNova when it is set up and "
+              "the card has room, else edit_model) or an edit engine id from forge_options."}
 IDS = {"type": "array", "items": {"type": "string"}, "description": "Character ids."}
 
 TOOLS = [
@@ -396,10 +433,11 @@ TOOLS = [
               "constraints": {"type": "object", "description": "Optional narrowing: gender, age_group, occupation, origin, hair_color, hair_style (ids).",
                               "additionalProperties": {"type": "string"}},
               "make": MAKE, "quality": QUALITY,
-              "image_model": {"type": "string"}, "edit_model": {"type": "string"}}), make_characters),
+              "image_model": {"type": "string"}, "edit_model": {"type": "string"}, "walk_model": WALK_MODEL}), make_characters),
     ("generate_assets", "Queue more pictures (or 3D, a walk cycle, a model sheet) for characters that already exist.",
      _schema({"npc_ids": IDS, "make": MAKE, "style": {"type": "string"}, "quality": QUALITY,
-              "image_model": {"type": "string"}, "edit_model": {"type": "string"}}, ["npc_ids", "make"]), generate_assets),
+              "image_model": {"type": "string"}, "edit_model": {"type": "string"}, "walk_model": WALK_MODEL}, ["npc_ids", "make"]),
+     generate_assets),
     ("wait_for_jobs", "Wait until the named jobs (or the whole queue) finish, up to timeout_seconds (default 300, at most 900). Says each "
      "job's status, and the reason and code of any that failed.",
      _schema({"job_ids": {"type": "array", "items": {"type": "string"}}, "timeout_seconds": {"type": "integer", "minimum": 5, "maximum": WAIT_LIMIT}}),
@@ -413,7 +451,7 @@ TOOLS = [
     ("get_character", "One character: profile, personality, looks, bio, dialogue, and the address of every picture and model file.",
      _schema({"npc_id": {"type": "string"}}, ["npc_id"]), get_character),
     ("export_characters", "Save characters to a folder for a game: zip (everything), sheet (model sheet), godot / unity / aseprite / atlas / "
-     "grid4 (a finished animation, clip walk by default), or dialogue_json / dialogue_ink / dialogue_yarn.",
+     "grid4 (a finished animation, clip walk by default; walk_cutout for the cut-out walk), or dialogue_json / dialogue_ink / dialogue_yarn.",
      _schema({"npc_ids": IDS, "format": {"type": "string", "enum": list(FORMATS)},
               "output_dir": {"type": "string", "description": "Where to write the files (made if missing)."},
               "clip": {"type": "string"}, "frame": {"type": "integer"}}, ["npc_ids", "output_dir"]), export_characters),
@@ -424,6 +462,9 @@ TOOLS = [
     ("make_item", "Make a game-ready 3D item (weapon, armour, hat, shoes, bag or prop) from a description: about 15-20 minutes.",
      _schema({"family": {"type": "string"}, "kind": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"},
               "setting": {"type": "string"}, "size_m": {"type": "number"}, "finish": {"type": "boolean"}}), make_item),
+    ("redraw_walk", "Draw a character's cut-out walk again with another gait (normal, old, brisk) or frame count (12, 16, 24, 32), from "
+     "the pieces saved when it was made: a few seconds, no GPU. The walk must have been made first (make cutout_walk).",
+     _schema({"npc_id": {"type": "string"}, **WALK["properties"]}, ["npc_id"]), redraw_walk),
     ("cancel_jobs", "Stop the named jobs, or every waiting and running job with all: true.",
      _schema({"job_ids": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"}}), cancel_jobs),
 ]

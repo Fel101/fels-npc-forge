@@ -55,6 +55,28 @@ usable, and making an asset again clears its flag. If you know an edit does not 
 `{"npc_id": ..., "assets": {"portrait": true, "expressions": ["happy"]}, "options": {"reroll": true}}` queues those and nothing else, and the framing option
 means the description does not have to be edited at all.
 
+## A side-view walk that stays the same character (API 54)
+
+The AI walk (`walk`) draws every frame, so a character can change between frames, and its passing steps often keep the legs
+apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so every frame is the same character:
+
+```json
+{ "npc_id": "...", "assets": { "animations": { "clips": ["walk_cutout"], "gait": "old", "frames": 32 } } }
+```
+
+- **Left and right only.** It is drawn facing right and mirrored. A request for `down` or `up` alone, or with only
+  side-view clips, is a 400 that says to make the AI walk for those.
+- **`gait`** is `normal`, `old` or `brisk`; **`frames`** is 12, 16, 24 or 32 (24 by default, and when the frame count
+  you asked for belongs to another clip in the same request).
+- **ComfyUI needs SDPose** to find the joints, and SAM 3.1 helps cut the pieces. Without SDPose the walk's step fails
+  before its drawing is made, and says what is missing.
+- **A drawing it can't use is refused, with the reason**: a coat, robe or dress over the legs, a drawing that isn't
+  a side view, or SDPose unsure of a joint. The job's step fails with the reason; re-roll the step, or make the AI walk.
+- **Changing the gait or the frames later** takes a few seconds and no GPU: `POST /api/npcs/<id>/animations/walk_cutout/redraw`
+  `{"gait": "brisk", "frames": 16}`. It is refused (409) while the character has work queued or running.
+- **Moving it in the game:** the clip's entry has `motion.distance_per_loop` (pixels at `motion.canvas`, 512) and
+  `motion.loop_seconds`. Move the sprite that far each loop and the planted foot stays put on the ground.
+
 ## What the queue tells you
 
 `GET /api/jobs`:

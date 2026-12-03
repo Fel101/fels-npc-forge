@@ -835,6 +835,52 @@ def test_animation_requests_are_planned_validated_and_exported_through_the_api(a
     assert {c["id"] for c in cfg["animations"]["clips"]} >= {"run", "attack", "hurt", "cast", "death"}
 
 
+def test_the_cut_out_walk_is_asked_for_refused_in_plain_words_and_redrawn_through_the_api(api, monkeypatch):
+    from npcgen import roll
+    from test_cutout_walk_clip import make_walk
+    _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "semi_real"})
+    _, saved = api("POST", "/api/npcs", draft)
+    npc_id = saved["id"]
+
+    def ask(animations, options=None):
+        return api("POST", "/api/generate", {"npc_id": npc_id, "options": options or {"quality": "draft"},
+                                             "assets": {"animations": {"clips": ["walk_cutout"], **animations}}})
+    status, err = ask({"dirs": ["down"]})                                     # a front view: refused, with what to do instead
+    assert status == 400 and err["error"] == ("'walk_cutout' has side views only (left and right), so it cannot be made for down: "
+                                              "make the AI walk ('walk') for those")
+    assert ask({"dirs": ["left", "up"]})[0] == 400
+    assert "Unknown gait 'skip': normal, old, brisk" in ask({"gait": "skip"})[1]["error"]
+    assert "no 20-frame version (available: 12, 16, 24, 32)" in ask({"frames": 20})[1]["error"]
+    assert ask({}, {"walk_model": "qwen2512"})[0] == 400                     # an image engine does not edit
+    _, cfg = api("GET", "/api/config")
+    clip = next(c for c in cfg["animations"]["clips"] if c["id"] == "walk_cutout")
+    assert clip["kind"] == "rigged" and clip["views"] == ["side"] and clip["frames"] == [12, 16, 24, 32]
+    assert clip["gaits"] == ["normal", "old", "brisk"] and clip["default_gait"] == "normal" and clip["default_frames"] == 24
+    assert "gaits" not in next(c for c in cfg["animations"]["clips"] if c["id"] == "walk")
+
+    redraw = f"/api/npcs/{npc_id}/animations/walk_cutout/redraw"
+    status, err = api("POST", redraw, {"gait": "old"})
+    assert status == 404 and "no cut-out walk yet" in err["error"]
+    assert api("POST", f"/api/npcs/{npc_id}/animations/fly/redraw", {})[0] == 404
+    status, err = api("POST", f"/api/npcs/{npc_id}/animations/walk/redraw", {"gait": "old"})
+    assert status == 400 and "drawn frame by frame" in err["error"]
+
+    made = make_walk(api.app.lib, npc_id, roll.load_data(), monkeypatch)    # as its job would make it, with stand-ins for ComfyUI
+    assert made["gait"] == "normal" and made["frames"] == 24
+    status, got = api("POST", redraw, {"gait": "brisk", "frames": 16})
+    assert status == 200 and got["clip"] == "walk_cutout"
+    walk = got["animation"]
+    assert walk["gait"] == "brisk" and walk["frames"] == 16 and len(walk["files"]["right"]) == 16 and walk["rig"] == made["rig"]
+    assert walk["motion"]["distance_per_loop"] > made["motion"]["distance_per_loop"]          # longer steps
+    assert api("GET", f"/api/npcs/{npc_id}")[1]["assets"]["animations"]["walk_cutout"]["frames"] == 16
+    assert "Unknown gait 'skip'" in api("POST", redraw, {"gait": "skip"})[1]["error"]
+    assert api("POST", redraw, {"frames": 20})[0] == 400
+    assert api("POST", redraw, {"frames": "16"})[0] == 400 and api("POST", redraw, {"frames": True})[0] == 400
+    monkeypatch.setattr(api.app.jobs, "busy_npc", lambda npc: npc == npc_id)
+    status, err = api("POST", redraw, {"gait": "old"})
+    assert status == 409 and "work queued or running" in err["error"]
+
+
 def test_model_sheet_requests_are_planned_validated_and_exported_through_the_api(api):
     _, npc = api("POST", "/api/roll", {"setting": "western", "style": "photoreal"})
     _, saved = api("POST", "/api/npcs", npc)

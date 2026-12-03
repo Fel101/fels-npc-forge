@@ -68,7 +68,7 @@ mimetypes.add_type("image/svg+xml", ".svg")
 
 # Bump when web/app.js starts needing something an older server does not provide; the page compares it with its own
 # REQUIRED_API and switches the newer features off (with a banner) instead of crashing. A test keeps the two in sync.
-API_VERSION = 53             # 53: the built-in engine is moss, sensenova, ming and the idol 3D generator (docs/api.md)
+API_VERSION = 54             # 54: the cut-out walk: its gaits in /api/config and the redraw route (docs/api.md)
 
 DEFAULT_ASSETS = {"portrait": True, "sprite": True, "model_3d": False, "expressions": ["happy", "sad", "angry", "surprised"]}
 
@@ -462,7 +462,9 @@ def config(q, body):
         "animations": {
             "clips": [{"id": k, "label": v["label"], "kind": v["kind"], "fps": anim.clip_fps(v, anim.frame_counts(v)[0]),
                        "experimental": v.get("experimental", False), "quality_note": v.get("quality_note", ""),
-                       "frames": anim.frame_counts(v)}
+                       "frames": anim.frame_counts(v),
+                       **({"views": v["views"], "gaits": v["gaits"], "default_gait": v["default_gait"],
+                           "default_frames": v["default_frames"]} if v["kind"] == "rigged" else {})}
                       for k, v in data["animations"]["clips"].items()],
             "directions": [{"id": k, "label": data["animations"]["directions"][k]["label"]} for k in service.DIRECTION_ORDER],
             "presets": [{"id": k, "label": v["label"], "frame": v["frame"], "frames": v["frames"]} for k, v in export.PRESETS.items()],
@@ -1987,6 +1989,42 @@ def export_animation(q, body, npc_id, clip_id, preset_id):
         raise ApiError(400, str(e)) from None
     stem = export.slugify(f'{npc["profile"]["first_name"]}-{npc["profile"]["last_name"]}')
     return Raw(export.to_zip(files), "application/zip", {"Content-Disposition": f'attachment; filename="{stem}-{clip_id}-{preset_id}.zip"'})
+
+
+@route("POST", "/api/npcs/([a-z0-9-]+)/animations/([a-z0-9_]+)/redraw")
+def redraw_animation(q, body, npc_id, clip_id):
+    """Draw a cut-out walk again from its saved pieces, with another gait or frame count: body {"gait": "old", "frames": 32} (either may be
+    left out). It needs no ComfyUI and takes a few seconds (about 17 s for 32 frames), so it answers when the walk is drawn, with the
+    clip's entry. Refused (409) while the character has work queued or running, and (400) for a clip drawn frame by frame."""
+    npc = load_npc(npc_id)
+    data = roll.load_data()
+    clip = data["animations"]["clips"].get(clip_id)
+    if clip is None:
+        raise ApiError(404, f"No animation clip '{clip_id}'")
+    if clip["kind"] != "rigged":
+        raise ApiError(400, f"Only the cut-out walk ('walk_cutout') is drawn again with another gait or frame count; '{clip_id}' is drawn "
+                            "frame by frame: make it again instead")
+    if not (npc.get("assets", {}).get("animations", {}).get(clip_id) or {}).get("rig"):
+        raise ApiError(404, f"This character has no cut-out walk yet: make '{clip_id}' first")
+    body = body or {}
+    gait, frames = body.get("gait"), body.get("frames")
+    if gait is not None and not isinstance(gait, str):
+        raise ApiError(400, "gait must be one of " + ", ".join(clip["gaits"]))
+    if frames is not None and (isinstance(frames, bool) or not isinstance(frames, int)):
+        raise ApiError(400, "frames must be one of " + ", ".join(map(str, anim.frame_counts(clip))))
+    _refuse_while_working(npc_id)
+    if not _REDRAWING.acquire(blocking=False):
+        raise ApiError(409, "Another walk is being drawn again: try again in a few seconds")
+    try:
+        current_app().jobs.animator.reassemble(npc_id, data, clip_id, gait=gait, frames=frames)
+    except ComfyError as e:
+        raise ApiError(400, str(e)) from None
+    finally:
+        _REDRAWING.release()
+    return {"npc_id": npc_id, "clip": clip_id, "animation": current_app().lib.get(npc_id)["assets"]["animations"][clip_id]}
+
+
+_REDRAWING = threading.Lock()       # one redraw at a time: it is quick, and two on one character would write the same frames
 
 
 @route("GET", "/api/npcs/([a-z0-9-]+)/sheet\\.zip")

@@ -189,31 +189,49 @@ class NoComfy:
         raise AssertionError(f"ComfyUI was asked for {name}")
 
 
-@pytest.fixture()
-def world(tmp_path, data, monkeypatch):
-    lib = Library(tmp_path / "library")
-    npc = lib.create({"setting": "modern", "style": "semi_real", "seed": 5, "freeform": False,
-                      "profile": {"first_name": "Orin", "last_name": "Test", "age": 60, "gender": "male", "occupation": "map seller"},
-                      "appearance": {"outfit": "a green shirt and dark trousers", "hair": "grey short hair"}})
+def ready_for_a_walk(lib, npc_id, monkeypatch):
+    """Give a character the sprite and side view a walk starts from (the puppet on magenta), and a stand-in SDPose that finds the
+    puppet's joints wherever the assembly put the figure. Returns (the drawing, the frames SDPose was shown, the joints it is to be
+    unsure of)."""
     frame, joints, scores = puppet()
     drawing = on_magenta(frame)
-    lib.write_asset(npc["id"], "sprite_raw.png", png(drawing))
-    lib.write_asset(npc["id"], "sprite.png", png(drawing))
-    lib.write_asset(npc["id"], "animations/views/right.png", png(drawing))
-    lib.update(npc["id"], lambda n: n["assets"].update(
+    lib.write_asset(npc_id, "sprite_raw.png", png(drawing))
+    lib.write_asset(npc_id, "sprite.png", png(drawing))
+    lib.write_asset(npc_id, "animations/views/right.png", png(drawing))
+    lib.update(npc_id, lambda n: n["assets"].update(
         sprite={"file": "sprite.png", "raw": "sprite_raw.png", "key": "magenta", "created": "t"},
         animation_views={"right": {"file": "animations/views/right.png", "size": [512, 512]}}))
-    seen = []
+    seen, unsure = [], set()
 
     def fake_detect(comfy, aligned, npc_id, cancel=None, words=C.SAM_WORDS):
         """SDPose's points of the puppet, moved to where the assembly put the figure on the canvas."""
         seen.append(aligned)
         a, p = anim.figure_box(aligned), anim.figure_box(frame)
         dx, dy = a[0] - p[0], a[3] - p[3]
-        return ({k: (x + dx, y + dy) for k, (x, y) in joints.items()}, {k: s for k, s in scores.items() if k not in seen_low},
+        return ({k: (x + dx, y + dy) for k, (x, y) in joints.items()}, {k: s for k, s in scores.items() if k not in unsure},
                 {w: [] for w in words})
-    seen_low = set()
     monkeypatch.setattr(C, "detect", fake_detect)
+    return drawing, seen, unsure
+
+
+def make_walk(lib, npc_id, data, monkeypatch, **request):
+    """A finished cut-out walk for the character, made as its job makes it, with the stand-ins above."""
+    drawing, _, _ = ready_for_a_walk(lib, npc_id, monkeypatch)
+    animator = anim.Animator(FakeComfy(drawing), lib, copy.deepcopy(config.DEFAULTS))
+    job = types.SimpleNamespace(npc_id=npc_id, cancel=threading.Event(), cache={}, touch=lambda: None, options={
+        "quality": "draft", "animations": service.clean_animations({"clips": ["walk_cutout"], **request}, data)})
+    animator.make_direction(job, {}, lib.get(npc_id), data, "walk_cutout", "right", 100)
+    animator.assemble(job, lib.get(npc_id), data, "walk_cutout")
+    return lib.get(npc_id)["assets"]["animations"]["walk_cutout"]
+
+
+@pytest.fixture()
+def world(tmp_path, data, monkeypatch):
+    lib = Library(tmp_path / "library")
+    npc = lib.create({"setting": "modern", "style": "semi_real", "seed": 5, "freeform": False,
+                      "profile": {"first_name": "Orin", "last_name": "Test", "age": 60, "gender": "male", "occupation": "map seller"},
+                      "appearance": {"outfit": "a green shirt and dark trousers", "hair": "grey short hair"}})
+    drawing, seen, unsure = ready_for_a_walk(lib, npc["id"], monkeypatch)
 
     def make(sdpose=True, frames=24, gait="normal", dirs=("left", "right")):
         fake = FakeComfy(drawing, sdpose)
@@ -222,7 +240,7 @@ def world(tmp_path, data, monkeypatch):
                                     options={"quality": "draft", "animations": service.clean_animations(
                                         {"clips": ["walk_cutout"], "frames": frames, "gait": gait, "dirs": list(dirs)}, data)})
         return fake, animator, job
-    return types.SimpleNamespace(lib=lib, npc_id=npc["id"], make=make, seen=seen, unsure=seen_low)
+    return types.SimpleNamespace(lib=lib, npc_id=npc["id"], make=make, seen=seen, unsure=unsure)
 
 
 def made(world, data, **kw):
