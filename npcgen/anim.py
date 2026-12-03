@@ -18,7 +18,7 @@ import types
 import numpy as np
 from PIL import Image, ImageOps
 
-from . import engines, licences, media, pose, prompts
+from . import cutout_walk, engines, licences, media, pose, posekeys, prompts
 from .comfy import ComfyError
 from .keying import grey_image, remove_background
 from .library import now
@@ -43,8 +43,13 @@ GUIDE_HEIGHT, GUIDE_FLOOR = 0.84, 0.93
 GUIDE_FIT = (0.70, 0.965)     # the figure's share of the picture height that counts as "fits"
 GUIDE_TRIES = 3               # how many draws a later frame gets before the best one is kept
 GUIDE_SEEDS = 4               # how many seeds are tried on the probe frames before the best one is taken
-FACING_LIMITS = (1.3, 0.75)   # torso width of a draw over the character's own standing view: a side view may be at most 1.3x (a figure that
-                              # turned to face the camera measured 1.47x, good draws 0.85-1.07x); a front or back view at least 0.75x
+FACING_LIMITS = (1.32, 0.75)  # torso width of a draw over the character's own standing view: a side view may be at most 1.32x; a front or
+                              # back view at least 0.75x
+SIDE_FACING_BAND = (0.20, 0.32)   # where a side view's width is measured: the shoulders, above the swinging arms. Measured on 48 walk drawings
+                              # by three edit models (2026-12-03): at the chest band (0.25-0.45) a step with a real arm swing measured up to
+                              # 2.48x and 11 good side views were refused, most of them SenseNova's; at the shoulders the side views measured
+                              # 0.25-1.27x and the drawings that faced the camera 1.37-1.61x. (A voxel figure's cube of a head is as wide from
+                              # the side as from the front: Ming's camera-facing Osric passes this check too, as it did the old one.)
 MIN_MOVED = 0.12              # front and back views: how far the legs must differ from the standing view (static copies measured 0.02-0.05,
                               # good steps 0.27-0.40)
 STRIDE_BAND = (0.75, 0.16)    # side views: a draw's feet must be at least 0.75x as far apart as the puppet's, and no more than 0.16 of the
@@ -197,7 +202,8 @@ def guided_score(full, puppet, view, canonical):
             and box[1] >= 0.01 * h and box[3] <= 0.995 * h)      # nothing cut off
     side = view == "side"
     error = stride_error(foot_spread(_alpha_mask(full)), foot_spread(_puppet_mask(puppet))) if side else 0.0
-    ratio = torso_width(_alpha_mask(full)) / max(torso_width(_alpha_mask(canonical)), 0.05)
+    band = SIDE_FACING_BAND if side else (0.25, 0.45)
+    ratio = torso_width(_alpha_mask(full), *band) / max(torso_width(_alpha_mask(canonical), *band), 0.05)
     facing = ratio <= FACING_LIMITS[0] if side else ratio >= FACING_LIMITS[1]
     legs = 1.0 - iou(leg_mask(full), leg_mask(canonical))
     head = iou(head_mask(full), head_mask(canonical))
@@ -461,14 +467,20 @@ class Animator:
         q = self.cfg["quality"].get(quality_id) or self.cfg["quality"]["standard"]
         return tuple(q["anim"]), q["anim_steps"]
 
-    def _edit(self, job, refs, pr, seed, steps, size):
-        """One edit with the job's edit engine. When that engine could not draw it (the built-in one did), the reason is left in
-        job.cache["engine_note"] for the step."""
-        png, used = engines.edit(self.comfy, job.options.get("edit_model"), refs, pr["positive"], seed, steps, self.cfg["edit_cfg"],
+    def _edit(self, job, refs, pr, seed, steps, size, engine=None):
+        """One edit with the job's edit engine (or `engine`). When that engine could not draw it (the built-in one did), the reason
+        is left in job.cache["engine_note"] for the step."""
+        png, used = engines.edit(self.comfy, engine or job.options.get("edit_model"), refs, pr["positive"], seed, steps, self.cfg["edit_cfg"],
                                  size=size, negative=pr["negative"], cancel=job.cancel)
         if used.get("engine_note"):
             job.cache["engine_note"] = used["engine_note"]
         return png, licences.picture_engine(used, edit=True)
+
+    def walk_engine(self, job):
+        """The engine that draws this job's walks (the walk_model option, engines.walk_engine), decided once per job."""
+        if "walk_engine" not in job.cache:
+            job.cache["walk_engine"] = engines.walk_engine(self.comfy, job.options.get("walk_model", "auto"), job.options.get("edit_model"))
+        return job.cache["walk_engine"]
 
     def _upload(self, job, name, png):
         return self.comfy.upload_image(png, f"{job.npc_id}_{name}.png")
@@ -563,15 +575,25 @@ class Animator:
         """
         anim, opts = data["animations"], job.options["animations"]
         clip = anim["clips"][clip_id]
-        count, candidates = opts["frames"], opts["candidates"]
+        rigged = clip["kind"] == "rigged"                # the cut-out walk: only the first frame of the clip it draws from, the step
+        source_id = clip.get("draws_from", clip_id)
+        source = anim["clips"][source_id]
+        count, candidates = (4 if rigged else opts["frames"]), opts["candidates"]
+        wanted = [0] if rigged else list(range(count))
+        if rigged:
+            missing = posekeys.availability(self.comfy)["missing"]
+            if missing:                                  # found before the drawing is made, not after
+                raise ComfyError("The cut-out walk finds the character's joints with SDPose, and ComfyUI is missing "
+                                 + ", ".join(missing))
         size, steps = self.settings(job.options["quality"])
         style = data["styles"][npc["style"]]
-        guided = bool(clip.get("guide")) and style.get("guided_walk", True)      # flat-shaded styles get the puppet handed back: words instead
+        guided = bool(source.get("guide")) and style.get("guided_walk", True)    # flat-shaded styles get the puppet handed back: words instead
         freeform = npc.get("freeform", False)
         hard = style.get("hard_edges", False)
         view = pose.VIEW_OF[direction]
+        engine_id = self.walk_engine(job) if source.get("walk_model") else job.options.get("edit_model")
         retry_passing = (not guided and clip_id == "walk" and view == "side" and npc["style"] == "pixel"
-                         and job.options.get("edit_model") == "qwen2511")
+                         and engine_id == "qwen2511")
         front = self.front_reference(job, size)
         key = front["key"] or prompts.pick_key(npc, style)
         strategy = anim["guided_strategy" if guided else "reference_strategy"][direction]
@@ -592,15 +614,15 @@ class Animator:
             if guided:
                 puppet, puppet_name = self._puppet(job, npc, direction, i, count, size, hard)
                 kind = pose.cycle(view, count)[i][0].rsplit("_", 1)[0]
-                pr = guided_frame_prompt(anim, clip_id, direction, prompts._who(npc), style, key, freeform, kind)
+                pr = guided_frame_prompt(anim, source_id, direction, prompts._who(npc), style, key, freeform, kind)
                 refs = [puppet_name] + names
             else:
-                pr = frame_prompt(anim, clip_id, direction, i, count, style, key, freeform)
+                pr = frame_prompt(anim, source_id, direction, i, count, style, key, freeform)
                 refs = names
             best = None
             for k in range(tries):
-                step["detail"] = f"frame {i + 1}/{count}" + note + (f", draw {k + 1}" if k else "")
-                png, engine = self._edit(job, refs, pr, first_seed + 7919 * k, steps, size)
+                step["detail"] = ("the step" if rigged else f"frame {i + 1}/{count}") + note + (f", draw {k + 1}" if k else "")
+                png, engine = self._edit(job, refs, pr, first_seed + 7919 * k, steps, size, engine_id)
                 if guided:
                     full = cutout_full(png, hard)
                     score, detail = guided_score(full, puppet, view, canonical) if full is not None else bad_draw
@@ -618,7 +640,7 @@ class Animator:
 
         drawn, clip_seed = {}, seed
         if guided and candidates == 1:
-            probes = pose.probe_indices(view, count)
+            probes = wanted if rigged else pose.probe_indices(view, count)
             attempts = []
             for a in range(GUIDE_SEEDS):
                 seed_a, tried = seed + 7919 * a, {}
@@ -630,7 +652,7 @@ class Animator:
                 if len(tried) == len(probes) and all(d[2]["ok"] for d in tried.values()):
                     break
             clip_seed, drawn = max(attempts, key=lambda at: (sum(d[2]["ok"] for d in at[1].values()), sum(d[0] for d in at[1].values())))
-        for i in range(count):
+        for i in wanted:
             if i not in drawn:
                 drawn[i] = draw(i, clip_seed, GUIDE_TRIES if guided and candidates == 1 else candidates)
 
@@ -654,7 +676,7 @@ class Animator:
                     step["detail"] = f"frame {i + 1}/{count}, refining the passing step (draw {attempt + 1})"
                     job.touch()
                     try:
-                        png, engine = self._edit(job, [contact_name, reference], prompt, clip_seed + 7919 * attempt, steps, size)
+                        png, engine = self._edit(job, [contact_name, reference], prompt, clip_seed + 7919 * attempt, steps, size, engine_id)
                     except ComfyError:
                         # A failed optional redraw leaves the original pose and its stride warning available.
                         break
@@ -673,7 +695,7 @@ class Animator:
                         break
 
         raw_files, scores, frame_engines = [], [], []
-        for i in range(count):
+        for i in wanted:
             score, png, detail, k, engine = drawn[i]
             rel = f"animations/{clip_id}/raw/{direction}_{i}.png"
             self.lib.write_asset(job.npc_id, rel, media.label(png, [engine]))
@@ -683,16 +705,133 @@ class Animator:
 
         def apply(n):
             slot = n["assets"].setdefault("animations", {}).setdefault(clip_id, {})
-            slot.setdefault("directions", {})[direction] = {"raw": raw_files, "scores": scores, "frames": count, "seed": clip_seed,
+            slot.setdefault("directions", {})[direction] = {"raw": raw_files, "scores": scores, "frames": len(wanted), "seed": clip_seed,
                                                             "refs": strategy, "candidates": candidates, "guided": guided,
                                                             "engines": sorted(set(frame_engines)), "frame_engines": frame_engines,
-                                                            "created": now()}
+                                                            "created": now(), **({"pose": pose.cycle(view, count)[0][0]} if rigged else {})}
         self.lib.update(job.npc_id, apply)
+
+    # ---- the cut-out walk (npcgen/cutout_walk.py) ---------------------------------------------------------------------------
+    def _rig_files(self, clip_id, direction):
+        base = f"animations/{clip_id}/rig/{direction}"
+        return {"frame": f"{base}_frame.png", "geometry": f"{base}.json", "masks": f"{base}_masks.png"}
+
+    def assemble_rigged(self, job, npc, data, clip_id):
+        """The cut-out walk: the step drawing on the aligned canvas, its joints (SDPose) and pieces (SAM 3.1), the checks, then the
+        walk itself. The pieces are saved, so a new gait or frame count is drawn later without ComfyUI (redraw_rigged). A drawing it
+        cannot use is refused with the reason, and nothing already made is touched."""
+        clip, opts = data["animations"]["clips"][clip_id], job.options["animations"]
+        style = data["styles"][npc["style"]]
+        count = opts.get("clip_frames", {}).get(clip_id) or clip["default_frames"]
+        gait = opts.get("gait") or clip["default_gait"]
+        info = self.lib.get(job.npc_id)["assets"].get("animations", {}).get(clip_id, {}).get("directions", {}).get("right")
+        if not info or not info.get("raw"):
+            raise ComfyError("The cut-out walk has no step drawing yet")
+        cut = cutout(self.lib.read_asset(job.npc_id, info["raw"][0]), style.get("hard_edges", False))
+        if cut is None:
+            raise ComfyError("Could not cut out the step drawing: its background is not one flat colour")
+        frame = align({"right": [cut]})["right"][0]
+        key = (self.lib.get(job.npc_id)["assets"].get("sprite") or {}).get("key") or prompts.pick_key(npc, style)
+        frame, _ = cutout_walk.drop_floor_shadow(frame, key)       # the backdrop's shadow under the boots, which the feet would carry
+        engines.release(self.comfy)                                  # SDPose and SAM need little: a big edit engine would sit on the card
+        try:
+            joints, scores, sam = cutout_walk.detect(self.comfy, frame, job.npc_id, job.cancel)
+        except cutout_walk.CutoutError as e:
+            raise ComfyError(self._refusal([str(e)])) from None
+        result = cutout_walk.cutout_walk(frame, joints, scores, sam, gait, count)
+        if not result["ok"]:
+            raise ComfyError(self._refusal(result["reasons"]))
+        names = info.get("engines") or []
+        files = self._rig_files(clip_id, "right")
+        geometry, masks = cutout_walk.save_rig(result["rig"])
+        self.lib.write_asset(job.npc_id, files["frame"], media.png(frame, models=names))
+        self.lib.write_asset(job.npc_id, files["geometry"], geometry.encode("utf-8"))
+        self.lib.write_asset(job.npc_id, files["masks"], masks)
+        rig = {**files, "engines": names, "sam": sorted(w for w, found in sam.items() if found),
+               "joints": {k: [round(v, 1) for v in p] for k, p in joints.items()}, "scores": {k: round(v, 3) for k, v in scores.items()}}
+        self._store_rigged(job.npc_id, npc, clip_id, clip, style, result, names, gait, opts["dirs"], rig)
+
+    @staticmethod
+    def _refusal(reasons):
+        return ("The cut-out walk cannot be made from this step drawing: " + "; ".join(reasons)
+                + ". Draw the step again (re-roll), or make the AI walk ('walk') for this character.")
+
+    def _store_rigged(self, npc_id, npc, clip_id, clip, style, result, names, gait, dirs, rig=None):
+        """Write a cut-out walk's frames (left is the mirror of right) and its entry: fps, gait, the motion block and the report."""
+        frames, info = result["frames"], result["info"]
+        aligned = {"right": frames}
+        if "left" in dirs:
+            aligned["left"] = [ImageOps.mirror(f) for f in frames]
+        order = [d for d in ("left", "right") if d in aligned]
+        try:                                                         # the colours to hold: the character's own side view
+            canonical = self._canonical_cut(types.SimpleNamespace(npc_id=npc_id, cache={}), "right", style.get("hard_edges", False))
+        except OSError:
+            canonical = None
+        pal = palette(canonical if canonical is not None else frames[0])
+        report = {**{k: v for k, v in result["checks"].items() if not isinstance(v, (list, dict))},
+                  "leg_variation": round(leg_variation(frames), 3), "head_stability": round(head_stability(frames), 3),
+                  "palette_coverage": round(min(palette_coverage(f, pal) for f in frames), 3), "gait": gait}
+        files = {}
+        for d in order:
+            files[d] = []
+            for i, frame in enumerate(aligned[d]):
+                if style.get("monochrome"):
+                    frame = grey_image(frame)
+                rel = f"animations/{clip_id}/{d}_{i}.png"
+                self.lib.write_asset(npc_id, rel, media.png(frame, models=names, optimize=True))
+                files[d].append(rel)
+        meta = {"kind": clip["kind"], "label": clip["label"], "fps": info["fps"], "loop": clip.get("loop", True), "frames": len(frames),
+                "experimental": clip.get("experimental", False), "quality_note": clip.get("quality_note", ""), "gait": gait,
+                "motion": {"distance_per_loop": info["distance_per_loop"], "loop_seconds": info["loop_seconds"], "canvas": CANVAS},
+                "canvas": CANVAS, "created": now(), "style": npc["style"], "order": order, "files": files,
+                "engines": {d: sorted(names) for d in order}, "mirrored": {"left": "right"} if "left" in order else {},
+                "report": {"directions": {"right": report}, "flags": result["flags"], "ok": not result["flags"]}}
+
+        before = {rel for rels in (npc.get("assets", {}).get("animations", {}).get(clip_id, {}).get("files") or {}).values() for rel in rels}
+
+        def apply(n):
+            slot = n["assets"].setdefault("animations", {}).setdefault(clip_id, {})
+            slot.update(meta)
+            if rig is not None:
+                slot["rig"] = rig
+            slot.pop("stale", None)
+        self.lib.update(npc_id, apply)
+        for rel in before - {rel for rels in files.values() for rel in rels}:     # a walk redrawn with fewer frames
+            try:
+                self.lib.resolve(npc_id, rel).unlink()
+            except (FileNotFoundError, KeyError):
+                pass
+
+    def redraw_rigged(self, npc_id, data, clip_id, gait=None, frames=None):
+        """A cut-out walk drawn again from its saved pieces, with another gait or frame count. Local only: needs no ComfyUI."""
+        npc = self.lib.get(npc_id)
+        meta = npc.get("assets", {}).get("animations", {}).get(clip_id)
+        clip = data["animations"]["clips"].get(clip_id)
+        if not meta or not clip or clip["kind"] != "rigged" or not meta.get("rig"):
+            raise ComfyError(f"This character has no cut-out '{clip_id}' to draw again: make it first")
+        gait, count = gait or meta.get("gait") or clip["default_gait"], frames or meta["frames"]
+        if gait not in clip["gaits"]:
+            raise ComfyError(f"Unknown gait {gait!r}: {', '.join(clip['gaits'])}")
+        if count not in frame_counts(clip):
+            raise ComfyError(f"The cut-out walk has {', '.join(map(str, frame_counts(clip)))} frames, not {count}")
+        files = meta["rig"]
+        frame = Image.open(io.BytesIO(self.lib.read_asset(npc_id, files["frame"]))).convert("RGBA")
+        rig = cutout_walk.load_rig(frame, self.lib.read_asset(npc_id, files["geometry"]).decode("utf-8"),
+                                   self.lib.read_asset(npc_id, files["masks"]))
+        walk, info = cutout_walk.render(rig, gait, count)
+        bad, flags, nums = cutout_walk.check_walk(walk, info, rig)
+        if bad:
+            raise ComfyError(self._refusal(bad))
+        result = {"frames": walk, "info": info, "flags": flags, "checks": {**meta["report"]["directions"]["right"], **nums}}
+        self._store_rigged(npc_id, npc, clip_id, clip, data["styles"][npc["style"]], result, files.get("engines") or [], gait,
+                           meta["order"])
 
     def assemble(self, job, npc, data, clip_id):
         """Cut out, measure, align and store the frames of one clip; build the report."""
         anim, opts = data["animations"], job.options["animations"]
         clip = anim["clips"][clip_id]
+        if clip["kind"] == "rigged":
+            return self.assemble_rigged(job, npc, data, clip_id)
         style = data["styles"][npc["style"]]
         hard = style.get("hard_edges", False)
         dirs, mirror = opts["dirs"], opts["mirror_left"]
@@ -786,12 +925,17 @@ class Animator:
             slot.pop("stale", None)
         self.lib.update(job.npc_id, apply)
 
-    def reassemble(self, npc_id, data, clip_id):
-        """Re-run cut-out, alignment and the report from the stored raw frames. Local only: needs no ComfyUI."""
+    def reassemble(self, npc_id, data, clip_id, gait=None, frames=None):
+        """Re-run cut-out, alignment and the report from the stored raw frames. Local only: needs no ComfyUI. A cut-out walk is drawn
+        again from its saved pieces, with another `gait` or number of `frames` when given."""
         npc = self.lib.get(npc_id)
         meta = npc.get("assets", {}).get("animations", {}).get(clip_id)
         if not meta or not meta.get("order"):
             raise ComfyError(f"This character has no '{clip_id}' animation to re-assemble")
+        if meta.get("kind") == "rigged":
+            return self.redraw_rigged(npc_id, data, clip_id, gait, frames)
+        if gait or frames:
+            raise ComfyError(f"Only the cut-out walk can be drawn again with another gait or frame count; '{clip_id}' is drawn frame by frame")
         job = types.SimpleNamespace(npc_id=npc_id, cache={}, options={"animations": {
             "frames": meta["frames"], "dirs": meta["order"], "mirror_left": bool(meta.get("mirrored", {}).get("left")), "candidates": 1}})
         self.assemble(job, npc, data, clip_id)

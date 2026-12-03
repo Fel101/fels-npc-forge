@@ -37,6 +37,7 @@ DEFAULT_OPTIONS = {
     "reroll": False,                 # regenerating an existing asset: use a fresh random seed
     "image_model": "qwen2512",       # the engine that draws from text: portraits, independent sprites (see npcgen/engines.py; Qwen-Image 2512 is Apache-2.0)
     "edit_model": "qwen2511",        # the engine that edits: photo portraits, matched sprites, expressions, sheets, animation (Qwen-Image-Edit 2511, Apache-2.0)
+    "walk_model": "auto",            # the engine that draws walks: auto = SenseNova U1.6 Edit when it can run here, else edit_model (engines.walk_engine)
     "three_d_model": "hunyuan21",    # local ComfyUI 3D generator (Hunyuan3D v2.1, Pixal3D, Trellis2 or Idol)
     "three_d_quality": "medium",     # Pixal3D mesh/texture balance (low, medium, high); Trellis2: the faces kept; ignored by Hunyuan
     "three_d_face_source": "turnaround",  # Pixal3D close-up face-texture reference
@@ -795,12 +796,18 @@ class Jobs:
             steps.append(step("sheet_stitch", None, "Stitch the sheet"))
         if anim:
             generated = generated_directions(anim["dirs"], anim["mirror_left"])
-            for d in generated:
+            rigged = {clip: anim.get("clip_dirs", {}).get(clip) or ["right"] for clip in anim["clips"] if anim["kinds"][clip] == "rigged"}
+            views = generated + [d for dirs in rigged.values() for d in dirs if d not in generated]   # a cut-out walk is drawn facing right
+            for d in views:
                 if d != "down":                       # 'down' is the sprite itself
                     steps.append(step("view", d, f"Reference view: {d}"))
             for clip in anim["clips"]:
                 if anim["kinds"][clip] == "generated":
                     steps.extend(step("anim", f"{clip}:{d}", f"{clip.capitalize()}: {d}") for d in generated)
+                elif clip in rigged:                  # one drawing in mid-step, cut into pieces and moved in the assemble step
+                    steps.extend(step("anim", f"{clip}:{d}", f"Cut-out walk: the step drawing ({d})") for d in rigged[clip])
+                    steps.append(step("assemble", clip, "Cut-out walk: find the joints and pieces, draw the walk"))
+                    continue
                 steps.append(step("assemble", clip, f"Assemble {clip}"))
         voice = assets.get("voice")
         if voice:                                     # see npcgen/voice/steps.py

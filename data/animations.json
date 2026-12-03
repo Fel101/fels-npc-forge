@@ -1,5 +1,5 @@
 {
-  "_readme": "Animation clips and directions. A 'generated' clip asks the edit engine for each frame separately, using the character's sprite (and a canonical view of the direction) as references. A clip with a 'guide' (the walk) first draws a puppet of each pose (npcgen/pose.py) and has the model repaint it as the character, except in styles with 'guided_walk': false, which use its 'poses' like any other clip. 'poses' maps a direction group (side = left/right, front = down/up) to a frame count and one pose phrase per frame. A 'procedural' clip is derived from the canonical view without generating anything. 'cycle' is how long one loop takes in seconds, so the frame rate follows the frame count. Experimental clips have one reviewed draft GPU sample and remain unvalidated across characters and styles; quality_note describes that sample's issues.",
+  "_readme": "Animation clips and directions. A 'generated' clip asks the edit engine for each frame separately, using the character's sprite (and a canonical view of the direction) as references. A clip with a 'guide' (the walk) first draws a puppet of each pose (npcgen/pose.py) and has the model repaint it as the character, except in styles with 'guided_walk': false, which use its 'poses' like any other clip. 'poses' maps a direction group (side = left/right, front = down/up) to a frame count and one pose phrase per frame. A 'procedural' clip is derived from the canonical view without generating anything. A 'rigged' clip (the cut-out walk) draws ONE frame of the clip named in 'draws_from' (its first, the step: near leg forward) and moves cut-out pieces of it; 'gaits' are npcgen/cutout_walk.py's GAITS. Its 'cycle' is the Normal gait's; a made walk keeps its own gait's rate. 'walk_model': true clips are drawn with the walk_model option's engine instead of the edit model. 'cycle' is how long one loop takes in seconds, so the frame rate follows the frame count. Experimental clips have one reviewed draft GPU sample and remain unvalidated across characters and styles; quality_note describes that sample's issues.",
 
   "directions": {
     "down":  {"label": "Down (front)",  "group": "front", "view": "toward the camera, in a front view"},
@@ -41,7 +41,7 @@
 
   "clips": {
     "walk": {
-      "label": "Walk cycle", "kind": "generated", "verb": "walking", "cycle": 0.8, "loop": true, "guide": "walk", "frames": [4, 8],
+      "label": "Walk cycle", "kind": "generated", "verb": "walking", "cycle": 0.8, "loop": true, "guide": "walk", "frames": [4, 8], "walk_model": true,
       "poses": {
         "side": {
           "4": ["left leg forward and right leg back, arms swinging opposite",
@@ -151,6 +151,12 @@
                          "dropping toward the ground, one hand reaching down to break the fall",
                          "lying still on the ground, body fully inside the frame"]}
       }
+    },
+
+    "walk_cutout": {
+      "label": "Walk, cut-out (side views)", "kind": "rigged", "verb": "walking", "cycle": 1.07, "loop": true, "draws_from": "walk", "views": ["side"],
+      "frames": [12, 16, 24, 32], "default_frames": 24, "gaits": ["normal", "old", "brisk"], "default_gait": "normal",
+      "quality_note": "One drawing of the character in mid-step, cut into pieces at its joints (SDPose, SAM 3.1) and moved like a paper puppet (npcgen/cutout_walk.py). Side views only. A coat, robe, dress or skirt that hides the legs is refused: make the AI walk for that character."
     },
 
     "idle": {

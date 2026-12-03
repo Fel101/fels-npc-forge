@@ -150,6 +150,118 @@ def test_a_robe_over_the_legs_is_refused(contact):
     assert any("hides the legs" in r for r in result["reasons"])
 
 
+def test_a_train_below_the_knees_is_refused_even_when_the_thighs_show(contact):
+    """Qwen's Briar: a gown slit to the hip, the legs showing through it, its train on the ground behind (2026-12-03). From the hips
+    to mid-shin she measured 8%; from the knees to the feet 31%."""
+    frame, joints, scores = contact
+    far_knee, far_ankle = joints["l_knee"], joints["l_ankle"]
+    train = frame.copy()
+    ImageDraw.Draw(train).polygon([(far_knee[0] - 10, far_knee[1]), (far_knee[0] + 10, far_knee[1]), (far_ankle[0] - 30, C.BASELINE - 1),
+                                   (far_ankle[0] - 160, C.BASELINE - 1)], fill=PALETTE["shirt"] + (255,))
+    result = C.cutout_walk(train, joints, scores, frames=12)
+    assert result["checks"]["outside_legs"] <= C.MAX_OUTSIDE < result["checks"]["outside_below_knees"]
+    assert not result["ok"] and any("from the knees to the feet is outside the legs" in r for r in result["reasons"])
+    assert C.cutout_walk(frame, joints, scores, frames=12)["checks"]["outside_below_knees"] == 0.0     # the feet count as legs
+
+
+def test_a_leg_sam_found_only_part_of_is_cut_by_the_joints_where_it_missed(contact):
+    """SenseNova's Orin (2026-12-03): SAM's "leg" was only his boot, the same piece as "boot", so the leg had no knee and the walk
+    was refused. The joints now cut what SAM missed."""
+    frame, joints, scores = contact
+    boot = C.build_rig(frame, joints, scores)["masks"]["foot"]
+    result = C.cutout_walk(frame, joints, scores, sam={"leg": [boot], "boot": [boot], "trousers": []}, frames=12)
+    assert result["ok"], result["reasons"]
+    assert result["checks"]["leg_has_knee_and_ankle"] == [True, True]
+    assert (result["rig"]["masks"]["leg"] == C.build_rig(frame, joints, scores)["masks"]["leg"]).all()
+
+
+def _floor_strokes(frame, colour):
+    """The frame with two flat strokes of `colour` on the floor behind the feet, as a model draws a shadow under them."""
+    out = Image.new("RGBA", frame.size)
+    d = ImageDraw.Draw(out)
+    for x0, x1 in ((140, 235), (300, 390)):
+        d.polygon([(x0, C.BASELINE - 1), (x1, C.BASELINE - 3), (x1, C.BASELINE + 2), (x0, C.BASELINE + 4)], fill=colour + (255,))
+    out.alpha_composite(frame)
+    return out
+
+
+def test_the_backdrops_shadow_under_the_feet_is_dropped_and_the_figure_kept(contact):
+    """SenseNova's Orin (2026-12-03): keying left the dark core of a magenta shadow under both boots, and the feet carried it
+    through the walk as dark sticks."""
+    frame, joints, scores = contact
+    shadowed = _floor_strokes(frame, (86, 0, 47))
+    cleaned, gone = C.drop_floor_shadow(shadowed, "magenta")
+    assert gone > 300
+    assert (np.asarray(cleaned)[..., 3] == np.asarray(frame)[..., 3]).all()     # every stroke pixel gone, every puppet pixel kept
+    assert C.drop_floor_shadow(frame, "magenta")[1] == 0
+    assert C.drop_floor_shadow(shadowed, "green")[1] == 0                         # not the colour of a green backdrop's shadow
+
+
+def test_a_dark_red_shoe_is_not_taken_for_the_shadow(contact):
+    """Burgundy is not one of the colours that move the backdrop off magenta, so a shoe of it is drawn on magenta: only what lies
+    wholly at the floor goes, and a shoe reaches higher."""
+    frame, joints, scores = contact
+    a = np.asarray(frame).copy()
+    shoes = (np.abs(a[..., :3].astype(int) - PALETTE["shoes"]).sum(2) < 30) & (a[..., 3] > 0) & (C.YY > 400)
+    a[shoes, :3] = (128, 0, 32)
+    burgundy = Image.fromarray(a, "RGBA")
+    cleaned, gone = C.drop_floor_shadow(burgundy, "magenta")
+    assert gone == 0 and (np.asarray(cleaned) == a).all()
+
+
+def test_a_near_hand_sam_missed_goes_with_the_arm(contact):
+    """SenseNova's Orin (2026-12-03): SAM gives one object a word, and its "hand" was the far hand, so the near hand stayed on the
+    body while the arm swung away from it."""
+    frame, joints, scores = contact
+    alpha = np.asarray(frame)[..., 3] > 128
+    by_bones = C.build_rig(frame, joints, scores)["masks"]
+
+    def beyond_wrist(side, mask):
+        e, w = joints[f"{side}_elbow"], joints[f"{side}_wrist"]
+        t = ((C.XX - e[0]) * (w[0] - e[0]) + (C.YY - e[1]) * (w[1] - e[1])) / ((w[0] - e[0]) ** 2 + (w[1] - e[1]) ** 2)
+        return mask & (t > 1.05) & alpha
+    near_hand = beyond_wrist("r", by_bones["near_arm"])
+    arm = by_bones["near_arm"] & alpha & ~beyond_wrist("r", np.ones_like(alpha))
+    sam = {"sleeve": [arm], "hand": [beyond_wrist("l", by_bones["far_arm"])], "trousers": []}
+    rig = C.build_rig(frame, joints, scores, sam=sam)
+    assert near_hand.sum() > 100
+    assert (rig["masks"]["near_arm"] & near_hand).sum() >= 0.9 * near_hand.sum()
+    assert not (rig["masks"]["body"] & near_hand).any()
+
+
+def test_a_boot_with_a_heel_block_is_levelled_on_its_sole(contact):
+    """SDPose's heel and toe points are not the sole: on SenseNova's Orin, levelled on them, his boot's heel block hung 7 px below
+    the toe, so the boot stood on its heel corner alone. It is now turned on until heel and toe both rest on the floor."""
+    frame, joints, scores = contact
+    heel, toe = np.array(joints["r_heel"]), np.array(joints["r_big_toe"])
+    u = (toe - heel) / np.linalg.norm(toe - heel)
+    n = np.array([-u[1], u[0]]) * (1 if u[0] >= 0 else -1)                 # square to the sole, pointing down
+    foot = C.build_rig(frame, joints, scores)["masks"]["foot"]
+    ys, xs = np.where(foot)
+    below, along = ((xs - heel[0]) * n[0] + (ys - heel[1]) * n[1]).max(), ((xs - heel[0]) * u[0] + (ys - heel[1]) * u[1]).min()
+    block = [tuple(heel + u * a + n * b) for a, b in ((along + 2, below - 3), (along + 16, below - 3), (along + 16, below + 7),
+                                                       (along + 2, below + 7))]
+    heeled = frame.copy()
+    ImageDraw.Draw(heeled).polygon(block, fill=PALETTE["shoes"] + (255,))
+    g = C.build_rig(heeled, joints, scores)["geometry"]
+    assert g["toe"][0] - g["heel"][0] > 50                                 # the flat of the sole runs from the heel block to the toe
+    walk = C.cutout_walk(heeled, joints, scores, frames=12)
+    assert walk["ok"] and walk["checks"]["foot_slide_px"] < 1.0
+
+
+def test_cloth_under_the_hem_is_drawn_behind_the_legs(contact):
+    """The lining: what the drawing has just under the body's hem, behind everything, so a thigh turned away from where it was
+    drawn shows cloth there, not a slit of background (18 px by 3 on SenseNova's Orin)."""
+    frame, joints, scores = contact
+    rig = C.build_rig(frame, joints, scores)
+    lining = np.asarray(rig["lining"].convert("RGBA"))[..., 3] > 0
+    body = rig["masks"]["body"]
+    hem = np.where(body.any(0), C.CANVAS - 1 - np.argmax(body[::-1], 0), C.CANVAS)
+    assert lining.any() and not (lining & body).any()
+    assert (C.YY[lining] > hem[np.where(lining)[1]]).all()
+    assert (C.YY[lining] <= hem[np.where(lining)[1]] + 0.15 * rig["geometry"]["thigh"]).all()
+
+
 def test_sam_pieces_are_used_when_sam_finds_them(contact):
     frame, joints, scores = contact
     alpha = np.asarray(frame)[..., 3] > 128

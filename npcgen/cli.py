@@ -19,7 +19,7 @@ import zipfile
 
 from . import __version__
 from . import media
-from . import best3d, bodymaker, cast, config, clothing, engines, equip, export, facefit, glasses, head3d, import3d, items, morphology, outfit, prompts, rig3d, roll, service, sheet, three_d
+from . import best3d, bodymaker, cast, config, clothing, cutout_walk, engines, equip, export, facefit, glasses, head3d, import3d, items, morphology, outfit, prompts, rig3d, roll, service, sheet, three_d
 from .app import App
 from .comfy import ComfyError
 
@@ -121,8 +121,11 @@ def build_parser(data):
     g.add_argument("--sheet", nargs="*", choices=list(sheet.VIEWS), metavar="VIEW",
                    help=f"a model sheet (portrait, front, both sides, back on white); optionally only these views: {' '.join(sheet.VIEWS)}")
     g.add_argument("--pose", choices=list(data["sheet"]["poses"]), default=data["sheet"]["default_pose"], help="pose of the model-sheet figure")
-    g.add_argument("--dirs", nargs="+", choices=list(service.DIRECTION_ORDER), default=list(service.DIRECTION_ORDER))
-    g.add_argument("--frames", type=int, default=4, help="frames per direction for generated clips (4 or 8)")
+    g.add_argument("--dirs", nargs="+", choices=list(service.DIRECTION_ORDER), default=None,
+                   help="directions (default: all four; left and right for a side-only clip such as walk_cutout)")
+    g.add_argument("--frames", type=int, default=None,
+                   help="frames per direction: 4 or 8 for generated clips (default 4); 12, 16, 24 or 32 for walk_cutout (default 24)")
+    g.add_argument("--gait", choices=list(cutout_walk.GAITS), default=None, help="walk_cutout's gait: normal (default), old or brisk")
     g.add_argument("--best-of", type=int, default=1, help="candidates per animation frame; the best is kept (1-4)")
     g.add_argument("--no-mirror-left", action="store_true", help="generate the left view instead of mirroring the right one")
     g.add_argument("--quality", default="standard", help="draft, standard or high")
@@ -135,6 +138,9 @@ def build_parser(data):
                    help="the model that draws from text (portraits, independent sprites); the default is config.json's options, else Qwen-Image 2512")
     g.add_argument("--edit-model", choices=list(engines.EDIT_ENGINES), default=None,
                    help="the model that edits (photo portraits, matched sprites, expressions, model sheets, animation); the default is config.json's options, else Qwen-Image-Edit 2511")
+    g.add_argument("--walk-model", choices=["auto"] + list(engines.EDIT_ENGINES), default=None,
+                   help="the model that draws walks (walk, and walk_cutout's step drawing); auto (the default) = SenseNova U1.6 Edit when "
+                        "ComfyUI has it and the card is big enough, else the edit model")
     g.add_argument("--three-d-model", choices=list(three_d.GENERATORS), default="hunyuan21",
                    help="the local 3D generator to use (Hunyuan3D v2.1, textured Pixal3D, Trellis2, or Idol)")
     g.add_argument("--three-d-quality", choices=list(three_d.PIXAL_QUALITIES), default="medium",
@@ -189,6 +195,8 @@ def build_parser(data):
     ra = sub.add_parser("reassemble", help="redo alignment and the quality report from the stored raw frames (no ComfyUI needed)")
     ra.add_argument("id", help="library id, or a unique part of the name")
     ra.add_argument("--clip", default="walk")
+    ra.add_argument("--gait", choices=list(cutout_walk.GAITS), help="walk_cutout only: draw it again with this gait")
+    ra.add_argument("--frames", type=int, choices=list(cutout_walk.FRAME_COUNTS), help="walk_cutout only: draw it again with this many frames")
 
     vo = sub.add_parser("voice", help="make Cast voices in Voice Lab and optionally speak the characters' dialogue")
     vo.add_argument("who", nargs="+", help="character ids or names, or 'all'")
@@ -384,7 +392,7 @@ def cmd_generate(a, data, app):
                                "detail": a.import_detail}
     if a.animations is not None:
         assets["animations"] = {"clips": a.animations or ["walk"], "dirs": a.dirs, "frames": a.frames, "candidates": a.best_of,
-                                "mirror_left": not a.no_mirror_left}
+                                "mirror_left": not a.no_mirror_left, "gait": a.gait}
     if a.sheet is not None:
         assets["sheet"] = {"views": a.sheet or list(sheet.VIEWS), "pose": a.pose}
     if not (assets["portrait"] or assets["sprite"] or assets["model_3d"] or assets.get("import_3d") or assets["rig_3d"] or assets["head_3d"] or assets["refine_3d"]
@@ -408,7 +416,7 @@ def cmd_generate(a, data, app):
         raise SystemExit(str(e))
     options = service.clean_options({"quality": a.quality, "sprite_mode": a.sprite_mode, "transparent_portrait": a.transparent_portrait,
                                      "transparent_sprite": not a.opaque_sprite, "seed": a.seed,
-                                     "image_model": a.image_model, "edit_model": a.edit_model,
+                                     "image_model": a.image_model, "edit_model": a.edit_model, "walk_model": a.walk_model,
                                      "three_d_model": a.three_d_model, "three_d_quality": a.three_d_quality,
                                      "three_d_face_source": a.three_d_face_source, "three_d_soften_eyes": a.soften_eyes,
                                      "three_d_glasses_off": a.glasses_off,
@@ -511,12 +519,13 @@ def cmd_export_sheet(a, data, app):
 def cmd_reassemble(a, data, app):
     npc = find_npc(app, a.id)
     try:
-        app.jobs.animator.reassemble(npc["id"], data, a.clip)
+        app.jobs.animator.reassemble(npc["id"], data, a.clip, gait=a.gait, frames=a.frames)
     except Exception as e:                       # ComfyError with a readable message, or a missing raw file
         raise SystemExit(str(e))
     report = app.lib.get(npc["id"])["assets"]["animations"][a.clip]["report"]
     for d, r in report["directions"].items():
-        print(f'  {d:6s} legs {r["leg_variation"]:.2f}  head {r["head_stability"]:.2f}  palette {r["palette_coverage"]:.2f}')
+        print(f'  {d:6s} legs {r["leg_variation"]:.2f}  head {r["head_stability"]:.2f}  palette {r["palette_coverage"]:.2f}'
+              + (f'  gait {r["gait"]}  foot slide {r["foot_slide_px"]} px' if r.get("gait") else ""))
     print("flags:", "; ".join(report["flags"]) or "none")
     return 0
 

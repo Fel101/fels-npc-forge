@@ -298,8 +298,8 @@ def test_a_seed_that_fails_on_the_first_probe_is_dropped_for_the_whole_clip(worl
     edit = animator._edit
     qwen = engines.EDIT_ENGINES["qwen2511"]["label"]
 
-    def recorded(job, refs, prompt, seed, steps, size):
-        png, fallback = edit(job, refs, prompt, seed, steps, size)
+    def recorded(job, refs, prompt, seed, steps, size, engine=None):
+        png, fallback = edit(job, refs, prompt, seed, steps, size, engine)
         return png, fallback if seed == 100 else qwen
 
     monkeypatch.setattr(animator, "_edit", recorded)
@@ -502,7 +502,7 @@ def test_qwen_pixel_walk_redraws_only_the_failed_passing_frames(world, data, mon
     job.options["edit_model"] = "qwen2511"
     calls = []
 
-    def edit(job, refs, prompt, seed, steps, size):
+    def edit(job, refs, prompt, seed, steps, size, engine=None):
         calls.append((refs, prompt["positive"], seed))
         redraw = "walk_contact_right" in refs[0]
         if redraw and redraw_result == "error":

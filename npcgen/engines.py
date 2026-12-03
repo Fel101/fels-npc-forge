@@ -346,6 +346,26 @@ def missing_files(comfy, spec, fresh=False):
     return [f"{folder}/{name}" for folder, name in engine_files(spec) if name not in _installed(comfy, folder, fresh)]
 
 
+WALK_ENGINE = "sensenova"    # draws walks when the "walk_model" option is "auto" (the default) and it can run here
+
+
+def walk_engine(comfy, chosen, edit_model):
+    """The edit engine that draws a walk. "auto" means SenseNova U1.6 Edit when ComfyUI has its files and the card is big enough
+    for it, else the job's edit model. Measured on five characters (2026-12-03, docs/animation.md): it kept each character in
+    all 20 walk drawings, drew the passing steps with the feet together where Qwen-Image-Edit 2511 kept them apart, and took 1 to
+    4 minutes a walk where Qwen took 20 to 39 on the 32 GB card. Any other value is that engine, as the edit model is."""
+    if chosen and chosen != "auto":
+        return chosen
+    spec = EDIT_ENGINES[WALK_ENGINE]
+    try:
+        if missing_files(comfy, spec):
+            return edit_model
+        card = _stats(comfy)[1]
+    except Exception:                                    # ComfyUI could not say: the job's own edit model draws it
+        return edit_model
+    return WALK_ENGINE if card >= start_needs(spec)[1] else edit_model
+
+
 def availability(comfy):
     """{engine id: [missing 'folder/file', ...]} for every engine that is not built in. Never raises: an engine whose files
     cannot be checked is left out (the page then shows it as usable, and a real run falls back with the reason)."""

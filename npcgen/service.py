@@ -67,11 +67,20 @@ def clean_animations(raw, data):
     clips = _unique_known(_list(raw.get("clips"), "clips"), spec["clips"])
     if not clips:
         raise ValueError("Pick at least one animation clip")
+    sided = [c for c in clips if spec["clips"][c].get("views") == ["side"]]       # the cut-out walk: left and right only
     requested = raw.get("dirs")
-    requested = _list(requested, "dirs") if requested is not None else DIRECTION_ORDER
+    if requested is None:
+        requested = ("left", "right") if len(sided) == len(clips) else DIRECTION_ORDER
+    else:
+        requested = _list(requested, "dirs")
     dirs = [d for d in DIRECTION_ORDER if d in requested]
     if not dirs:
         raise ValueError("Pick at least one direction")
+    for clip_id in sided:
+        others = [d for d in dirs if d not in ("left", "right")]
+        if len(others) == len(dirs) or (others and len(sided) == len(clips)):
+            raise ValueError(f"'{clip_id}' has side views only (left and right), so it cannot be made for {' or '.join(others)}: "
+                             f"make the AI walk ('walk') for those")
     try:
         if isinstance(raw.get("frames"), bool) or isinstance(raw.get("candidates"), bool):
             raise ValueError
@@ -81,8 +90,25 @@ def clean_animations(raw, data):
         raise ValueError("Frames and candidates must be numbers") from None
     mirror = _boolean(raw, "mirror_left", True)
     generated = animation.generated_directions(dirs, mirror)
+    out = {}
     for clip_id in clips:
         clip = spec["clips"][clip_id]
+        if clip["kind"] == "rigged":
+            counts = animation.frame_counts(clip)
+            others = [c for c in clips if spec["clips"][c]["kind"] == "generated"]
+            if frames in counts:
+                count = frames
+            elif raw.get("frames") is None or others:    # the frame count was for the other clips: this one takes its own default
+                count = clip["default_frames"]
+            else:
+                raise ValueError(f"'{clip_id}' has no {frames}-frame version (available: {', '.join(map(str, counts))})")
+            gait = raw.get("gait") or clip["default_gait"]
+            if not isinstance(gait, str) or gait not in clip["gaits"]:
+                raise ValueError(f"Unknown gait {gait!r}: {', '.join(clip['gaits'])}")
+            out.setdefault("clip_frames", {})[clip_id] = count
+            out.setdefault("clip_dirs", {})[clip_id] = ["right"]          # drawn facing right; left is its mirror
+            out["gait"] = gait
+            continue
         if clip.get("guide"):                            # its poses are drawn, not worded: the same counts serve every direction
             if frames not in animation.frame_counts(clip):
                 raise ValueError(f"'{clip_id}' has no {frames}-frame version (available: {', '.join(map(str, animation.frame_counts(clip)))})")
@@ -93,7 +119,7 @@ def clean_animations(raw, data):
                     have = sorted(clip["poses"].get(group, {}), key=int)
                     raise ValueError(f"'{clip_id}' has no {frames}-frame version for {group} views (available: {', '.join(have) or 'none'})")
     return {"clips": clips, "dirs": dirs, "frames": frames, "candidates": candidates, "mirror_left": mirror,
-            "kinds": {c: spec["clips"][c]["kind"] for c in clips}}
+            "kinds": {c: spec["clips"][c]["kind"] for c in clips}, **out}
 
 
 def clean_sheet(raw, data):
@@ -255,6 +281,9 @@ def clean_options(raw, cfg):
         opt["sprite_view"] = "front"
     opt["image_model"] = _engine(raw, base, "image_model", "image")
     opt["edit_model"] = _engine(raw, base, "edit_model", "edit")
+    walk = raw.get("walk_model")
+    walk = base.get("walk_model", "auto") if walk is None or walk == "" else walk
+    opt["walk_model"] = "auto" if walk == "auto" else _engine({"walk_model": walk}, base, "walk_model", "edit")
     opt["portrait_framing"] = prompts.clean_framing(opt["portrait_framing"])
     opt["game_faces"] = cleanup3d.clean_faces(opt["game_faces"])
     opt["three_d_model"] = three_d.clean(opt["three_d_model"])

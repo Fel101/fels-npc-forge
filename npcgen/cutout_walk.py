@@ -52,7 +52,8 @@ MIN_STEP = 0.15            # ankles apart, as a share of the leg: real steps 0.2
 MAX_PUPPET_OFFSET = 0.15   # the leg joints from the puppet's, as a share of the figure's height: side views up to 0.12,
                            # a drawing facing the camera 0.18-0.22
 MAX_OUTSIDE = 0.20         # the share of the figure from the hips to mid-shin outside the legs: trousers in a side view up
-                           # to 0.08 (0.15 facing the camera), a skirt 0.38, gowns 0.23 and 0.39
+                           # to 0.08 (0.15 facing the camera), a skirt 0.38, gowns 0.23 and 0.39. The same limit from the
+                           # knees to the feet (the feet counted as legs): trousers up to 0.09, gowns 0.31-0.64
 MAX_GAP_PX = 50            # see-through pixels inside the figure above the legs that are worth a flag
 MAX_SLIDE_PX = 2.0         # a planted foot moving more than this is a fault in the rig, not the drawing
 
@@ -294,6 +295,57 @@ def _fill_rows(arr, body, hidden):
     return out
 
 
+def _components(mask):
+    """Each 4-connected piece of `mask`, as (ys, xs) arrays."""
+    seen = np.zeros(mask.shape, bool)
+    out = []
+    for y, x in zip(*np.where(mask)):
+        if seen[y, x]:
+            continue
+        seen[y, x] = True
+        stack, ys, xs = [(y, x)], [], []
+        while stack:
+            cy, cx = stack.pop()
+            ys.append(cy)
+            xs.append(cx)
+            for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
+                if 0 <= ny < mask.shape[0] and 0 <= nx < mask.shape[1] and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    stack.append((ny, nx))
+        out.append((np.array(ys), np.array(xs)))
+    return out
+
+
+def drop_floor_shadow(frame, key="magenta"):
+    """The frame without the shadow a model draws under the feet though asked for none. Keying leaves its dark core, which is
+    too dark for the backdrop's colour test: thin flat strokes of the backdrop's colour at the soles (on SenseNova's Orin, dark
+    magenta under both boots, 7 and 9 px high). Left in, the feet would carry them as dark sticks. `key` is the backdrop the
+    drawing was made on (prompts.pick_key), whose colour a character is not described as wearing. Only a stroke that lies
+    wholly in the bottom 5% of the figure goes: a dark red shoe reaches higher and stays. Returns (frame, pixels removed)."""
+    arr = np.asarray(frame.convert("RGBA")).copy()
+    rgb = arr[..., :3].astype(np.int32)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    tint = {"magenta": np.minimum(r, b) > 3 * g + 8, "green": g > 3 * np.maximum(r, b) + 8,
+            "blue": b > 3 * np.maximum(r, g) + 8}.get(key)
+    rows = np.where((arr[..., 3] > 8).any(1))[0]
+    if tint is None or not len(rows):
+        return frame.convert("RGBA"), 0
+    top = rows.max() - 0.05 * FIGURE_H                       # the soles and the floor just under them
+    band = YY > top
+    drop = np.zeros(tint.shape, bool)
+    for ys, xs in _components(tint & band & (arr[..., 3] > 8)):
+        tall, wide = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
+        if ys.min() > top + 1 and len(ys) >= 8 and tall <= 0.025 * FIGURE_H and wide >= 2 * tall:   # flat, along the floor
+            drop[ys, xs] = True
+    drop = _grow(drop, 1) & (tint | (arr[..., 3] <= 128))  # with its soft edge
+    arr[drop, 3] = 0
+    for ys, xs in _components(band & (arr[..., 3] > 8)):
+        if ys.min() > top + 1 and len(ys) < 12:              # and the specks it leaves, which a foot would carry too
+            drop[ys, xs] = True
+            arr[ys, xs, 3] = 0
+    return Image.fromarray(arr, "RGBA"), int(drop.sum())
+
+
 def build_rig(frame, joints, scores=None, sam=None):
     """Cut the contact drawing into pieces. `sam` is {word: [bool masks]} from SAM 3.1 (detect), or None to cut by the joints
     alone. Returns the rig: its geometry (JSON-ready), its masks and its layers, ready for render()."""
@@ -301,6 +353,8 @@ def build_rig(frame, joints, scores=None, sam=None):
     sam = sam or {}
     arr = np.asarray(frame).copy()
     alpha = arr[..., 3] > 128
+    faint = np.where((arr[..., 3] > 8).any(1))[0]               # anim.align puts the faint edge of a keyed drawing on the baseline
+    fringe = min(4, max(0, int(faint.max()) - int(np.where(alpha.any(1))[0].max()))) if len(faint) and alpha.any() else 0
     (nl, fl), (na, fa) = near_far(joints)
 
     def J(side, name):
@@ -308,6 +362,7 @@ def build_rig(frame, joints, scores=None, sam=None):
     hip, knee, ankle = J(nl, "hip"), J(nl, "knee"), J(nl, "ankle")
     heel_k, toe_k = J(nl, "heel"), J(nl, "big_toe")
     f_hip, f_knee, f_ankle = J(fl, "hip"), J(fl, "knee"), J(fl, "ankle")
+    f_heel, f_toe = J(fl, "heel"), J(fl, "big_toe")
     shoulder, elbow, wrist = J(na, "shoulder"), J(na, "elbow"), J(na, "wrist")
     f_elbow, f_wrist = J(fa, "elbow"), J(fa, "wrist")
     thigh, shin, upper = _dist(hip, knee), _dist(knee, ankle), _dist(shoulder, elbow)
@@ -321,8 +376,10 @@ def build_rig(frame, joints, scores=None, sam=None):
     far_bones = np.minimum(_seg_dist(f_hip, f_knee), _seg_dist(f_knee, f_ankle))
     leg_zone = near_bones < 0.30 * thigh
     leg = _pick(sam.get("leg", []), leg_zone) | _pick(sam.get("boot", []), leg_zone)
-    if not leg.any():
-        leg = (near_bones < far_bones) & (YY > hip[1])
+    if not all(leg[min(CANVAS - 1, max(0, round(p[1]) + dy)), min(CANVAS - 1, max(0, round(p[0]) + dx))]
+               for p in (knee, ankle) for dx in (-2, 0, 2) for dy in (-2, 0, 2)):
+        # SAM found none of it or part of it (on SenseNova's Orin "leg" was only the boot): the joints cut the rest
+        leg |= (near_bones < far_bones) & (YY > hip[1])
     leg &= alpha & leg_zone
     up = ((knee[0] - ankle[0]) / shin, (knee[1] - ankle[1]) / shin)
     above_ankle = (XX - ankle[0]) * up[0] + (YY - ankle[1]) * up[1]
@@ -348,10 +405,15 @@ def build_rig(frame, joints, scores=None, sam=None):
     words = [m for w in ("sleeve", "forearm", "hand", "arm") for m in sam.get(w, [])]
     near_arm = _pick(words, near_bone < 0.32 * upper)
     far_arm = _pick(words, far_bone < 0.32 * upper)
+    tip = (wrist[0] + 0.25 * (wrist[0] - elbow[0]), wrist[1] + 0.25 * (wrist[1] - elbow[1]))
+    if near_arm.any() and not near_arm[min(CANVAS - 1, max(0, round(tip[1]))), min(CANVAS - 1, max(0, round(tip[0])))]:
+        # SAM gives one object a word, and its "hand" may be the far hand (on SenseNova's Orin it was): the near hand it missed
+        # is cut along the joints, or it would stay on the body while the arm swings away from it
+        near_arm |= (_seg_dist(wrist, hand_end(elbow, wrist)) < 0.28 * upper) & ~trousers & ~leg & ~far_arm
     near_arm = _grow(near_arm, 2) if near_arm.any() else near_bone < 0.2 * upper
     far_arm = _grow(far_arm, 2) if far_arm.any() else far_bone < 0.2 * upper
-    near_arm &= arr[..., 3] > 0
-    far_arm &= (arr[..., 3] > 0) & ~near_arm
+    near_arm = _largest(near_arm & (arr[..., 3] > 0), 30)       # without the faint specks the cut leaves beside a hand
+    far_arm = _largest(far_arm & (arr[..., 3] > 0) & ~near_arm, 30)
     if near_arm.sum() < 20:
         raise CutoutError("the near arm could not be cut out")
     # the arm turns about the middle of its own top end, not SDPose's shoulder point at the top of the shoulder
@@ -368,6 +430,16 @@ def build_rig(frame, joints, scores=None, sam=None):
     # the sole, levelled: the angle that turns the drawn boot flat, then the flat part's back and front ends
     pitch = -math.atan2(toe_k[1] - heel_k[1], toe_k[0] - heel_k[0])
     ys, xs = np.where(foot)
+    # SDPose's heel and toe points are not the sole: level on them, a boot's heel block hangs lower than its toe (7 px on
+    # SenseNova's Orin), so the foot is turned on further, up to 20 degrees, until the most of its sole rests on the floor
+    px, py = xs - ankle[0], ys - ankle[1]
+    best = (-1e9, 0.0)
+    for deg in np.arange(-20, 20.5, 0.5):
+        c, s = math.cos(pitch + math.radians(deg)), math.sin(pitch + math.radians(deg))
+        rx, ry = c * px - s * py, s * px + c * py
+        on = rx[ry >= ry.max() - 2]
+        best = max(best, (float(on.max() - on.min()) - 0.2 * abs(deg), float(deg)))     # 0.2 px a degree: no turn on a tie
+    pitch += math.radians(best[1])
     rel = np.array([_rotate((x - ankle[0], y - ankle[1]), pitch) for x, y in zip(xs, ys)])
     sole = []
     bins = np.linspace(rel[:, 0].min(), rel[:, 0].max(), 17)
@@ -383,7 +455,8 @@ def build_rig(frame, joints, scores=None, sam=None):
     geometry = dict(version=1, sides=[nl, fl, na, fa], hip=hip, knee=knee, ankle=ankle, far_hip=f_hip, far_knee=f_knee,
                     far_ankle=f_ankle, thigh=thigh, shin=shin, upper=upper, shoulder=pivot, sdpose_shoulder=shoulder,
                     elbow=elbow, wrist=wrist, far_elbow=f_elbow, far_wrist=f_wrist, pitch=pitch, sole=sole, heel=heel,
-                    toe=toe, scores={k: round(float(v), 3) for k, v in (scores or {}).items()},
+                    toe=toe, scores={k: round(float(v), 3) for k, v in (scores or {}).items()}, fringe=fringe,
+                    feet={"near": [heel_k, toe_k], "far": [f_heel, f_toe]},
                     # holes the drawing itself has above the legs (between a quiver's arrows, say): not gaps the pieces opened
                     holes_px=int((enclosed(alpha) & (YY < hip[1] + 0.25 * thigh)).sum()))
     masks = dict(leg=leg, thigh=thigh_m, shin=shin_m, foot=foot, near_arm=near_arm, far_arm=far_arm, body=body, hidden=hidden)
@@ -406,9 +479,15 @@ def _with_layers(frame, geometry, masks):
     filled = _fill_rows(arr, masks["body"], masks["hidden"])
     filled[..., 3] = np.where(masks["hidden"], 255, np.where(masks["body"], arr[..., 3], 0))
     legs = [masks["thigh"], masks["shin"], masks["foot"]]
+    # the lining: what the drawing has just under the body's hem (the tops of the trousers), darker, behind everything and
+    # moving with the body, so a thigh turned away from where it was drawn shows cloth under a coat's hem, not a slit of
+    # background (on SenseNova's Orin, 18 px long and 3 px high)
+    body = masks["body"]
+    hem = np.where(body.any(0), CANVAS - 1 - np.argmax(body[::-1], 0), CANVAS)
+    lining = alpha & (YY > hem) & (YY <= hem + 0.15 * geometry["thigh"]) & ~masks["near_arm"] & ~masks["far_arm"]
     return dict(geometry=geometry, masks=masks,
                 near=[layer(m) for m in legs], far=[layer(m, 0.72) for m in legs],          # the far leg: a darker copy
-                body=Image.fromarray(filled, "RGBA").convert("RGBa"),
+                body=Image.fromarray(filled, "RGBA").convert("RGBa"), lining=layer(lining, 0.72, grow_px=0),
                 near_arm=layer(masks["near_arm"], grow_px=0), far_arm=layer(masks["far_arm"], grow_px=0))
 
 
@@ -439,7 +518,7 @@ def load_rig(frame, geometry_json, masks_png):
 
 def check_rig(rig, frame):
     """Reasons to refuse from the pieces (an empty list passes), and the numbers behind them: the near leg must be cut from
-    knee to ankle, and no coat, robe, skirt or dress may hide the legs."""
+    knee to ankle, and no coat, robe, skirt or dress may hide the legs, from the hips to mid-shin nor from the knees to the feet."""
     g, m = rig["geometry"], rig["masks"]
     reasons, nums = [], {}
     alpha = np.asarray(frame.convert("RGBA"))[..., 3] > 128
@@ -456,9 +535,20 @@ def check_rig(rig, frame):
     band = (YY > g["hip"][1] + 0.2 * g["thigh"]) & (YY < max(g["knee"][1], g["far_knee"][1]) + 0.5 * g["shin"])
     inside = alpha & band & ~arms
     nums["outside_legs"] = round(float((inside & ~zone).sum() / max(inside.sum(), 1)), 3)
-    if nums["outside_legs"] > MAX_OUTSIDE:
-        reasons.append(f"something hides the legs (a coat, robe, skirt or dress): {nums['outside_legs']:.0%} of the figure "
-                       "from the hips to mid-shin is outside the legs")
+    # ... and from the knees to the feet, with the feet counted as legs: a long hem or a train that a slit leaves the legs
+    # showing through (measured: trousers up to 9%, the gowns of step 2 31-64%)
+    feet = zone.copy()
+    for side, ankle in (("near", g["ankle"]), ("far", g["far_ankle"])):
+        for point in g.get("feet", {}).get(side, []):
+            feet |= _seg_dist(ankle, point) < 0.25 * g["thigh"]
+    low = max([g["ankle"][1], g["far_ankle"][1]] + [p[1] for ps in g.get("feet", {}).values() for p in ps])
+    below = alpha & (YY > max(g["knee"][1], g["far_knee"][1])) & (YY < low + 6) & ~arms
+    nums["outside_below_knees"] = round(float((below & ~feet).sum() / max(below.sum(), 1)), 3)
+    hidden = [f"{v:.0%} of the figure {where}" for where, v in (("from the hips to mid-shin", nums["outside_legs"]),
+                                                                ("from the knees to the feet", nums["outside_below_knees"]))
+              if v > MAX_OUTSIDE]
+    if hidden:
+        reasons.append("something hides the legs (a coat, robe, skirt or dress): " + " and ".join(hidden) + " is outside the legs")
     return reasons, nums
 
 
@@ -538,7 +628,8 @@ def render(rig, gait="normal", frames=24):
         return math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * math.cos(math.radians(flex)))
 
     foot_near = hip0[0] - 0.035 * L
-    legs = ((0.0, foot_near, BASELINE, (0.0, 0.0)), (0.5, foot_near + 7 * k, BASELINE - 4 * k, (4 * k, -4 * k)))
+    ground = BASELINE - gm.get("fringe", 0)                 # the solid soles here, so the faint edge lands on the baseline as in align
+    legs = ((0.0, foot_near, ground, (0.0, 0.0)), (0.5, foot_near + 7 * k, ground - 4 * k, (4 * k, -4 * k)))
 
     if G["mode"] == "reach":                                # the hip rides on the standing leg, capped and smoothed
         lo, hi = G["flex"]
@@ -557,7 +648,7 @@ def render(rig, gait="normal", frames=24):
         smooth = [sum(capped[(i + d) % n] for d in (-2, -1, 0, 1, 2)) / 5 for i in range(n)]
         hips = [max(s, r - 1.5) for s, r in zip(smooth, raw)]
     else:                                                   # a fixed crouch with a small bob
-        (ax, ay), _ = ankle_at(STANCE / 2, foot_near, BASELINE)
+        (ax, ay), _ = ankle_at(STANCE / 2, foot_near, ground)
         base = ay - reach_of(G["crouch"])
         hips = [base + G["bob"] * FIGURE_H * math.cos(4 * math.pi * (f / frames - 0.105)) for f in range(frames)]
     # no leg may be asked to reach further than it is long (a stretched shin): lower the hip where one would
@@ -573,6 +664,8 @@ def render(rig, gait="normal", frames=24):
         phase = f / frames
         canvas = Image.new("RGBA", (CANVAS, CANVAS))
         hip = (hip0[0], hips[f])
+        lean = math.radians(G["lean"]) + 0.018 * math.sin(4 * math.pi * (phase - 0.07))
+        canvas.alpha_composite(_move(rig["lining"], hip0, hip, lean))
         for (shift, fx, floor, off), parts in zip(legs[::-1], (rig["far"], rig["near"])):
             ph = (phase + shift) % 1
             h = (hip[0] + off[0], hip[1] + off[1])
@@ -587,7 +680,6 @@ def render(rig, gait="normal", frames=24):
                 xs = np.where((np.asarray(foot_layer)[..., 3] > 128).any(0))[0]
                 foot_track.append((ph, float(xs.min()) + f * D / frames if len(xs) else None))
         swing = math.cos(2 * math.pi * (phase - 0.035))
-        lean = math.radians(G["lean"]) + 0.018 * math.sin(4 * math.pi * (phase - 0.07))
         fe = _rotate((gm["far_elbow"][0] - hip0[0], gm["far_elbow"][1] - hip0[1]), lean)
         canvas.alpha_composite(_move(rig["far_arm"], gm["far_elbow"], (hip[0] + fe[0], hip[1] + fe[1]),
                                      lean + math.radians(12 - 18 * G["arm"] * swing)))
