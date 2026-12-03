@@ -11,6 +11,7 @@ import { createItemController } from './items-view.js';
 import { createCreatureController } from './creatures-view.js';
 import { commercialBadge, licenceNote, openLicences, optionTag } from './licences-view.js';
 import { openComfySetup } from './comfy-setup.js';
+import { SIDES, animationRequest, gaitName, isRigged, walkChoice, walkControls, walkStrip } from './walk-view.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
@@ -1717,17 +1718,30 @@ function animOptions() {
     const next = order.filter(x => set.has(x));
     return next.length ? next : [id];
   };
+  const cutout = c.clips.find(x => x.kind === 'rigged' && n.clips.includes(x.id));     // the cut-out walk (web/walk-view.js)
+  const drawn = n.clips.some(id => !isRigged(c.clips, id));                              // a clip drawn frame by frame, the AI walk among them
+  const dirs = animationRequest(n, n.clips, c.clips).dirs, choice = cutout && walkChoice(n, cutout);
   return h('div', { class: 'stack sub' },
     h('div', { class: 'chips' }, c.clips.map(x => h('button', { type: 'button', class: 'chip' + (n.clips.includes(x.id) ? ' on' : ''),
       title: x.quality_note || (x.experimental ? 'Experimental: review each generated clip by eye' : x.kind === 'procedural' ? 'Made from the reference view, nothing extra to generate' : ''),
       onclick: () => { n.clips = pick(n.clips, x.id, c.clips.map(y => y.id)); saveRecipe(); renderSidebar(); } }, x.label))),
-    h('div', { class: 'chips' }, c.directions.map(x => h('button', { type: 'button', class: 'chip' + (n.dirs.includes(x.id) ? ' on' : ''),
-      onclick: () => { n.dirs = pick(n.dirs, x.id, c.directions.map(y => y.id)); saveRecipe(); renderSidebar(); } }, x.label))),
-    field('Frames per direction', sel([['4', '4 frames'], ['8', '8 frames']], String(n.frames), v => { n.frames = +v; saveRecipe(); })),
+    h('div', { class: 'chips' }, c.directions.map(x => {
+      const off = !drawn && !SIDES.includes(x.id);                                     // the cut-out walk on its own: side views only
+      return h('button', { type: 'button', class: 'chip' + (dirs.includes(x.id) ? ' on' : ''), disabled: off,
+        title: off ? 'The cut-out walk has side views only: tick another clip, such as the AI walk, for this view' : '',
+        onclick: () => { n.dirs = pick(dirs, x.id, c.directions.map(y => y.id)); saveRecipe(); renderSidebar(); } }, x.label);
+    })),
+    drawn ? field('Frames per direction', sel([['4', '4 frames'], ['8', '8 frames']], String(n.frames), v => { n.frames = +v; saveRecipe(); })) : null,
+    cutout ? h('div', { class: 'row wrap cutout-options' },
+      field('Cut-out walk: gait', sel(cutout.gaits.map(g => [g, gaitName(g)]), choice.gait, v => { n.gait = v; saveRecipe(); }, undefined, { 'aria-label': 'Cut-out walk gait' })),
+      field('Frames', sel(cutout.frames.map(k => [String(k), `${k} frames`]), String(choice.frames), v => { n.cutout_frames = +v; saveRecipe(); }, undefined,
+        { 'aria-label': 'Cut-out walk frames' }))) : null,
     field('Candidates per frame', sel([['1', '1 (fastest)'], ['2', 'Best of 2'], ['3', 'Best of 3']], String(n.candidates), v => { n.candidates = +v; saveRecipe(); }),
       'More candidates take longer but give steadier frames.'),
-    check('Mirror right to make left', n.mirror_left, v => { n.mirror_left = v; saveRecipe(); }),
-    h('p', { class: 'hint' }, 'A 4-direction, 4-frame walk is 12 frames plus 2 reference views, roughly 20 to 40 seconds each: a walk frame that comes out zoomed in or in the wrong pose is drawn again.'));
+    drawn ? check('Mirror right to make left', n.mirror_left, v => { n.mirror_left = v; saveRecipe(); }) : null,
+    drawn ? h('p', { class: 'hint' }, 'A 4-direction, 4-frame walk is 12 frames plus 2 reference views, roughly 20 to 40 seconds each: a walk frame that comes out zoomed in or in the wrong pose is drawn again.') : null,
+    cutout ? h('p', { class: 'hint' }, 'The cut-out walk draws the character once in mid-step, cuts the drawing at the joints and moves the pieces, so every frame is the same character. '
+      + 'Left and right only. A coat, robe, dress or skirt that hides the legs is refused: make the AI walk for that character. The gait and frames can be changed afterwards, without the GPU.') : null);
 }
 
 function animPreview(npc, clipId, meta, dir) {
@@ -1764,17 +1778,19 @@ function clipBlock(npc, id, meta) {
   const definition = S.cfg.animations.clips.find(clip => clip.id === id);
   const experimental = !!(meta.experimental || definition?.experimental);
   const qualityNote = meta.quality_note || definition?.quality_note || '';
-  const badges = [];
+  const badges = [], rigged = meta.kind === 'rigged';
   if (meta.stale) badges.push(h('span', { class: 'badge warn', title: 'The sprite was regenerated after this was made.' }, 'outdated'));
-  if (meta.kind === 'generated') badges.push(h('span', { class: flags.length || experimental ? 'badge warn' : 'badge ok',
+  if (meta.kind === 'generated' || rigged) badges.push(h('span', { class: flags.length || experimental ? 'badge warn' : 'badge ok',
     title: experimental ? 'Automatic checks do not establish that the motion reads correctly; inspect the clip.' : '' },
     flags.length ? `${flags.length} to check` : experimental ? 'experimental' : 'checks passed'));
   const stats = Object.entries(rep.directions || {}).map(([d, r]) => `${d}: legs ${r.leg_variation.toFixed(2)}, head ${r.head_stability.toFixed(2)}, palette ${Math.round(r.palette_coverage * 100)}%`).join('  ·  ');
-  return h('div', { class: 'clip' },
+  return h('div', { class: 'clip', dataset: { clip: id } },
     h('div', { class: 'clip-head' }, h('strong', {}, meta.label), ...badges, h('span', { class: 'grow' }), exportControls(npc, id, meta),
-      btn('', 'refresh', safe(() => regenClip(id)), { cls: 'small icon ghost', title: 'Regenerate this clip' }),
+      btn('', 'refresh', safe(() => regenClip(id)), { cls: 'small icon ghost',
+        title: rigged ? 'Draw the step again with a new seed, then cut it and walk it (uses the GPU)' : 'Regenerate this clip' }),
       btn('', 'trash', safe(() => removeClip(id)), { cls: 'small icon ghost danger', title: 'Delete this clip' })),
-    h('div', { class: 'anim-grid' }, meta.order.map(d => animPreview(npc, id, meta, d))),
+    rigged && definition ? walkControls(npc, id, meta, definition, walk => walkRedrawn(npc.id, id, walk)) : null,
+    h('div', { class: 'anim-grid' }, meta.order.map(d => rigged ? walkStrip(id, meta, d) : animPreview(npc, id, meta, d))),
     qualityNote ? h('p', { class: 'hint' }, qualityNote) : null,
     flags.length ? h('ul', { class: 'flags' }, flags.map(f => h('li', {}, f))) : null,
     stats ? h('p', { class: 'hint' }, `Measured per direction. Legs: how much the legs move (about 0.3 is a real walk, under 0.12 is static). Head: how stable the head shape is. Palette: colour fidelity. ${stats}`) : null);
@@ -1796,12 +1812,22 @@ function animationsCard(npc, a) {
 }
 
 async function regenClip(id) {
-  const existing = S.draft.assets?.animations?.[id], n = S.recipe.anim;
-  const kind = S.cfg.animations.clips.find(c => c.id === id)?.kind;
+  const existing = S.draft.assets?.animations?.[id], n = S.recipe.anim, defs = S.cfg.animations.clips;
+  const kind = defs.find(c => c.id === id)?.kind;
   const anim = existing && existing.files
-    ? { clips: [id], dirs: existing.order, frames: existing.frames, candidates: n.candidates, mirror_left: !!existing.mirrored?.left }
-    : { clips: [id], dirs: n.dirs, frames: n.frames, candidates: n.candidates, mirror_left: n.mirror_left };
-  await generateDraft({ portrait: false, sprite: false, expressions: [], animations: anim }, { reroll: !!existing && kind === 'generated' });
+    ? (kind === 'rigged'                                              // the same gait and frames, a new step drawing
+      ? animationRequest({ ...n, dirs: existing.order, gait: existing.gait || n.gait, cutout_frames: existing.frames }, [id], defs)
+      : { clips: [id], dirs: existing.order, frames: existing.frames, candidates: n.candidates, mirror_left: !!existing.mirrored?.left })
+    : animationRequest(n, [id], defs);
+  await generateDraft({ portrait: false, sprite: false, expressions: [], animations: anim }, { reroll: !!existing && (kind === 'generated' || kind === 'rigged') });
+}
+
+/** A cut-out walk drawn again with another gait or frame count (web/walk-view.js): show it at once. */
+function walkRedrawn(npcId, clipId, walk) {
+  if (S.draft?.id !== npcId) return;
+  S.draft.assets = { ...S.draft.assets, animations: { ...S.draft.assets.animations, [clipId]: walk } };
+  toast(`Drawn again: ${gaitName(walk.gait)}, ${walk.frames} frames.`);
+  renderGallery();
 }
 
 async function removeClip(id) {
@@ -1975,7 +2001,7 @@ async function deleteDraft() {
 function currentAssets() {
   const a = S.recipe.assets, n = S.recipe.anim, m = S.recipe.sheet, v = S.recipe.voice;
   return { portrait: a.portrait, sprite: a.sprite, model_3d: a.model_3d, expressions: [...a.expressions],
-    ...(n.on && !S.outdated ? { animations: { clips: n.clips, dirs: n.dirs, frames: n.frames, candidates: n.candidates, mirror_left: n.mirror_left } } : {}),
+    ...(n.on && !S.outdated ? { animations: animationRequest(n, n.clips, S.cfg.animations.clips) } : {}),
     ...(m.on && !S.outdated ? { sheet: { views: m.views, pose: m.pose } } : {}),
     ...(v.on && !S.outdated ? { voice: { engine: v.engine, lines: v.lines } } : {}) };
 }

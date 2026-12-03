@@ -67,7 +67,8 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
 - **Left and right only.** It is drawn facing right and mirrored. A request for `down` or `up` alone, or with only
   side-view clips, is a 400 that says to make the AI walk for those.
 - **`gait`** is `normal`, `old` or `brisk`; **`frames`** is 12, 16, 24 or 32 (24 by default, and when the frame count
-  you asked for belongs to another clip in the same request).
+  you asked for belongs to another clip in the same request). To ask for both walks at once with their own counts, send
+  `"frames": 4, "clip_frames": {"walk_cutout": 16}`.
 - **ComfyUI needs SDPose** to find the joints, and SAM 3.1 helps cut the pieces. Without SDPose the walk's step fails
   before its drawing is made, and says what is missing.
 - **A drawing it can't use is refused, with the reason**: a coat, robe or dress over the legs, a drawing that isn't
@@ -75,7 +76,8 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
 - **Changing the gait or the frames later** takes a few seconds and no GPU: `POST /api/npcs/<id>/animations/walk_cutout/redraw`
   `{"gait": "brisk", "frames": 16}`. It is refused (409) while the character has work queued or running.
 - **Moving it in the game:** the clip's entry has `motion.distance_per_loop` (pixels at `motion.canvas`, 512) and
-  `motion.loop_seconds`. Move the sprite that far each loop and the planted foot stays put on the ground.
+  `motion.loop_seconds`. Move the sprite that far each loop and the planted foot stays put on the ground. The feet
+  stand on row `motion.baseline` (480).
 
 ## What the queue tells you
 

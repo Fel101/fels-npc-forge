@@ -109,7 +109,8 @@ function defaultRecipe() {
     options: { ...defaults.options }, constraints: { gender: '', age_group: '', occupation: '', origin: '', hair_color: '', hair_style: '', morphology: '' },
     presets: {},          // { setting id: { 'appearance.build': 'stocky', ... } }: the Advanced options, sent as locked fields when rolling
     count: 5, mode: 'roll', describe: '',
-    anim: { on: false, clips: ['walk'], dirs: ['down', 'left', 'right', 'up'], frames: 4, candidates: 1, mirror_left: true },
+    anim: { on: false, clips: ['walk'], dirs: ['down', 'left', 'right', 'up'], frames: 4, candidates: 1, mirror_left: true,
+      gait: 'normal', cutout_frames: 24 },                    // the cut-out walk's own (web/walk-view.js)
     sheet: { on: false, views: (S.cfg.sheet?.views || []).map(view => view.id), pose: S.cfg.sheet?.default_pose || '' },
     voice: { on: false, engine: 'qwen', takes: 3, lines: false },
   };

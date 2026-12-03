@@ -148,11 +148,8 @@ def _assets(make, config):
             raise ToolError(f"cutout_walk does not know {', '.join(unknown)}; it takes gait and frames.")
         if walk.get("gait"):
             assets["animations"]["gait"] = walk["gait"]
-        if walk.get("frames"):
-            if make.get("walk_cycle"):
-                raise ToolError("The cut-out walk's frames are asked for on their own: make it without walk_cycle, or change its "
-                                "frames afterwards with redraw_walk (a few seconds).")
-            assets["animations"]["frames"] = walk["frames"]
+        if walk.get("frames"):                          # its own frame count, so the AI walk keeps its 4 or 8
+            assets["animations"]["clip_frames"] = {"walk_cutout": walk["frames"]}
     for key in ("model_3d", "best_3d", "living"):
         if make.get(key):
             assets[key] = True

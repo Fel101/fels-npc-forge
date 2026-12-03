@@ -782,7 +782,8 @@ class Animator:
                 files[d].append(rel)
         meta = {"kind": clip["kind"], "label": clip["label"], "fps": info["fps"], "loop": clip.get("loop", True), "frames": len(frames),
                 "experimental": clip.get("experimental", False), "quality_note": clip.get("quality_note", ""), "gait": gait,
-                "motion": {"distance_per_loop": info["distance_per_loop"], "loop_seconds": info["loop_seconds"], "canvas": CANVAS},
+                "motion": {"distance_per_loop": info["distance_per_loop"], "loop_seconds": info["loop_seconds"], "canvas": CANVAS,
+                           "baseline": BASELINE},                    # (the row the feet stand on: a game puts it on its floor)
                 "canvas": CANVAS, "created": now(), "style": npc["style"], "order": order, "files": files,
                 "engines": {d: sorted(names) for d in order}, "mirrored": {"left": "right"} if "left" in order else {},
                 "report": {"directions": {"right": report}, "flags": result["flags"], "ok": not result["flags"]}}

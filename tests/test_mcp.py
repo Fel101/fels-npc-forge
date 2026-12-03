@@ -116,13 +116,14 @@ def test_the_cut_out_walk_is_asked_for_and_redrawn_with_another_gait():
     result, forge = call("generate_assets", {"npc_ids": ["a-1"], "make": {"cutout_walk": {"gait": "old", "frames": 32}},
                                              "walk_model": "auto"})
     body = [c for c in forge.calls if c[1] == "/api/generate"][0][2]
-    assert not result["isError"] and body["assets"]["animations"] == {"clips": ["walk_cutout"], "gait": "old", "frames": 32}
+    assert not result["isError"] and body["assets"]["animations"] == {"clips": ["walk_cutout"], "gait": "old", "clip_frames": {"walk_cutout": 32}}
     assert body["options"] == {"walk_model": "auto"}
     body = [c for c in call("generate_assets", {"npc_ids": ["a-1"], "make": {"walk_cycle": True, "cutout_walk": True}})[1].calls
             if c[1] == "/api/generate"][0][2]
     assert body["assets"]["animations"] == {"clips": ["walk", "walk_cutout"]}
-    both = call("generate_assets", {"npc_ids": ["a-1"], "make": {"walk_cycle": True, "cutout_walk": {"frames": 32}}})[0]
-    assert both["isError"] and "redraw_walk" in both["content"][0]["text"]                # one frame count is shared by the clips
+    both, forge = call("generate_assets", {"npc_ids": ["a-1"], "make": {"walk_cycle": True, "cutout_walk": {"frames": 32}}})
+    body = [c for c in forge.calls if c[1] == "/api/generate"][0][2]                      # the AI walk keeps its own frame count
+    assert not both["isError"] and body["assets"]["animations"] == {"clips": ["walk", "walk_cutout"], "clip_frames": {"walk_cutout": 32}}
     assert call("generate_assets", {"npc_ids": ["a-1"], "make": {"cutout_walk": {"speed": 2}}})[0]["isError"]
     assert call("forge_options", {})[0]["structuredContent"]["cutout_walk"]["gaits"] == ["normal", "old", "brisk"]
 

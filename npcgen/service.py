@@ -90,13 +90,24 @@ def clean_animations(raw, data):
         raise ValueError("Frames and candidates must be numbers") from None
     mirror = _boolean(raw, "mirror_left", True)
     generated = animation.generated_directions(dirs, mirror)
+    own_frames = raw.get("clip_frames")                  # a frame count for one clip, e.g. the cut-out walk asked for with the AI walk
+    if own_frames is not None and not isinstance(own_frames, dict):
+        raise ValueError('clip_frames must be an object, for example {"walk_cutout": 16}')
+    stray = sorted(set(own_frames or {}) - {c for c in clips if spec["clips"][c]["kind"] == "rigged"})
+    if stray:
+        raise ValueError(f"clip_frames is for the cut-out walk when it is in clips, not for {', '.join(map(str, stray))}")
     out = {}
     for clip_id in clips:
         clip = spec["clips"][clip_id]
         if clip["kind"] == "rigged":
             counts = animation.frame_counts(clip)
             others = [c for c in clips if spec["clips"][c]["kind"] == "generated"]
-            if frames in counts:
+            own = (own_frames or {}).get(clip_id)
+            if own is not None:
+                if isinstance(own, bool) or not isinstance(own, int) or own not in counts:
+                    raise ValueError(f"'{clip_id}' has no {own}-frame version (available: {', '.join(map(str, counts))})")
+                count = own
+            elif frames in counts:
                 count = frames
             elif raw.get("frames") is None or others:    # the frame count was for the other clips: this one takes its own default
                 count = clip["default_frames"]

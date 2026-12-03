@@ -59,6 +59,10 @@ def test_with_the_ai_walk_each_clip_keeps_its_own_frame_count(data):
     both = service.clean_animations({"clips": ["walk", "walk_cutout"], "frames": 8}, data)
     assert both["frames"] == 8 and both["clip_frames"] == {"walk_cutout": 24}
     assert both["dirs"] == ["down", "left", "right", "up"]             # the AI walk takes all four; the cut-out walk the sides
+    own = service.clean_animations({"clips": ["walk", "walk_cutout"], "frames": 4, "clip_frames": {"walk_cutout": 16}}, data)
+    assert own["frames"] == 4 and own["clip_frames"] == {"walk_cutout": 16}  # (the page asks for both walks this way)
+    alone = service.clean_animations({"clips": ["walk_cutout"], "frames": 4, "clip_frames": {"walk_cutout": 32}}, data)
+    assert alone["clip_frames"] == {"walk_cutout": 32}                 # its own count wins over the AI walk's 4
 
 
 @pytest.mark.parametrize("bad, message", [
@@ -67,6 +71,10 @@ def test_with_the_ai_walk_each_clip_keeps_its_own_frame_count(data):
     ({"clips": ["walk_cutout"], "dirs": ["down"]}, "side views only .* cannot be made for down: make the AI walk"),
     ({"clips": ["walk_cutout"], "dirs": ["up", "right"]}, "cannot be made for up"),
     ({"clips": ["walk_cutout", "idle"], "dirs": ["down"]}, "cannot be made for down"),
+    ({"clips": ["walk_cutout"], "clip_frames": {"walk_cutout": 20}}, r"no 20-frame version"),
+    ({"clips": ["walk_cutout"], "clip_frames": {"walk_cutout": True}}, r"no True-frame version"),
+    ({"clips": ["walk_cutout"], "clip_frames": 16}, "clip_frames must be an object"),
+    ({"clips": ["walk"], "clip_frames": {"walk": 8}}, "clip_frames is for the cut-out walk when it is in clips, not for walk"),
 ])
 def test_a_front_view_or_an_unknown_gait_or_frame_count_is_refused_in_plain_words(data, bad, message):
     with pytest.raises(ValueError, match=message):
@@ -265,6 +273,7 @@ def test_the_walk_is_made_from_the_step_and_keeps_its_engine_gait_and_motion(wor
     assert meta["kind"] == "rigged" and meta["frames"] == 24 and meta["gait"] == "normal" and meta["order"] == ["left", "right"]
     assert meta["fps"] == round(24 / C.GAITS["normal"]["loop"], 2) and meta["mirrored"] == {"left": "right"}
     assert meta["motion"]["distance_per_loop"] > 100 and meta["motion"]["loop_seconds"] == C.GAITS["normal"]["loop"]
+    assert meta["motion"]["canvas"] == 512 and meta["motion"]["baseline"] == 480            # where the feet stand, for the page and a game
     report = meta["report"]["directions"]["right"]
     assert meta["report"]["ok"] and report["foot_slide_px"] <= 1.0 and report["max_overreach_px"] <= 0.0 and report["gaps_max_px"] == 0
     assert report["leg_variation"] > anim.STATIC_LEG_VARIATION and report["head_stability"] > anim.HEAD_DRIFT_LIMIT
