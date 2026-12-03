@@ -9,6 +9,9 @@ steps, on an AMD Radeon AI PRO R9700. Round 1 produced walks that scored well on
 walking, once someone looked at them in the semi-realistic style. **Round 2** (further down) is what went wrong and what
 replaced it. All numbers are small samples, not benchmarks.
 
+The **cut-out walk**, a side-view walk made from one drawing, is a different method; its measurements are under
+[Cut-out walk](#cut-out-walk).
+
 ## Measures
 
 Colour fidelity alone is not enough (a frame can keep its palette and still be a different pose or a different head), so
@@ -322,7 +325,159 @@ puppet *is* in the drawn pose. The only number that showed it was palette covera
 the same character's words walk). Palette coverage is not flagged today: before it becomes a flag it needs a threshold
 measured across more styles and characters, so for now look at the frames of any new style, as this doc keeps saying.
 
+## Cut-out walk
+
+Rounds 1 to 5 draw every frame of a walk with the AI. Two faults never went away:
+- the passing drawings often keep the feet apart, so the walk reads as a slide;
+- four or eight separate drawings never move smoothly.
+
+Orin Misfold, a fairy-tale shopkeeper drawn on 2026-12-02 with Qwen-Image-Edit 2511, shows both: his two passing drawings
+missed their pose, and the stride contrast was 0.99 ([the gallery](gallery.md#a-cut-out-walk) has it).
+
+The cut-out walk (`walk_cutout`, `npcgen/cutout_walk.py`) asks the AI for one drawing, the character in mid-step, and
+makes every frame from it:
+
+1. **The step drawing.** SenseNova U1.6 Edit draws it when ComfyUI has it and the card has the 19 GB it needs to start;
+   otherwise the job's edit model does (`--walk-model` picks another). It goes through the same seed search, retries and
+   pose checks as a frame of the AI walk.
+2. **The joints.** SDPose finds the hips, knees, ankles, shoulders, elbows, wrists, heels and toes.
+3. **The pieces.** SAM 3.1 finds the near leg, boot, trousers, sleeve, forearm and hand by name. Where it misses one, the
+   joints cut it; without SAM 3.1, the joints cut every piece.
+4. **The checks** below decide whether the drawing can be cut. If not, the step fails with the reason and suggests a
+   re-roll or the AI walk.
+5. **The walk.** The pieces turn at their joints for 12, 16, 24 or 32 frames:
+   - The far leg and arm are darker copies of the near ones, standing 4 to 5 px higher for depth.
+   - Under the arms, the body is filled with its own colours.
+   - Seams up to 4 px wide are closed after each frame is drawn.
+   - A hip that would make a leg reach further than it is long is lowered for that frame, so no leg stretches.
+6. **The pieces are saved** with the clip in `animations/walk_cutout/rig/`: the geometry as JSON, and the eight masks as
+   one PNG. Another gait or frame count is drawn from them in 5 to 20 seconds, with no ComfyUI.
+
+The left view is the right one mirrored; front and back walks stay with the AI walk. The clip's entry and every export
+carry a `motion` block that says how far the walk travels
+([moving it in a game](animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen)).
+
+| Gait | Step, as a share of the leg | Loop | How it moves |
+|---|---|---|---|
+| Normal | 0.81 | 1.07 s | The hip rises over the standing leg, whose knee bends 4 to 16 degrees |
+| Old | 0.58 | 1.20 s | Shorter steps on bent knees, a small bob, leaning 3 degrees forward |
+| Brisk | 0.95 | 0.90 s | Longer, quicker steps with more arm swing, leaning 2 degrees forward |
+
+In every gait a foot is on the ground for 61% of the loop.
+
+### Orin, one character (2026-12-02 and 12-03)
+
+The first test set the automatic joints and pieces against a hand-made rig of the same drawing, built for a video.
+
+| Walk | Worst see-through gap above the legs | Frames with gaps |
+|---|---|---|
+| Hand-made rig | 522 px | 19 of 36 |
+| Automatic, Normal | 30 px | 1 of 32 |
+| Automatic, Old | 0 px | 0 of 36 |
+
+The space between the legs is counted apart, because it is real background.
+
+- **SDPose's points against the hand-made ones,** at 512 px:
+
+  | Joint | Off by |
+  |---|---|
+  | Knee | 2.5 px |
+  | Ankle | 8 px |
+  | Hip | 18 px |
+  | Shoulder | 22 px |
+
+  The hand-made rig put the hip and shoulder at the seams where its pieces turn; SDPose puts them at the real joints. The
+  walk built from SDPose's points works, so the joints are checked against the pose puppet instead (the side-view check
+  below).
+- **The arm turns about the middle of its own top end,** found from the arm piece, not about SDPose's shoulder point.
+- **SAM 3.1's words:**
+  - "leg" gave the near leg with its boot, and "trousers" both trouser legs;
+  - the near arm took three words: "sleeve", "forearm" and "hand";
+  - "arm" alone found only the far forearm;
+  - "coat", "skirt", "dress" and "robe" returned masks on Orin too, who wears none of them, so the outfit checks measure
+    shapes, not SAM's words.
+- **Through Forge:** 72 s in all for the step drawing, SDPose and SAM.
+  - Normal, 24 frames: 22.4 frames a second, 313 px a loop at 512 px. The standing foot moved 0.25 px.
+  - Old, 32 frames, drawn again with ComfyUI off: 17 s. The standing foot moved 0.06 px.
+- **In Godot 4.7,** from Forge's own export at 192 px, moved by its `motion` block: the planted heel stayed within 1 px of
+  its place for each whole stance. A copy moving 25% too slowly slid 9 to 13 px a stance, so the measure does see
+  sliding.
+
+### Five more characters, three edit models (2026-12-03)
+
+Five characters were each drawn three times, once by each edit model: the right side, 4 frames, standard quality. Each
+model's first drawing (a step) was then cut.
+- Imani: stylised 3D render, jacket and jeans.
+- Clara: stylised 3D render, short ragged dress.
+- Osric: voxel art, cowboy hat, vest and jeans.
+- Brenna: pixel art.
+- Briar: semi-realistic, long gown (the expected refusal).
+
+| Edit model | Time per AI walk | Stride contrast | Kept the character | Side view |
+|---|---|---|---|---|
+| Qwen-Image-Edit 2511 | 20 to 39 min | 1.05 to 1.33 | No: 2 of Osric's 4 drawings are someone else, and Briar loses her gown in 2 of 4 | Yes |
+| Ming Image 0.2 Edit | 2.6 to 4.8 min | 0.99 to 2.98 | Partly: Imani's black hair turns white, Clara's skin turns green | No: 4 of 5 face the camera |
+| SenseNova U1.6 Edit | 1.2 to 4.1 min | 1.40 to 2.99 | Yes, in all 20 drawings | Yes |
+
+- **Only SenseNova drew real passing poses** with the legs together, so it now draws walks by default (`walk_model`
+  `auto`): both the AI walk and the cut-out walk's step.
+- **Qwen was slow here,** on a 32 GB card, probably because it was reloaded around the pose checks. That cause wasn't
+  measured.
+- **Ming isn't used for walks:** it turned most characters to face the camera.
+- **Forge's facing check was retuned** on 48 walk drawings by the three models. It now measures the width at the
+  shoulders, above the swinging arms, against the character's own standing view:
+  - side views measured 0.25 to 1.27 times as wide, and drawings facing the camera 1.37 to 1.61, so the limit is 1.32;
+  - at the chest, where it used to measure, an arm swing measured up to 2.48, and 11 good side views were refused.
+
+The cut-out walk from each first drawing, with Forge's code as it is now:
+
+| Character | Qwen-Image-Edit 2511 | Ming Image 0.2 Edit | SenseNova U1.6 Edit |
+|---|---|---|---|
+| Imani | Walks; flagged for see-through gaps up to 373 px in 2 of 24 frames | Refused: not a side view | Walks, no gaps |
+| Clara | Walks, wrongly: the short skirt is cut into pieces | Refused: not a side view | Refused: the skirt, and SDPose unsure of an ankle |
+| Osric | Walks, but Qwen drew someone else | Refused: not a side view | Walks, no gaps |
+| Brenna | Walks, no gaps | Walks; flagged for gaps up to 363 px in 2 of 24 frames | Walks, no gaps |
+| Briar | Refused: the gown | Refused: not a step, not a side view, the gown | Refused: the gown, and SDPose unsure of the knees and ankles |
+
+- Every walk that passed kept the planted foot within 0.9 px and stretched no leg, at 512 px.
+- Each took about 11 s on the CPU, from the joints to 24 frames.
+- SenseNova's drawings make the best cut-out walks: its three walks have no gaps at all.
+
+**The checks,** with the values measured on these drawings:
+
+| Check | Limit | Measured |
+|---|---|---|
+| SDPose's score for the near hip, knee, ankle, shoulder, elbow and wrist, and the far knee and ankle | 0.5 or more | Passes 0.54 and up; refusals 0.37 to 0.47 |
+| The near leg reads hip, knee, ankle from the top down | | |
+| Thigh over shin | 0.6 to 1.6 | 0.85 to 1.2 |
+| How far apart the ankles are, as a share of the leg | 0.15 or more | Steps 0.28 to 1.05; a standing drawing 0.03 |
+| How far the leg joints are from the pose puppet's, as a share of the figure's height | 0.15 or less | Side views up to 0.12 (voxel 0.10, pixel art 0.12); facing the camera 0.18 to 0.22 |
+| How much of the figure from the hips to mid-shin lies outside the legs and arms | 0.20 or less | Trousers in a side view up to 0.08 (0.15 facing the camera); a short skirt 0.38; gowns 0.23 and 0.39 |
+| The same from the knees to the feet | 0.20 or less | Trousers up to 0.09; gowns 0.31 to 0.64 |
+
+Two more measures are flags, not refusals: see-through gaps over 50 px inside the figure above the legs, and a planted
+foot that moves more than 2 px.
+
+- **Pixel art works.** The walk is animated at 512 px, and Forge's pixel export (128 px, one shared palette) makes the
+  pixels afterwards. So the walk stays crisp and the cut edges don't show at game size. Brenna walks with all three
+  editors.
+- **Big heads and short legs:** Osric's voxel figure walked with SenseNova's drawing. The bob and arm swing needed no
+  values of their own at this size.
+- **Tried and dropped: a skirt rule** that measured how full the space between the thighs is, below the crotch. Real side
+  views have no such space, because the thighs overlap down to the knee, so it called jeans 81% full.
+- **Known limits:**
+  - A short, tight skirt can still pass, and is then cut into pieces (Qwen's Clara).
+  - At full size the seams show in a few frames: a small notch at the front of a bent knee, and at a vest's hem. They
+    don't show at game size.
+  - SenseNova can change a character a little: Orin's grey hair came out dark, and he looks younger. The cut-out walk
+    keeps whatever the step drawing has.
+
 ## Not yet verified
+
+- The cut-out walk through the whole app on more than one character. Orin went through a whole job; the fifteen drawings
+  above were cut by the same code from their saved joints and SAM masks.
+- SenseNova's AI walk in the styles of rounds 1 to 5. The table of which styles keep the puppet was measured with
+  Mage-Flow, and SenseNova now draws walks by default where it is set up.
 
 - The 8-frame walk through the real model (its plumbing is tested with a stand-in; the poses and prompts are not).
 - The experimental `run` clip beyond one four-frame right-facing draft GPU sample. That sample did not alternate legs

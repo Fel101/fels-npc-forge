@@ -23,6 +23,27 @@ Small pixel-art frames are snapped to **one palette shared by the whole clip**, 
 Every export carries a provenance block (generator, model, seeds). `python -m npcgen reassemble <character>` redoes alignment and the
 report from the stored raw frames without touching the GPU.
 
+### The cut-out walk
+
+The AI walk (`walk`) draws every frame. The cut-out walk (`walk_cutout`, "Walk, cut-out (side views)") draws one: the
+character in mid-step. Forge then cuts that drawing into pieces at the joints and moves them like a paper puppet, so every
+frame is the same character and the walk is smooth. It makes 12, 16, 24 (the default) or 32 frames, with a Normal, Old or
+Brisk gait. Its limits:
+- side views only (the left is the right one mirrored);
+- it refuses a coat, robe, dress or long skirt that hides the legs: make the AI walk for those characters.
+
+```bash
+python -m npcgen generate --ids orin-misfold-828e53 --animations walk_cutout --gait old --frames 32
+python -m npcgen reassemble orin --clip walk_cutout --gait brisk --frames 16    # draw it again: 5 to 20 seconds, no GPU
+```
+
+It needs SDPose in ComfyUI, and SAM 3.1 helps cut the pieces. In the app:
+- tick **Walk, cut-out (side views)** under Animation;
+- under the finished clip, **Gait** and **Frames** draw it again;
+- its preview walks along a ground line, so a sliding foot would show.
+
+[How it was measured](animation.md#cut-out-walk), and [a picture of it](gallery.md#a-cut-out-walk).
+
 ### Walking the cut-out walk across the screen
 
 Every clip is drawn walking on the spot. The cut-out walk (`walk_cutout`) also says how far its feet carry it: the

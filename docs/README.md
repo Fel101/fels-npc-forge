@@ -18,7 +18,8 @@ can make, the quick start and how it works with the other apps of Fel's Studio.
   earlier versions of a picture; character cards (PNG and CHARX) and Send to Altera; the living portrait; the Library and
   its Trash.
 - [Models](models.md): which engine draws and which one edits, what each may be used for, and the GPU switch.
-- [Animation, export and model sheets](animation-and-sheets.md): walk cycles, the export presets and turnarounds.
+- [Animation, export and model sheets](animation-and-sheets.md): walk cycles, the cut-out walk, the export presets and
+  turnarounds.
 - [Creatures](creatures.md): non-humanoid creatures for a game, in steps (Preview).
 
 ## 3D models
@@ -68,8 +69,8 @@ Voices come from [Fel's Voice Lab](https://github.com/Fel101/fels-voice-lab).
 
 ## What was measured
 
-- [Gallery](gallery.md): one rolled character in every art style, a living portrait, a 3D model, a walk cycle
-  and a Godot scene, with the model that made each and how long it took.
+- [Gallery](gallery.md): one rolled character in every art style, a living portrait, a 3D model, a walk cycle,
+  a Godot scene and a cut-out walk, with the model that made each and how long it took.
 - [Status](status.md): what has and has not been checked, and the known limits.
 - [Which models may be used for work you sell](licences.md).
 - [Animation: what was tried and what worked](animation.md), and [model sheets](model-sheet.md).

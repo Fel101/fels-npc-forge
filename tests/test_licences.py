@@ -154,6 +154,19 @@ def test_a_helper_that_only_measures_counts_only_when_it_is_not_cleared():
     assert "sam31" not in models_of(licences.check(broken))                                                # a step that failed made nothing
 
 
+def test_a_cut_out_walk_lists_the_helpers_that_found_its_joints_and_pieces():
+    walk = {"kind": "rigged", "files": {"right": ["animations/walk_cutout/right_0.png"]}, "engines": {"right": ["SenseNova U1.6 Edit"]},
+            "rig": {"joints": {"r_hip": [256, 270]}, "sam": ["leg", "boot"]}}
+    report = licences.check(made(portrait={"engine": "Z-Image Turbo"}, animations={"walk_cutout": walk}))
+    got = models_of(report)
+    assert got["sensenova"]["used_for"] == ["animation frames"]
+    assert got["sdpose"]["used_for"] == ["cut-out walk joints"] and got["sam31"]["used_for"] == ["cut-out walk pieces"]
+    assert report["verdict"] == "yes"                                                                     # (helpers: SAM's conditions do not downgrade it)
+    no_sam = dict(walk, rig={"joints": {"r_hip": [256, 270]}, "sam": []})                                 # pieces cut from the joints alone
+    got = models_of(licences.check(made(portrait={"engine": "Z-Image Turbo"}, animations={"walk_cutout": no_sam})))
+    assert "sdpose" in got and "sam31" not in got
+
+
 def test_the_models_behind_a_3d_model_are_found_from_what_it_records():
     trellis = made(model_3d={"engine_id": "trellis2", "engine": "Trellis2 four pictures (shape only)"})
     assert licences.check(trellis)["verdict"] == "conditions"                                              # Trellis2 reads DINOv3 features

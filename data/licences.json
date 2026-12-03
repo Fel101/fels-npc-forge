@@ -329,7 +329,7 @@
       "status": "yes",
       "short": "Free to use; its output is only measurements",
       "summary": "SDPose is MIT. Its network started from Stable Diffusion 2 weights, which are under the CreativeML Open RAIL++-M licence: commercial use is allowed, with that licence's list of forbidden uses. Its output is joint positions, not art: none of it is in a character's pictures or model.",
-      "used_for": "Placing a skeleton's joints, finding the hands (Clean hands) and the faces (Attach the detailed head, fitting glasses).",
+      "used_for": "Placing a skeleton's joints, finding the joints a cut-out walk turns at, the hands (Clean hands) and the faces (Attach the detailed head, fitting glasses).",
       "links": [{"label": "SDPose whole-body", "url": "https://huggingface.co/Comfy-Org/SDPose"}],
       "licence_url": "https://huggingface.co/teemosliang/SDPose-Wholebody",
       "checked": "2026-10-13",
@@ -337,16 +337,16 @@
     },
     {
       "id": "sam31", "kind": "tool", "role": "helper",
-      "name": "SAM 3.1 (finds the hair)",
+      "name": "SAM 3.1 (finds the hair, and a cut-out walk's pieces)",
       "licence": "SAM License (Meta)",
       "status": "conditions",
       "short": "Commercial use allowed; no military or weapons uses",
-      "summary": "Commercial use is allowed. The licence forbids uses that break export or sanctions rules, and uses for military or warfare, nuclear industries, espionage or weapons, and anyone you give the weights to must get the licence with them. Its output is a hair mask, not art: it only decides which pixels the paint step trusts.",
-      "used_for": "Matching the hair of a 3D model to the pictures.",
+      "summary": "Commercial use is allowed. The licence forbids uses that break export or sanctions rules, and uses for military or warfare, nuclear industries, espionage or weapons, and anyone you give the weights to must get the licence with them. Its output is a mask, not art: it only decides which pixels the paint step trusts, or which pixels of the drawing belong to an arm or a leg.",
+      "used_for": "Matching the hair of a 3D model to the pictures, and cutting a cut-out walk's arm and leg pieces out of its drawing.",
       "links": [{"label": "SAM 3.1", "url": "https://huggingface.co/Comfy-Org/sam3.1"}],
       "licence_url": "https://huggingface.co/Comfy-Org/sam3.1/blob/main/LICENSE",
       "checked": "2026-10-13",
-      "selectors": ["feature:hair_mask"]
+      "selectors": ["feature:hair_mask", "feature:walk_pieces"]
     },
     {
       "id": "realesrgan", "kind": "tool", "role": "creates",

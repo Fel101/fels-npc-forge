@@ -63,7 +63,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   is refused with 400. `options.walk_model` picks the engine that draws its step: `auto` (the default) is SenseNova when
   it is set up and the card has room, else `edit_model`. `GET /api/config` lists the clip's `views`, `gaits`,
   `default_gait` and `default_frames`. `POST /api/npcs/{npc}/animations/walk_cutout/redraw` with `{"gait", "frames"}`
-  draws it again from its saved pieces in a few seconds, without ComfyUI. The clip's entry carries `gait`, `rig` (the
+  draws it again from its saved pieces in 5 to 20 seconds, without ComfyUI. The clip's entry carries `gait`, `rig` (the
   saved pieces) and `motion`: `distance_per_loop` (pixels at `canvas`) and `loop_seconds`, which a game uses to move the
   sprite at the speed the feet move, and `baseline`, the row the feet stand on. Its exports carry `motion` too, at the
   exported size (`distance_per_frame`, `direction_x` for each animation); the `grid4` preset refuses it with 400.

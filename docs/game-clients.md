@@ -73,7 +73,7 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
   before its drawing is made, and says what is missing.
 - **A drawing it can't use is refused, with the reason**: a coat, robe or dress over the legs, a drawing that isn't
   a side view, or SDPose unsure of a joint. The job's step fails with the reason; re-roll the step, or make the AI walk.
-- **Changing the gait or the frames later** takes a few seconds and no GPU: `POST /api/npcs/<id>/animations/walk_cutout/redraw`
+- **Changing the gait or the frames later** takes 5 to 20 seconds and no GPU: `POST /api/npcs/<id>/animations/walk_cutout/redraw`
   `{"gait": "brisk", "frames": 16}`. It is refused (409) while the character has work queued or running.
 - **Moving it in the game:** the clip's entry has `motion.distance_per_loop` (pixels at `motion.canvas`, 512) and
   `motion.loop_seconds`. Move the sprite that far each loop and the planted foot stays put on the ground. The feet

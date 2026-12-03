@@ -68,7 +68,7 @@ app's identity at each address. To try a specific address first, add `--url http
 | `export_characters` | Writes ZIPs to a folder: everything, the model sheet, a finished animation for Godot 4, Unity, Aseprite or a plain atlas, or dialogue as JSON, Ink or Yarn. |
 | `export_card` | Writes a saved character as a CHARX or PNG card. Use `include_voice: false` to export without the voice. Sharing a person's recording requires confirmation in Forge. |
 | `make_item` | A game-ready 3D weapon, piece of armour, hat, shoes, bag or prop from a description (about 15-20 minutes). |
-| `redraw_walk` | Draws a cut-out walk again with another gait (normal, old, brisk) or frame count (12 to 32), from the pieces saved when it was made: a few seconds, no GPU. |
+| `redraw_walk` | Draws a cut-out walk again with another gait (normal, old, brisk) or frame count (12 to 32), from the pieces saved when it was made: 5 to 20 seconds, no GPU. |
 | `cancel_jobs` | Stops the named jobs, or all of them. |
 
 Pictures take about 30 seconds each and run one at a time, so a batch of eight characters with a portrait, a sprite and four

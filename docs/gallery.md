@@ -77,6 +77,35 @@ draws the garden. Godot's Movie Maker recorded it at ten frames a second.
 The export uses 128-pixel frames and 48 colours (`colors=48` on the export link). All the pixel-art frames share one
 palette so colours stay consistent through the clip.
 
+## A cut-out walk
+
+![Orin's AI walk, four drawings played on the spot, beside his cut-out walk, 24 frames moving along a marked ground line](images/gallery/cutout-walk.webp)
+
+Orin Misfold is a third character: a freeform one, described in a sentence as the 56-year-old keeper of the village's
+least accurate map shop, in the fairy-tale illustration style. He was made on the same PC on December 2, 2026: his
+portrait by Qwen-Image 2512 and his sprite by Qwen-Image-Edit 2511, at draft quality.
+
+**Left, the AI walk** Forge drew for him that day: four drawings by Qwen-Image-Edit 2511, at draft quality, played on the
+spot at the clip's five frames a second. Both passing drawings kept his feet apart, so Forge flagged them. The stride
+contrast was 0.99, and Forge flags anything under 1.35.
+
+**Right, the cut-out walk** (`walk_cutout`), made from one drawing:
+- **SenseNova U1.6 Edit** (Apache-2.0) drew him in mid-step.
+- **SDPose** found his joints, and **SAM 3.1** his leg, boot, sleeve, forearm and hand.
+- Forge cut the drawing into pieces at the joints and turned them with the Normal gait: 24 frames at 22.4 frames a second.
+  Drawing the step, then finding the joints and pieces, took 72 seconds.
+
+It moves along the ground line one frame's share of the walk's `distance_per_loop` each frame, as a game moves it: 313 px
+a loop at 512 px, 5.1 px a frame here. The boot on the ground stays on its mark.
+
+SenseNova changed him a little: his hair is dark rather than grey, and he looks younger. The cut-out walk keeps whatever the
+step drawing has.
+
+Both walks are Forge's 512-pixel frames shown at 200 pixels; Pillow put the WebP together. SAM 3.1's licence has conditions
+of its own (no military or weapons uses), but it only decides which pixels belong to each piece, so it doesn't change the
+walk's rating ([licences.md](licences.md)). See [the cut-out walk](animation.md#cut-out-walk) for how it was measured on
+five more characters, and [moving it in a game](animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen).
+
 ## The page
 
 ![Mirabel in NPC Forge: portrait, full-body sprite, data sheet and model sheet](images/character.png)
@@ -99,8 +128,8 @@ Each card shows its style, available assets and licence status.
 
 - The original demos ran in a copy of NPC Forge with its own library and ComfyUI 0.37, using the [HTTP API](api.md).
   The two passing poses in the updated walk were redrawn with ComfyUI 0.46.2 on the same PC.
-- One model on the card at a time, standard quality throughout. No picture was touched up afterwards; FFmpeg put the GIFs
-  together and Blender rendered the turn.
+- One model on the card at a time, standard quality throughout, except Orin's sprite and AI walk (draft). No picture was
+  touched up afterwards; FFmpeg put the GIFs together, Pillow the cut-out walk's WebP, and Blender rendered the turn.
 - What did not work the first time:
   - The walk was first drawn in the anime style, from a posed figure. In the stride frames her robe turned into leggings,
     and Forge flagged frames that missed their pose, so the walk was drawn again in pixel art.

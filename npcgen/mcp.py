@@ -460,7 +460,7 @@ TOOLS = [
      _schema({"family": {"type": "string"}, "kind": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"},
               "setting": {"type": "string"}, "size_m": {"type": "number"}, "finish": {"type": "boolean"}}), make_item),
     ("redraw_walk", "Draw a character's cut-out walk again with another gait (normal, old, brisk) or frame count (12, 16, 24, 32), from "
-     "the pieces saved when it was made: a few seconds, no GPU. The walk must have been made first (make cutout_walk).",
+     "the pieces saved when it was made: 5 to 20 seconds, no GPU. The walk must have been made first (make cutout_walk).",
      _schema({"npc_id": {"type": "string"}, **WALK["properties"]}, ["npc_id"]), redraw_walk),
     ("cancel_jobs", "Stop the named jobs, or every waiting and running job with all: true.",
      _schema({"job_ids": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"}}), cancel_jobs),

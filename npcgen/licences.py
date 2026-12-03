@@ -211,6 +211,11 @@ def used(npc):
     for meta in (a.get("animation_views") or {}).values():
         drawn.append(meta.get("engines"))
     for clip in (a.get("animations") or {}).values():
+        rig = clip.get("rig") if clip.get("kind") == "rigged" else None
+        if rig:                                           # a cut-out walk: SDPose found its joints, SAM 3.1 its pieces
+            add("feature:pose", "cut-out walk joints")
+            if rig.get("sam"):
+                add("feature:walk_pieces", "cut-out walk pieces")
         if clip.get("files"):
             drawn.extend(animation_engines(clip, direction) for direction in clip["files"])
         elif clip.get("kind") == "procedural":

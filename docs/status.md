@@ -18,8 +18,11 @@ setting got six, one per species archetype (see below). The six settings added a
 space program, steampunk, dystopian state, alien species, mythical creatures) got 21 portraits between them, most of
 them for the alien species and mythical races, and the four styles added with them (cel-shaded outline, fairy-tale
 illustration, retro sci-fi pulp, dark gothic painting) each got a portrait, a sprite and a one-direction walk
-([animation.md](animation.md), round 5). Core automated tests cover the rolling, prompts, cut-out,
-library, export, model sheets, walk poses, HTTP API, and browser module loading (they need no GPU).
+([animation.md](animation.md), round 5). The cut-out walk was made on one character through Forge (Orin, fairy-tale
+illustration), played from Forge's own Godot export in a Godot 4.7 scene, and checked on fifteen step drawings of five
+more characters by three edit models ([animation.md](animation.md#cut-out-walk)). Core automated tests cover the rolling,
+prompts, cut-out, library, export, model sheets, walk poses, the cut-out walk, HTTP API, and browser module loading (they
+need no GPU).
 
 Known limits, honestly:
 
@@ -54,6 +57,10 @@ Known limits, honestly:
   during magenta background removal. Same-seed redraws improved both: comic sprites now ask for an isolated, empty
   backdrop, and watercolor sprites prefer a blue key. These improvements have one reviewed sample each; check new
   outfits and seeds before relying on their transparent output. See [gpu-validation.md](gpu-validation.md).
+- The cut-out walk has side views only and refuses long coats, robes, dresses and long skirts, but a short, tight skirt can
+  still pass and be cut into pieces. At full size its seams show in a few frames: a small notch at the front of a bent
+  knee and at a hem. They don't show at game size. SenseNova, which draws its step, can change a character a little (Orin's
+  grey hair came out dark). See [animation.md](animation.md#cut-out-walk).
 - The back view is the weakest direction: hair and clothing details can drift between frames. The report flags it;
   `--best-of 3` draws several candidates per frame and keeps the best.
 - Editing a shoulders-up portrait into a full body can lose unusual features. In a test a teapot-shaped head became a
