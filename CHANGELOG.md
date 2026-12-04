@@ -2,6 +2,53 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.3.0 (2026-12-04)
+
+A smooth side-view walk, cut from one drawing.
+
+### What changed for you
+
+- **The cut-out walk.** Tick **Walk, cut-out (side views)** under Animation. Forge draws the character once, in mid-step.
+  SDPose finds the joints and SAM 3.1 the pieces (leg, boot, sleeve, forearm, hand), and the pieces are moved like a paper
+  puppet. The result is a walk of 12, 16, 24 or 32 frames with a **Normal**, **Old** or **Brisk** gait. Every frame comes
+  from the same drawing, so the face and clothes never flicker, and the passing steps always bring the legs together, where
+  the AI walk's separate drawings often kept the feet apart. It needs SDPose in ComfyUI; SAM 3.1 helps cut the pieces.
+  SenseNova U1.6 Edit draws the step when it is set up and the card has the 19 GB it needs, otherwise the job's edit model
+  does (`--walk-model`, or `walk_model` in the API and MCP). How it works and what it was measured on:
+  [the animation notes](docs/animation.md#cut-out-walk), and [a picture of it](docs/gallery.md#a-cut-out-walk).
+- **Change the gait or the frame count in seconds, without ComfyUI.** The walk's pieces are saved with it, so the page's
+  **Gait** and **Frames** pickers, `python -m npcgen reassemble <id> --clip walk_cutout --gait old --frames 32` and the MCP
+  tool `redraw_walk` draw it again in 5 to 20 seconds.
+- **The feet don't slide in a game.** The walk and its exports say how far it travels a frame, at the exported size, so a
+  game can move the sprite at the speed the feet move.
+  [Moving it in a game](docs/animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen) has a Godot example. In
+  Godot 4.7, Forge's own export, moved that way, kept the planted heel within 1 px. The hero sheet (`grid4`) refuses it,
+  because it needs four directions.
+- **What it does not do.**
+  - It makes the left and right views only. Front and back walks stay with the AI walk.
+  - A long coat, robe, dress or long skirt hides the legs, so the walk is refused, with the reason and a suggestion to
+    make the AI walk. A short skirt that the pieces cut apart is refused too.
+  - Before a walk is saved, Forge checks it for see-through gaps and loose pieces, and flags any over 50 px. A walk that
+    comes apart is refused, and so is one whose step SDPose cannot read. Re-roll to draw a new step: a voxel character
+    in the tests was refused in 8 of 14 steps.
+  - SenseNova can change a character a little, and the walk keeps whatever the step drawing has. In the tests a
+    grey-haired man came out dark-haired in every run, and a woman's skin came out lighter. Five ways of giving SenseNova
+    more of the character did not fix it.
+- **Measured on seven characters** in six styles (fairy-tale, stylised 3D render, voxel, 16-bit pixel art, chibi and
+  semi-realistic), through the app: the five in trousers walk, and the two in dresses are refused with their reasons.
+  Pixel art works, because the walk is made at full size and pixelated when it is exported.
+- **The licence report lists SDPose and SAM 3.1** for a character with a cut-out walk.
+- **The gallery shows a rigged 3D model**: its mesh, its skeleton and five of its 85 animation clips, rendered from the
+  file as Forge saved it.
+
+### For other programs
+
+API 54. The clip `walk_cutout` takes `animations.gait` and `animations.frames` (`animations.clip_frames` gives it its own
+frame count beside the AI walk), and `options.walk_model` picks the engine that draws its step.
+`POST /api/npcs/{npc}/animations/walk_cutout/redraw` draws it again without ComfyUI. The clip and its exports carry a
+`motion` block. MCP: `make_characters` and `generate_assets` take `cutout_walk` and `walk_model`, and the new tool
+`redraw_walk` makes 12 tools ([API](docs/api.md#changes), [agents](docs/agents.md)).
+
 ## 1.2.1 (2026-12-02)
 
 Fixes for the suite and the docs.
