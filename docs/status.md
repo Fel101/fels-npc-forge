@@ -64,7 +64,9 @@ Known limits, honestly:
   those checks: when the pieces then cut it apart, the walk is refused, but one cut a little less would pass with a flag.
   At full size its seams show in a few frames: a small notch at the front of a bent knee and at a hem, and now and then a
   slit between an arm and the body. They don't show at game size. SenseNova, which draws its step, can change a character
-  a little: Orin's grey hair came out dark in every run, and Osric once lost his hat. See
+  a little: Orin's grey hair came out dark in every run and Imani lighter, and Osric kept his hat and purple trousers
+  only about half the time. Five ways of giving it more of the character were tried, and none kept Orin's hair. Osric's voxel steps are
+  refused more often than not (SDPose is unsure of his joints); a re-roll draws a new step. See
   [animation.md](animation.md#cut-out-walk).
 - The back view is the weakest direction: hair and clothing details can drift between frames. The report flags it;
   `--best-of 3` draws several candidates per frame and keeps the best.

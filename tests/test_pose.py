@@ -75,6 +75,11 @@ def test_hair_colour_comes_from_the_words_and_reaches_the_puppet():
     assert pose.hair_colour("black long hair") == (25, 22, 22) and pose.hair_colour("pastel pink bob")[0] > 200
     assert pose.hair_colour("dark brown wavy hair") != pose.hair_colour("light brown hair") != pose.hair_colour("brown hair in a bun")
     assert pose.hair_colour("bald") is None and pose.hair_colour("") is None and pose.hair_colour(None) is None
+    # greying hair is the colour it names (Imani, step 9: "black thin wisps of brittle, graying hair" gave her puppet a grey head);
+    # grey only when it names no other
+    assert pose.hair_colour("black thin wisps of brittle, graying hair") == pose.hair_colour("black hair")
+    assert pose.hair_colour("greying brown hair") == pose.hair_colour("brown hair")
+    assert pose.hair_colour("dark wavy hair graying at the temples") == pose.hair_colour("grey hair")
     found = lambda im: {tuple(c) for c in np.unique(np.asarray(im).reshape(-1, 3), axis=0)}
     head_zone = lambda im: np.asarray(im)[: int(0.19 * im.height)]                 # above the neck; hands are skin-coloured too
     for view in ("side", "front", "back"):

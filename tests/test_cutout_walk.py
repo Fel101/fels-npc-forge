@@ -367,6 +367,30 @@ def test_a_whole_far_arm_swung_clear_of_the_body_turns_at_the_shoulder(contact):
     assert nums["loose_max_px"] > C.WHOLE_PIECE_PX and "comes apart" in bad[0]
 
 
+def test_a_whole_far_arm_drawn_below_sdposes_shoulder_point_still_turns_at_the_shoulder(contact):
+    """SenseNova's Lorraine, the drift re-check (2026-12-03): her whole far arm swung forward again, but drawn a little below
+    SDPose's shoulder point (0.36 of the upper arm from it, the limit 0.35). Turned about the elbow it came off in 8 of 24 frames
+    (1,988 px). Whole means it reaches the top 30% of the upper arm, wherever SDPose put the point; a forearm still does not."""
+    frame, joints, scores = contact
+    sh, el, wr = joints["l_shoulder"], joints["l_elbow"], joints["l_wrist"]
+    upper = C._dist(joints["r_shoulder"], joints["r_elbow"])
+    top = C._toward(sh, el, 0.6)                                    # the sleeve starts below the shoulder point
+    sleeve = frame.copy()
+    d = ImageDraw.Draw(sleeve)
+    width = int(0.28 * upper)
+    for a, b in ((top, el), (el, wr)):
+        d.line([tuple(a), tuple(b)], fill=PALETTE["shirt"] + (255,), width=width)
+        d.ellipse([b[0] - width / 2, b[1] - width / 2, b[0] + width / 2, b[1] + width / 2], fill=PALETTE["shirt"] + (255,))
+    arm = (np.minimum(C._seg_dist(top, el), C._seg_dist(el, wr)) < 0.2 * upper) & (np.asarray(sleeve)[..., 3] > 128)
+    assert np.hypot(C.XX - sh[0], C.YY - sh[1])[arm].min() > 0.35 * C._dist(sh, el)  # the old measure missed it
+    rig = C.build_rig(sleeve, joints, scores, sam={"sleeve": [arm], "trousers": []})
+    assert rig["geometry"]["far_whole"] is True and C._dist(rig["geometry"]["far_pivot"], top) < 0.3 * upper
+    frames, info = C.render(rig, "normal", 12)
+    bad, flags, nums = C.check_walk(frames, info, rig)
+    assert bad == [] and flags == [] and nums["loose_max_px"] < 20
+    assert C.build_rig(frame, joints, scores)["geometry"]["far_whole"] is False     # a forearm: the elbow, as before
+
+
 def test_loose_px_counts_what_is_not_joined_to_the_largest_piece():
     solid = np.zeros((40, 40), bool)
     solid[5:30, 5:20] = True

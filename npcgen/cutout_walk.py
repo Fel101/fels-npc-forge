@@ -79,6 +79,11 @@ def _seg_dist(a, b):
     return np.hypot(XX - (a[0] + t * dx), YY - (a[1] + t * dy))
 
 
+def _toward(a, b, share):
+    """The point `share` of the way from a to b."""
+    return (a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1]))
+
+
 def _rotate(p, angle):
     c, s = math.cos(angle), math.sin(angle)
     return (c * p[0] - s * p[1], s * p[0] + c * p[1])
@@ -493,7 +498,9 @@ def build_rig(frame, joints, scores=None, sam=None):
     # the far forearm turns about the elbow, its upper arm hidden behind the body. A far-arm piece that starts below the elbow
     # (only the hand, the sleeve left on the body: SenseNova's Imani) turns about the middle of its own top end instead, or the
     # hand swings away from the cuff. A whole far arm, swung forward clear of the body from the shoulder (SenseNova's Lorraine),
-    # turns about its top end at the shoulder with the near arm's swing, or its top swings away from the shoulder
+    # turns about its top end at the shoulder with the near arm's swing, or its top swings away from the shoulder. Whole means it
+    # reaches the top of the upper arm, its first 30%: SDPose's shoulder is a point at the top of the shoulder, which an arm drawn
+    # a little lower missed (Lorraine, step 9's drift re-check: 0.36 of the upper arm from it, the limit then 0.35)
     far_pivot, far_whole = f_elbow, False
     forearm = _dist(f_elbow, f_wrist)
     f_shoulder = tuple(float(v) for v in joints.get(f"{fa}_shoulder", f_elbow))
@@ -505,7 +512,7 @@ def build_rig(frame, joints, scores=None, sam=None):
         if start > 0.25 * forearm:
             top = far_arm & (f_depth < start + 0.15 * forearm)
             far_pivot = (float(XX[top].mean()), float(YY[top].mean()))
-        elif f_upper > 5 and (far_arm & (np.hypot(XX - f_shoulder[0], YY - f_shoulder[1]) < 0.35 * f_upper)).any():
+        elif f_upper > 5 and (far_arm & (_seg_dist(f_shoulder, _toward(f_shoulder, f_elbow, 0.3)) < 0.35 * f_upper)).any():
             u_axis = ((f_elbow[0] - f_shoulder[0]) / f_upper, (f_elbow[1] - f_shoulder[1]) / f_upper)
             u_depth = (XX - f_shoulder[0]) * u_axis[0] + (YY - f_shoulder[1]) * u_axis[1]
             top = far_arm & (u_depth < float(u_depth[far_arm].min()) + 0.22 * f_upper)

@@ -472,8 +472,12 @@ The walk made from the pieces is checked too:
     cut it apart the walk is refused, but a skirt cut a little less would pass with a flag.
   - At full size the seams show in a few frames: a small notch at the front of a bent knee, and at a vest's hem. They
     don't show at game size.
-  - SenseNova can change a character a little: Orin's grey hair came out dark, and he looks younger, in every run of
-    the next section. The cut-out walk keeps whatever the step drawing has.
+  - SenseNova can change a character a little, and the cut-out walk keeps whatever the step drawing has. Orin's grey
+    hair came out dark, and he looked younger, in every run of the next section; Imani came out lighter. Five ways of
+    giving SenseNova more of the character were tried, and none kept Orin's hair ("Keeping the character in the step",
+    below).
+  - Osric's voxel steps are refused more often than not (8 of 14): SDPose is unsure of his joints. A re-roll draws a
+    new step.
 
 ### Seven characters through the app (2026-12-03)
 
@@ -545,11 +549,68 @@ The earlier checks missed the first four, because they measured only see-through
 
 **What SenseNova changes:** Qwen's side views kept every character. The step drawings changed three of them:
 - Orin's grey hair came out dark, and he looked younger, in all four runs; in run 1 his glasses turned red;
-- Imani's skin came out lighter in run 1;
+- Imani's skin came out lighter in all four runs;
 - Osric lost his cowboy hat in run 4, and his purple trousers came out blue.
 
 Brenna, Lorraine, Clara and Briar were kept. The step's prompt asks to keep the face, hair, skin tone and clothing,
 but doesn't say what they are (grey hair, a man of 56).
+
+### Keeping the character in the step (2026-12-04)
+
+Step 9's step drawings were drawn again from their own seeds, so each change could be compared drawing for drawing.
+SenseNova got the puppet and the front sprite, as before, and one change at a time. The walks were then made from each
+drawing with Forge's own joints step. **None of the five changes kept Orin's hair:** it came out dark in all 20 of his
+drawings, as in step 9, and Imani came out lighter than her sprite, without her face marks, in every drawing. So Forge
+draws the step as before.
+
+- **The puppet's head painted the colour of the top of the sprite's head:** no change.
+- **The step's prompt naming the age, and for a character made from fields the hair, skin and facial hair:** Osric lost
+  his hat in 4 of 4.
+- **A close-up of the front sprite's head as a third image:** no better.
+- **The whole side view as a third image.** Some of Orin's beards came out greyer, but SenseNova copied the side view's
+  standing body too:
+  - Osric's voxel steps came out as a block profile SDPose could not read: 0 of 4 walked (3 of 4 without), and none in
+    app runs 5 and 6;
+  - Brenna walked in 4 of 4, two of them flagged (a piece 950 px loose in 3 frames, a 361 px gap in 1), and in app run
+    6 her walk came apart (a 630 px gap in 6 of 24 frames) and was refused.
+- **The side view's head as a third image** (the top 35% of its figure, square on its own backdrop):
+  - Orin's hair stayed dark, in the 4 drawings and in app runs 7 and 8. Some faces came out younger, and some had a
+    greyish goatee that his sprite doesn't have. (Seen small, the grey goatee looked like the fix; seen close, it isn't.)
+  - Osric kept his hat and his purple trousers about as often as without: about half the time.
+  - Walks, on step 9's four seeds: 18 of 20 for the five characters in trousers (19 without). On 8 more seeds for Osric
+    and Brenna: 11 of 16 with it and without, Osric on the same 3 seeds.
+  - Against one fixed side view, Brenna's step failed the facing check in 6 of 8 seeds with it (3 of 8 without),
+    though every drawing faced the right way. Her shoulders measured 1.26 to 1.53 times their width on her standing side
+    view, either side of the 1.32 limit. A failed check costs another seed try, about 20 s.
+
+Two things found on the way are fixed:
+
+- **Greying hair.** The puppet's hair is painted from the words of the character's hair. Imani's "black thin wisps of
+  brittle, graying hair" painted it grey; it is now black. Hair is grey only when it names no other colour ("dark wavy
+  hair graying at the temples"). Drawn with black hair, her step walked on step 9's four seeds (one with an 87 px gap
+  in 1 frame flagged) and in app run 9.
+- **A sixth fault: a whole far arm drawn a little low** (Lorraine, app run 5). Her far arm reached the shoulder, but its
+  top lay 0.36 of the upper arm from SDPose's shoulder point, which is at the top of the shoulder. The limit was 0.35, so
+  the arm turned about the elbow and came off: 1,988 px loose in 8 of 24 frames, and the walk was refused. A far arm now
+  counts as whole when it reaches the first 30% of the upper arm, measured from the line of the arm, not from the point.
+  Detected again, her run 5 drawing walks with no flags. The other 34 step drawings saved from step 9 and run 5 got the
+  same verdicts as before.
+
+**Through the app,** all seven characters as in step 9, with the code as it was at each run (run 9 is the code as it is
+now):
+
+| Run | Third image | Orin | Imani | Osric | Brenna | Lorraine | Clara | Briar |
+|---|---|---|---|---|---|---|---|---|
+| 5 | Whole side view | Walks | Walks | Refused: SDPose unsure | Walks; a 358 px gap in 2 frames flagged | Refused: the sixth fault | Refused: comes apart | Refused: the gown |
+| 6 | Whole side view | Walks | Walks | Refused: SDPose unsure, legs hidden | Refused: comes apart | Walks | Refused: not the step asked for | Refused: the gown |
+| 7 | Side view's head | Walks | Walks | Refused: SDPose unsure | Walks; a 275 px gap in 3 frames flagged | Walks; a 275 px gap in 3 frames flagged | Refused: comes apart | Refused: the gown |
+| 8 | Side view's head | Walks; a 94 px gap in 1 frame flagged | Walks | Refused: SDPose unsure, legs hidden | Refused: SDPose unsure of the knees | Walks; a 297 px gap in 3 frames flagged | Refused: comes apart | Refused: the gown |
+| 9 | None, as now | Walks | Walks | Refused: drawn half facing the camera, SDPose unsure | Walks; a 333 px gap in 2 frames flagged | Walks | Refused: comes apart | Refused: the gown |
+
+In run 9 Orin came out dark-haired and younger again, and Imani lighter. Clara and Briar are refused as they should
+be. Drawn as Forge draws it now, Osric's step was refused in 8 of 14 (step 9, the fixed seeds above and run 9): a
+re-roll draws a new step. Brenna walked in all 14; her run 8 refusal came with the side view's head, from a tunic
+drawn down to mid-thigh as her side view in that run has it.
 
 ## Not yet verified
 

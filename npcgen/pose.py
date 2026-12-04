@@ -10,6 +10,7 @@ The body is a small 3D skeleton (hips, knees, ankles, shoulders, elbows) seen fr
 set of poses serves all four directions of a sprite sheet. Nothing here talks to ComfyUI.
 """
 import math
+import re
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -243,11 +244,14 @@ HAIR_COLOURS = [
 
 
 def hair_colour(text):
-    """The RGB of the hair a description names ('black long hair', 'pastel pink bob'), or None when it names none (bald, or unknown)."""
+    """The RGB of the hair a description names ('black long hair', 'pastel pink bob'), or None when it names none (bald, or unknown).
+    Hair that is greying is still the colour it names ('black thin wisps of brittle, graying hair' is black), grey only when it names
+    no other ('dark wavy hair graying at the temples')."""
     text = (text or "").lower()
-    for word, rgb in HAIR_COLOURS:
-        if word in text:
-            return rgb
+    for words in (re.sub(r"\bgr[ae]ying\b", " ", text), text):
+        for word, rgb in HAIR_COLOURS:
+            if word in words:
+                return rgb
     return None
 
 
