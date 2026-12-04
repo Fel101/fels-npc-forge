@@ -30,7 +30,8 @@ character in mid-step. Forge then cuts that drawing into pieces at the joints an
 frame is the same character and the walk is smooth. It makes 12, 16, 24 (the default) or 32 frames, with a Normal, Old or
 Brisk gait. Its limits:
 - side views only (the left is the right one mirrored);
-- it refuses a coat, robe, dress or long skirt that hides the legs: make the AI walk for those characters.
+- it refuses a coat, robe, dress or long skirt that hides the legs: make the AI walk for those characters;
+- it refuses a walk whose pieces come apart, as a short skirt's can.
 
 ```bash
 python -m npcgen generate --ids orin-misfold-828e53 --animations walk_cutout --gait old --frames 32

@@ -197,6 +197,64 @@ def test_the_backdrops_shadow_under_the_feet_is_dropped_and_the_figure_kept(cont
     assert C.drop_floor_shadow(shadowed, "green")[1] == 0                         # not the colour of a green backdrop's shadow
 
 
+def test_scraps_apart_from_the_figure_are_dropped_before_the_cut(contact):
+    """SenseNova's Orin, run 2 (2026-12-03): slanted ends of a floor shadow beside his boots, and a speck by a hand, lay apart
+    from the figure. The pieces they fell in carried them through the walk, 150 px loose in 23 of 24 frames."""
+    frame, joints, scores = contact
+    scrapped = frame.copy()
+    d = ImageDraw.Draw(scrapped)
+    toe = joints["r_big_toe"]
+    d.line([(toe[0] + 12, C.BASELINE - 2), (toe[0] + 30, C.BASELINE - 12)], fill=(40, 30, 30, 255), width=3)   # beside the toe
+    d.rectangle([joints["l_wrist"][0] + 30, joints["l_wrist"][1], joints["l_wrist"][0] + 34, joints["l_wrist"][1] + 6],
+                fill=(40, 30, 30, 255))                                                                         # by a hand
+    assert C.loose_px(np.asarray(scrapped)[..., 3] > 128) > 60
+    cleaned, gone = C.drop_floor_shadow(scrapped, "magenta")
+    assert gone >= 60 and (np.asarray(cleaned)[..., 3] == np.asarray(frame)[..., 3]).all()
+    walk = C.cutout_walk(cleaned, joints, scores, frames=12)
+    assert walk["ok"] and walk["flags"] == [] and walk["checks"]["loose_max_px"] < 20
+
+
+def test_a_walk_that_comes_apart_in_a_quarter_of_its_frames_is_refused(contact):
+    """A short skirt SAM took for trousers passes the outfit rules, and the pieces then cut it apart (SenseNova's Clara, run 2:
+    gaps up to 1,018 px and loose pieces up to 3,915 px, in 20 of 24 frames). One or two frames are a flag, not a refusal."""
+    frame, joints, scores = contact
+    rig = C.build_rig(frame, joints, scores)
+    frames, info = C.render(rig, "normal", 12)
+    assert C.check_walk(frames, info, rig)[0] == []
+
+    def with_scrap(f, side=21):
+        f = f.copy()
+        ImageDraw.Draw(f).rectangle([20, 20, 19 + side, 19 + side], fill=(90, 80, 70, 255))   # a piece apart from the figure
+        return f
+    two = [with_scrap(f) if i < 2 else f for i, f in enumerate(frames)]
+    bad, flags, nums = C.check_walk(two, info, rig)
+    assert bad == [] and nums["frames_apart"] == 2 and "come apart" in flags[0]
+    three = [with_scrap(f) if i < 3 else f for i, f in enumerate(frames)]
+    bad, _, nums = C.check_walk(three, info, rig)
+    assert nums["frames_apart"] == 3 and "comes apart in 3 of 12 frames" in bad[0] and "short skirt" in bad[0]
+    specks = [with_scrap(f, 8) if i < 6 else f for i, f in enumerate(frames)]      # 64 px, as on Orin's third run: a flag
+    bad, flags, nums = C.check_walk(specks, info, rig)
+    assert bad == [] and nums["frames_apart"] == 0 and C.MAX_LOOSE_PX < nums["loose_max_px"] < C.APART_PX
+    assert "come apart" in flags[0]
+
+
+def test_one_frame_that_loses_a_whole_piece_is_refused(contact):
+    """The same skirt drawn again (Clara, run 3) kept together in all but 4 of 24 frames, but in one of them the far leg came
+    off whole, 3,705 px. One frame like that is refused alone; good walks measured up to 122 px in their worst frame."""
+    frame, joints, scores = contact
+    rig = C.build_rig(frame, joints, scores)
+    frames, info = C.render(rig, "normal", 12)
+    leg = frames[5].copy()
+    ImageDraw.Draw(leg).rectangle([20, 20, 59, 59], fill=(90, 80, 70, 255))       # 1,600 px apart from the figure
+    bad, _, nums = C.check_walk([leg if i == 5 else f for i, f in enumerate(frames)], info, rig)
+    assert nums["frames_apart"] == 1 and nums["loose_max_px"] > C.WHOLE_PIECE_PX
+    assert "comes apart in 1 of 12 frames" in bad[0]
+    hand = frames[5].copy()
+    ImageDraw.Draw(hand).rectangle([20, 20, 39, 39], fill=(90, 80, 70, 255))       # 400 px: a flag, not a refusal
+    bad, flags, _ = C.check_walk([hand if i == 5 else f for i, f in enumerate(frames)], info, rig)
+    assert bad == [] and "come apart" in flags[0]
+
+
 def test_a_dark_red_shoe_is_not_taken_for_the_shadow(contact):
     """Burgundy is not one of the colours that move the backdrop off magenta, so a shoe of it is drawn on magenta: only what lies
     wholly at the floor goes, and a shoe reaches higher."""
@@ -227,6 +285,94 @@ def test_a_near_hand_sam_missed_goes_with_the_arm(contact):
     assert near_hand.sum() > 100
     assert (rig["masks"]["near_arm"] & near_hand).sum() >= 0.9 * near_hand.sum()
     assert not (rig["masks"]["body"] & near_hand).any()
+
+
+def _along(joints, side):
+    """How far along each pixel is from the elbow (0) to the wrist (1) of one arm."""
+    e, w = joints[f"{side}_elbow"], joints[f"{side}_wrist"]
+    return ((C.XX - e[0]) * (w[0] - e[0]) + (C.YY - e[1]) * (w[1] - e[1])) / ((w[0] - e[0]) ** 2 + (w[1] - e[1]) ** 2)
+
+
+def test_a_wristband_sam_put_in_neither_the_sleeve_nor_the_hand_goes_with_the_arm(contact):
+    """SenseNova's Imani (2026-12-03): SAM found her sleeve and her hand but not the wristband between them. Left with the body,
+    it hung in the air where the arm had been, and the hand came apart from the forearm."""
+    frame, joints, scores = contact
+    t = _along(joints, "r")
+    arm = C.build_rig(frame, joints, scores)["masks"]["near_arm"] & (np.asarray(frame)[..., 3] > 128)
+    band = arm & (t >= 0.8) & (t < 0.95)
+    sam = {"sleeve": [arm & (t < 0.8)], "hand": [arm & (t >= 0.95)], "trousers": []}
+    rig = C.build_rig(frame, joints, scores, sam=sam)
+    assert band.sum() > 100 and (rig["masks"]["near_arm"] & band).sum() == band.sum()
+    assert not (rig["masks"]["body"] & band).any()
+    walk = C.cutout_walk(frame, joints, scores, sam=sam, frames=12)
+    assert walk["ok"] and walk["flags"] == [] and walk["checks"]["loose_max_px"] <= C.MAX_LOOSE_PX
+
+
+def test_a_strip_of_the_body_beside_the_forearm_stays_with_the_body(contact):
+    """SenseNova's Orin, run 3 (2026-12-03): SAM's forearm took a strip of shadow beside his bag, a few pixels from the arm. It
+    swung with the arm and hung in the air behind the elbow, up to 60 px in 10 of 24 frames."""
+    frame, joints, scores = contact
+    alpha = np.asarray(frame)[..., 3] > 128
+    plain = C.build_rig(frame, joints, scores)["masks"]
+    arm = plain["near_arm"] & alpha
+    strip = C._grow(arm, 8) & ~C._grow(arm, 5) & plain["body"] & alpha & (_along(joints, "r") > 0.3) & (_along(joints, "r") < 0.6)
+    assert 40 < strip.sum() < 150 and len(C._pieces(strip)[1]) == 1
+    rig = C.build_rig(frame, joints, scores, sam={"forearm": [arm | strip], "trousers": []})
+    assert not (rig["masks"]["near_arm"] & strip).any() and (rig["masks"]["body"] & strip).sum() == strip.sum()
+    frames, info = C.render(rig, "normal", 12)
+    bad, flags, nums = C.check_walk(frames, info, rig)
+    assert bad == [] and flags == [] and nums["loose_max_px"] < 20
+
+
+def test_a_far_hand_without_its_sleeve_turns_at_the_cuff_not_the_elbow(contact):
+    """The far forearm turns about the elbow. When SAM gives the far arm only its hand (the sleeve stays with the body, as on
+    SenseNova's Imani), the hand turned about the elbow swings away from the cuff: it turns about its own top end instead."""
+    frame, joints, scores = contact
+    far = C.build_rig(frame, joints, scores)["masks"]["far_arm"] & (np.asarray(frame)[..., 3] > 128)
+    assert C.build_rig(frame, joints, scores)["geometry"]["far_pivot"] == joints["l_elbow"]   # a whole forearm: the elbow
+    sam = {"hand": [far & (_along(joints, "l") > 1.0)], "trousers": []}
+    rig = C.build_rig(frame, joints, scores, sam=sam)
+    assert C._dist(rig["geometry"]["far_pivot"], joints["l_wrist"]) < 0.2 * C._dist(joints["l_elbow"], joints["l_wrist"])
+    frames, info = C.render(rig, "normal", 12)
+    assert C.check_walk(frames, info, rig)[1] == []
+    rig["geometry"]["far_pivot"] = rig["geometry"]["far_elbow"]                   # as it was: the check sees the hand come apart
+    frames, info = C.render(rig, "normal", 12)
+    _, flags, nums = C.check_walk(frames, info, rig)
+    assert nums["loose_max_px"] > C.MAX_LOOSE_PX and "come apart" in flags[0]
+
+
+def test_a_whole_far_arm_swung_clear_of_the_body_turns_at_the_shoulder(contact):
+    """SenseNova's Lorraine, run 4 (2026-12-03): her far arm swung forward clear of the body, the whole sleeve from the
+    shoulder. Turned about the elbow, as a far forearm is, its top swung away from the shoulder and the arm hung in the air in
+    5 of 24 frames (1,971 px)."""
+    frame, joints, scores = contact
+    sh, el, wr = joints["l_shoulder"], joints["l_elbow"], joints["l_wrist"]
+    upper = C._dist(joints["r_shoulder"], joints["r_elbow"])
+    sleeve = frame.copy()
+    d = ImageDraw.Draw(sleeve)
+    width = int(0.28 * upper)
+    for a, b in ((sh, el), (el, wr)):
+        d.line([tuple(a), tuple(b)], fill=PALETTE["shirt"] + (255,), width=width)
+        d.ellipse([b[0] - width / 2, b[1] - width / 2, b[0] + width / 2, b[1] + width / 2], fill=PALETTE["shirt"] + (255,))
+    arm = (np.minimum(C._seg_dist(sh, el), C._seg_dist(el, wr)) < 0.2 * upper) & (np.asarray(sleeve)[..., 3] > 128)
+    assert C.build_rig(frame, joints, scores)["geometry"]["far_whole"] is False     # a forearm: the elbow, as before
+    rig = C.build_rig(sleeve, joints, scores, sam={"sleeve": [arm], "trousers": []})
+    assert rig["geometry"]["far_whole"] is True and C._dist(rig["geometry"]["far_pivot"], sh) < 0.3 * upper
+    frames, info = C.render(rig, "normal", 12)
+    bad, flags, nums = C.check_walk(frames, info, rig)
+    assert bad == [] and flags == [] and nums["loose_max_px"] < 20
+    rig["geometry"].update(far_whole=False, far_pivot=rig["geometry"]["far_elbow"])   # as it was: the arm comes off
+    frames, info = C.render(rig, "normal", 12)
+    bad, _, nums = C.check_walk(frames, info, rig)
+    assert nums["loose_max_px"] > C.WHOLE_PIECE_PX and "comes apart" in bad[0]
+
+
+def test_loose_px_counts_what_is_not_joined_to_the_largest_piece():
+    solid = np.zeros((40, 40), bool)
+    solid[5:30, 5:20] = True
+    solid[10:14, 25:30] = True                               # a piece apart, 4 x 5
+    solid[20:21, 20:25] = True                               # joined to the figure
+    assert C.loose_px(solid) == 20 and C.loose_px(np.zeros((5, 5), bool)) == 0
 
 
 def test_a_boot_with_a_heel_block_is_levelled_on_its_sole(contact):

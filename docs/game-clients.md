@@ -72,7 +72,7 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
 - **ComfyUI needs SDPose** to find the joints, and SAM 3.1 helps cut the pieces. Without SDPose the walk's step fails
   before its drawing is made, and says what is missing.
 - **A drawing it can't use is refused, with the reason**: a coat, robe or dress over the legs, a drawing that isn't
-  a side view, or SDPose unsure of a joint. The job's step fails with the reason; re-roll the step, or make the AI walk.
+  a side view, SDPose unsure of a joint, or a walk whose pieces come apart (a short skirt can). The job's step fails with the reason; re-roll the step, or make the AI walk.
 - **Changing the gait or the frames later** takes 5 to 20 seconds and no GPU: `POST /api/npcs/<id>/animations/walk_cutout/redraw`
   `{"gait": "brisk", "frames": 16}`. It is refused (409) while the character has work queued or running.
 - **Moving it in the game:** the clip's entry has `motion.distance_per_loop` (pixels at `motion.canvas`, 512) and

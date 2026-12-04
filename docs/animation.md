@@ -455,8 +455,10 @@ The cut-out walk from each first drawing, with Forge's code as it is now:
 | How much of the figure from the hips to mid-shin lies outside the legs and arms | 0.20 or less | Trousers in a side view up to 0.08 (0.15 facing the camera); a short skirt 0.38; gowns 0.23 and 0.39 |
 | The same from the knees to the feet | 0.20 or less | Trousers up to 0.09; gowns 0.31 to 0.64 |
 
-Two more measures are flags, not refusals: see-through gaps over 50 px inside the figure above the legs, and a planted
-foot that moves more than 2 px.
+The walk made from the pieces is checked too:
+- refused: a planted foot that moves more than 2 px, a leg stretched past its length, and a walk that comes apart (see
+  the next section);
+- flagged: see-through gaps over 50 px inside the figure above the legs, and pieces over 50 px left apart from it.
 
 - **Pixel art works.** The walk is animated at 512 px, and Forge's pixel export (128 px, one shared palette) makes the
   pixels afterwards. So the walk stays crisp and the cut edges don't show at game size. Brenna walks with all three
@@ -466,16 +468,94 @@ foot that moves more than 2 px.
 - **Tried and dropped: a skirt rule** that measured how full the space between the thighs is, below the crotch. Real side
   views have no such space, because the thighs overlap down to the knee, so it called jeans 81% full.
 - **Known limits:**
-  - A short, tight skirt can still pass, and is then cut into pieces (Qwen's Clara).
+  - A short skirt can pass the outfit checks (Qwen's Clara, and SenseNova's in the next section). When the pieces then
+    cut it apart the walk is refused, but a skirt cut a little less would pass with a flag.
   - At full size the seams show in a few frames: a small notch at the front of a bent knee, and at a vest's hem. They
     don't show at game size.
-  - SenseNova can change a character a little: Orin's grey hair came out dark, and he looks younger. The cut-out walk
-    keeps whatever the step drawing has.
+  - SenseNova can change a character a little: Orin's grey hair came out dark, and he looks younger, in every run of
+    the next section. The cut-out walk keeps whatever the step drawing has.
+
+### Seven characters through the app (2026-12-03)
+
+The five characters above, Orin, and Lorraine Malone each got a cut-out walk through Forge, as the page asks for one:
+right and left, Normal, 24 frames, standard quality, a fresh seed each time. Lorraine is chibi, a noir crook in a
+pinstripe suit and a fedora. Each run drew a new side view (Qwen-Image-Edit 2511) and a new step (SenseNova U1.6 Edit),
+then found new joints and pieces. Forge ran from a working copy with its own library, on the dev PC's ComfyUI.
+
+- **Time:** about 2 minutes a character, 12 to 14 minutes for all seven:
+  - the side view, 36 to 43 s;
+  - the step, 31 to 90 s (one to three seed tries);
+  - the joints, the pieces and the walk, 37 to 43 s.
+- **Four runs.** Each found a fault, which was fixed before the next run (below). Run 4's refused jobs were then
+  retried in the app with the fix, as the page's Retry button does: on the same drawings, with the code as it is now.
+
+| Character | Expected | Run 1 | Run 2 | Run 3 | Run 4 |
+|---|---|---|---|---|---|
+| Orin, fairy-tale | Walks | Walks | Walks, but slivers of the floor shadow come loose | Refused by the first limit (below); retried, walks with a 60 px strip flagged | Walks |
+| Imani, stylised 3D render | Walks | Walks, but her far wristband is left behind | Walks | Walks | Walks |
+| Osric, voxel art | Walks | Refused: SDPose unsure of the hip, shoulder, elbow and wrist | Walks | Walks | Walks, but the step drawing lost his hat |
+| Brenna, pixel art | Walks | Walks; an 82 px gap in 1 frame flagged | Walks | Walks; a 122 px gap in 1 frame flagged | Walks |
+| Lorraine, chibi | Walks | Walks | Walks; an 82 px gap in 1 frame flagged | Walks | Refused: her far arm comes off; retried, walks |
+| Clara, short ragged dress | Refused | Refused: not a step, and SDPose unsure of an ankle | Walks, cut apart (refused now) | Walks, flagged; her far leg comes off in one frame (refused now) | Refused: her legs come away from the dress |
+| Briar, long gown | Refused | Refused: the gown, not a step, SDPose unsure of the knees | Refused: the gown, not a step | Refused: the gown | Refused: the gown |
+
+**The faults, and what Forge does now:**
+
+1. **A wristband left behind** (Imani, run 1). SAM 3.1 found her far sleeve and her hand, but not the wristband between
+   them. Left with the body, it hung in the air where the arm had been: 310 to 1,040 px in 21 of 24 frames. A piece that
+   the arms cut off from the body, lying along a forearm or hand, now goes with that arm.
+2. **A far hand turned about the elbow** (the same drawing). With the wristband joined, the far arm was only the hand and
+   its cuff. Turned about the elbow, it swung away from the sleeve: 715 px in 3 frames. A far arm that starts below the
+   elbow now turns about the middle of its own top end, as the near arm does.
+3. **Slivers of the floor shadow** (Orin, run 2). The slanted ends of the shadow beside his boots, and a speck by a hand,
+   lay apart from the figure. The pieces they fell in carried them through the walk: 150 px loose in 23 of 24 frames.
+   Specks under 1% of the figure are now dropped with the shadow, before the cut.
+4. **A strip of shadow in the forearm** (Orin, run 3). SAM's forearm took a strip of shadow beside his bag, 4 px from
+   the arm. It swung with the arm and hung behind the elbow: up to 60 px in 10 of 24 frames. Pieces of an arm apart from
+   the rest of it, under 5% of the arm, now go back to the body. Detected again, the same drawing walks with no flags.
+5. **A whole far arm turned about the elbow** (Lorraine, run 4). Her far arm swung forward clear of the body, the whole
+   sleeve seen from the shoulder. Turned about the elbow, as a far forearm is, its top swung away from the shoulder:
+   1,971 px loose in 5 of 24 frames, and the walk was refused. A far arm that reaches the shoulder now turns about its
+   top end there, with the near arm's swing. Retried, her walk has no flags. Osric's far arm in run 4 is whole too, and
+   run 4's four walks made before this fix walk with no flags when detected again with it.
+
+The earlier checks missed the first four, because they measured only see-through gaps. Forge now also counts
+**loose pixels**: those of a frame not joined to the figure, beyond what the drawing itself has.
+- Over 50 px is a flag. Clean walks measure 0 to 3 px.
+- **A walk that comes apart is refused:** a quarter of its frames with gaps or loose pieces over 100 px, or one frame
+  over 1,000 px.
+  - Good walks measured up to 122 px in their worst frame, and never in more than 1 frame of 24.
+  - Clara's run 2 walk came apart in 20 of 24 frames, by 134 to 3,915 px.
+  - Her run 3 walk held together in 20 frames, but her far leg came off whole in one: 3,705 px.
+  - In run 4 her legs came away from the dress in all 24 frames, by up to 8,839 px.
+- Run 3 used a first limit of 50 px. It refused Orin for the 60 px strip, a walk that looks right at game size, so the
+  limit is now 100 px.
+
+**Every walk, measured:**
+- **The planted heel** was measured apart from Forge. Each frame was moved along by its share of the loop's distance, as
+  a game does. The measure followed the heel of a foot with its whole sole down, leaving out the landing and lift-off
+  frames.
+  - The heel stayed within 0.9 px for each whole stance in every walk, at 512 px. Orin's run 2 walk couldn't be
+    measured: the shadow's slivers lay on the floor line beside his boots.
+  - Forge's own measure said 0.2 to 0.95 px.
+  - One reading of 1.9 px (Lorraine, run 3) came from the boot's lowest row rising 1 px mid-stance. At a fixed height
+    her heel moved 0.4 px.
+- **The gaps over the 50 px flag** were all slits between an arm and the body, in a single frame: Brenna 82 and 122 px,
+  Lorraine 82 px. They are flagged, not refused. At game size they are 1 or 2 px wide.
+
+**What SenseNova changes:** Qwen's side views kept every character. The step drawings changed three of them:
+- Orin's grey hair came out dark, and he looked younger, in all four runs; in run 1 his glasses turned red;
+- Imani's skin came out lighter in run 1;
+- Osric lost his cowboy hat in run 4, and his purple trousers came out blue.
+
+Brenna, Lorraine, Clara and Briar were kept. The step's prompt asks to keep the face, hair, skin tone and clothing,
+but doesn't say what they are (grey hair, a man of 56).
 
 ## Not yet verified
 
-- The cut-out walk through the whole app on more than one character. Orin went through a whole job; the fifteen drawings
-  above were cut by the same code from their saved joints and SAM masks.
+- The cut-out walk in the styles the seven characters above don't cover, such as anime, comic ink, watercolor and manga.
+- The cut-out walk with its step drawn by Qwen or Ming, as it is on a card without the 19 GB SenseNova needs. Their
+  drawings were only cut from their saved joints and SAM masks (the fifteen above), not drawn through a job.
 - SenseNova's AI walk in the styles of rounds 1 to 5. The table of which styles keep the puppet was measured with
   Mage-Flow, and SenseNova now draws walks by default where it is set up.
 

@@ -56,6 +56,13 @@ MAX_OUTSIDE = 0.20         # the share of the figure from the hips to mid-shin o
                            # knees to the feet (the feet counted as legs): trousers up to 0.09, gowns 0.31-0.64
 MAX_GAP_PX = 50            # see-through pixels inside the figure above the legs that are worth a flag
 MAX_SLIDE_PX = 2.0         # a planted foot moving more than this is a fault in the rig, not the drawing
+MAX_LOOSE_PX = 50          # pixels of a frame apart from the figure, beyond the drawing's own, that are worth a flag
+#                            (clean walks measured 0-3 px; SenseNova's Imani, with her wristband left behind, 310-1,040)
+APART_PX = 100             # a frame with see-through gaps or loose pieces over this has come apart; a walk with this
+MAX_APART_SHARE = 0.25     # share of its frames come apart is refused. Good walks measured up to 122 px, in 1 frame of 24;
+#                            a short ragged skirt cut into pieces 134 to 3,915 px, in 20 of 24 frames (9 of 12, 28 of 32)
+WHOLE_PIECE_PX = 1000      # one frame this far apart has lost a whole piece, and is refused alone: the same skirt drawn
+#                            again kept together in 20 frames, but its far leg came off whole in one (3,705 px)
 
 YY, XX = np.mgrid[0:CANVAS, 0:CANVAS].astype(np.float32)
 
@@ -116,8 +123,8 @@ def _box(a, r):
     return c[2 * r + 1:, 2 * r + 1:] - c[:-2 * r - 1, 2 * r + 1:] - c[2 * r + 1:, :-2 * r - 1] + c[:-2 * r - 1, :-2 * r - 1]
 
 
-def _largest(mask, smallest=60):
-    """The mask without the small pieces cut off from it (the leftover edge of a hand, say)."""
+def _pieces(mask):
+    """The mask's 4-connected pieces: (labels, 1 for the first piece and so on, 0 outside the mask; the size of each)."""
     lab = np.zeros(mask.shape, np.int32)
     sizes = []
     for y, x in zip(*np.where(mask)):
@@ -134,7 +141,52 @@ def _largest(mask, smallest=60):
                 if 0 <= ny < mask.shape[0] and 0 <= nx < mask.shape[1] and mask[ny, nx] and not lab[ny, nx]:
                     lab[ny, nx] = n
                     stack.append((ny, nx))
+    return lab, sizes
+
+
+def _largest(mask, smallest=60):
+    """The mask without the small pieces cut off from it (the leftover edge of a hand, say)."""
+    lab, sizes = _pieces(mask)
     return np.isin(lab, [i + 1 for i, n in enumerate(sizes) if n >= smallest])
+
+
+def loose_px(solid):
+    """The pixels of a figure not joined to its largest piece: a piece of the drawing left hanging in the air."""
+    _, sizes = _pieces(solid)
+    return sum(sizes) - max(sizes) if sizes else 0
+
+
+def _loose_to_arms(body, near_arm, far_arm, near_lower, far_lower):
+    """A piece of the body that the arms cut off from the rest, lying along a forearm or hand, goes with that arm. SAM 3.1
+    may find a sleeve and a hand but not the wristband between them (SenseNova's Imani): left with the body, the wristband
+    hung in the air where the arm had been, and the hand came apart from the forearm. `near_lower` and `far_lower` are each
+    arm's forearm and hand zone: a piece elsewhere (a head the shoulder touches) stays with the body."""
+    lab, sizes = _pieces(body)
+    if len(sizes) < 2:
+        return body, near_arm, far_arm
+    trunk = int(np.argmax(sizes)) + 1
+    body, near_arm, far_arm = body.copy(), near_arm.copy(), far_arm.copy()
+    for n in range(1, len(sizes) + 1):
+        if n == trunk:
+            continue
+        piece = lab == n
+        for arm, zone in ((near_arm, near_lower), (far_arm, far_lower)):
+            if (piece & _grow(arm, 2)).any() and (piece & zone).sum() * 2 >= sizes[n - 1]:
+                arm |= piece
+                body &= ~piece
+                break
+    return body, near_arm, far_arm
+
+
+def _strays_to_body(body, arm, share=0.05):
+    """Small pieces of an arm apart from the rest of it go back to the body, after _loose_to_arms has joined a hand to its
+    forearm. SAM's forearm on SenseNova's Orin took a strip of shadow beside his bag, 4 px from the arm (59 px, 2% of the
+    arm): it swung with the arm and hung in the air behind the elbow in 10 of 24 frames. A hand cut off at a wristband is far bigger."""
+    lab, sizes = _pieces(arm)
+    if len(sizes) < 2:
+        return body, arm
+    strays = np.isin(lab, [n + 1 for n, size in enumerate(sizes) if size < share * max(sizes)])
+    return body | strays, arm & ~strays
 
 
 def _figure_box(solid):
@@ -321,7 +373,9 @@ def drop_floor_shadow(frame, key="magenta"):
     too dark for the backdrop's colour test: thin flat strokes of the backdrop's colour at the soles (on SenseNova's Orin, dark
     magenta under both boots, 7 and 9 px high). Left in, the feet would carry them as dark sticks. `key` is the backdrop the
     drawing was made on (prompts.pick_key), whose colour a character is not described as wearing. Only a stroke that lies
-    wholly in the bottom 5% of the figure goes: a dark red shoe reaches higher and stays. Returns (frame, pixels removed)."""
+    wholly in the bottom 5% of the figure goes: a dark red shoe reaches higher and stays. Scraps apart from the figure, under
+    1% of its size, go too: the slanted ends of such a shadow beside the boots and a speck by a hand (SenseNova's Orin, 61 to
+    84 px each), which the piece they lie in would carry through the walk. Returns (frame, pixels removed)."""
     arr = np.asarray(frame.convert("RGBA")).copy()
     rgb = arr[..., :3].astype(np.int32)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
@@ -343,6 +397,12 @@ def drop_floor_shadow(frame, key="magenta"):
         if ys.min() > top + 1 and len(ys) < 12:              # and the specks it leaves, which a foot would carry too
             drop[ys, xs] = True
             arr[ys, xs, 3] = 0
+    lab, sizes = _pieces(arr[..., 3] > 128)
+    if len(sizes) > 1:
+        scraps = np.isin(lab, [n + 1 for n, size in enumerate(sizes) if size < 0.01 * max(sizes)])
+        scraps = _grow(scraps, 1) & (scraps | (arr[..., 3] <= 128))       # with its soft edge
+        drop |= scraps
+        arr[scraps, 3] = 0
     return Image.fromarray(arr, "RGBA"), int(drop.sum())
 
 
@@ -425,7 +485,31 @@ def build_rig(frame, joints, scores=None, sam=None):
     # the body: everything above the legs that is not an arm
     lower = ((leg | trousers) & (YY > hip[1] + 0.12 * thigh)) | (YY > min(knee[1], f_knee[1]) - 10)
     body = _largest(alpha & ~lower & ~near_arm & ~far_arm)
+    near_lower = np.minimum(_seg_dist(elbow, wrist), _seg_dist(wrist, hand_end(elbow, wrist))) < 0.32 * upper
+    body, near_arm, far_arm = _loose_to_arms(body, near_arm, far_arm, near_lower, far_bone < 0.32 * upper)
+    body, near_arm = _strays_to_body(body, near_arm)
+    body, far_arm = _strays_to_body(body, far_arm)
     hidden = _hidden_under(near_arm, body, "back") | _hidden_under(far_arm, body, "front")
+    # the far forearm turns about the elbow, its upper arm hidden behind the body. A far-arm piece that starts below the elbow
+    # (only the hand, the sleeve left on the body: SenseNova's Imani) turns about the middle of its own top end instead, or the
+    # hand swings away from the cuff. A whole far arm, swung forward clear of the body from the shoulder (SenseNova's Lorraine),
+    # turns about its top end at the shoulder with the near arm's swing, or its top swings away from the shoulder
+    far_pivot, far_whole = f_elbow, False
+    forearm = _dist(f_elbow, f_wrist)
+    f_shoulder = tuple(float(v) for v in joints.get(f"{fa}_shoulder", f_elbow))
+    f_upper = _dist(f_shoulder, f_elbow)
+    if far_arm.any() and forearm > 1:
+        f_axis = ((f_wrist[0] - f_elbow[0]) / forearm, (f_wrist[1] - f_elbow[1]) / forearm)
+        f_depth = (XX - f_elbow[0]) * f_axis[0] + (YY - f_elbow[1]) * f_axis[1]
+        start = float(f_depth[far_arm].min())
+        if start > 0.25 * forearm:
+            top = far_arm & (f_depth < start + 0.15 * forearm)
+            far_pivot = (float(XX[top].mean()), float(YY[top].mean()))
+        elif f_upper > 5 and (far_arm & (np.hypot(XX - f_shoulder[0], YY - f_shoulder[1]) < 0.35 * f_upper)).any():
+            u_axis = ((f_elbow[0] - f_shoulder[0]) / f_upper, (f_elbow[1] - f_shoulder[1]) / f_upper)
+            u_depth = (XX - f_shoulder[0]) * u_axis[0] + (YY - f_shoulder[1]) * u_axis[1]
+            top = far_arm & (u_depth < float(u_depth[far_arm].min()) + 0.22 * f_upper)
+            far_pivot, far_whole = (float(XX[top].mean()), float(YY[top].mean())), True
 
     # the sole, levelled: the angle that turns the drawn boot flat, then the flat part's back and front ends
     pitch = -math.atan2(toe_k[1] - heel_k[1], toe_k[0] - heel_k[0])
@@ -454,11 +538,14 @@ def build_rig(frame, joints, scores=None, sam=None):
 
     geometry = dict(version=1, sides=[nl, fl, na, fa], hip=hip, knee=knee, ankle=ankle, far_hip=f_hip, far_knee=f_knee,
                     far_ankle=f_ankle, thigh=thigh, shin=shin, upper=upper, shoulder=pivot, sdpose_shoulder=shoulder,
-                    elbow=elbow, wrist=wrist, far_elbow=f_elbow, far_wrist=f_wrist, pitch=pitch, sole=sole, heel=heel,
+                    elbow=elbow, wrist=wrist, far_elbow=f_elbow, far_wrist=f_wrist, far_pivot=far_pivot,
+                    far_whole=far_whole, pitch=pitch, sole=sole, heel=heel,
                     toe=toe, scores={k: round(float(v), 3) for k, v in (scores or {}).items()}, fringe=fringe,
                     feet={"near": [heel_k, toe_k], "far": [f_heel, f_toe]},
                     # holes the drawing itself has above the legs (between a quiver's arrows, say): not gaps the pieces opened
-                    holes_px=int((enclosed(alpha) & (YY < hip[1] + 0.25 * thigh)).sum()))
+                    holes_px=int((enclosed(alpha) & (YY < hip[1] + 0.25 * thigh)).sum()),
+                    # and the pieces it already has apart from the figure: not pieces the walk left behind
+                    loose_px=loose_px(alpha))
     masks = dict(leg=leg, thigh=thigh_m, shin=shin_m, foot=foot, near_arm=near_arm, far_arm=far_arm, body=body, hidden=hidden)
     return _with_layers(frame, geometry, masks)
 
@@ -510,6 +597,8 @@ def load_rig(frame, geometry_json, masks_png):
     for key in ("hip", "knee", "ankle", "far_hip", "far_knee", "far_ankle", "shoulder", "sdpose_shoulder", "elbow", "wrist",
                 "far_elbow", "far_wrist", "heel", "toe"):
         geometry[key] = tuple(geometry[key])
+    geometry["far_pivot"] = tuple(geometry.get("far_pivot") or geometry["far_elbow"])     # (pieces saved before it: the elbow)
+    geometry.setdefault("far_whole", False)
     geometry["sole"] = [tuple(p) for p in geometry["sole"]]
     bits = np.asarray(Image.open(io.BytesIO(masks_png)).convert("L"))
     masks = {name: (bits >> i & 1).astype(bool) for i, name in enumerate(MASK_BITS)}
@@ -680,9 +769,10 @@ def render(rig, gait="normal", frames=24):
                 xs = np.where((np.asarray(foot_layer)[..., 3] > 128).any(0))[0]
                 foot_track.append((ph, float(xs.min()) + f * D / frames if len(xs) else None))
         swing = math.cos(2 * math.pi * (phase - 0.035))
-        fe = _rotate((gm["far_elbow"][0] - hip0[0], gm["far_elbow"][1] - hip0[1]), lean)
-        canvas.alpha_composite(_move(rig["far_arm"], gm["far_elbow"], (hip[0] + fe[0], hip[1] + fe[1]),
-                                     lean + math.radians(12 - 18 * G["arm"] * swing)))
+        far_pivot = gm.get("far_pivot", gm["far_elbow"])
+        fe = _rotate((far_pivot[0] - hip0[0], far_pivot[1] - hip0[1]), lean)
+        far_turn = 4 - 13 * G["arm"] * swing if gm.get("far_whole") else 12 - 18 * G["arm"] * swing   # (the near arm's, mirrored)
+        canvas.alpha_composite(_move(rig["far_arm"], far_pivot, (hip[0] + fe[0], hip[1] + fe[1]), lean + math.radians(far_turn)))
         canvas.alpha_composite(_move(rig["body"], hip0, hip, lean))
         sx, sy = _rotate((gm["shoulder"][0] - hip0[0], gm["shoulder"][1] - hip0[1]), lean)
         canvas.alpha_composite(_move(rig["near_arm"], gm["shoulder"], (hip[0] + sx, hip[1] + sy),
@@ -696,19 +786,32 @@ def render(rig, gait="normal", frames=24):
 
 def check_walk(frames, info, rig):
     """Faults of the rendered walk: (reasons to refuse, flags worth a look, numbers). A planted foot that slides or a stretched
-    leg is a fault of the rig; see-through gaps are flagged with their size."""
+    leg is a fault of the rig; see-through gaps and pieces left hanging in the air are flagged with their size."""
     gm = rig["geometry"]
     seam = YY < gm["hip"][1] + 0.25 * gm["thigh"]          # above the crotch: the space between the legs is real background
-    gaps = [max(0, int((enclosed(np.asarray(f)[..., 3] > 128) & seam).sum()) - gm.get("holes_px", 0)) for f in frames]
-    nums = dict(gaps_max_px=max(gaps), frames_with_gaps=sum(g > 20 for g in gaps), foot_slide_px=info["foot_slide_px"],
-                max_overreach_px=info["max_overreach_px"])
+    solids = [np.asarray(f)[..., 3] > 128 for f in frames]
+    gaps = [max(0, int((enclosed(s) & seam).sum()) - gm.get("holes_px", 0)) for s in solids]
+    loose = [max(0, loose_px(s) - gm.get("loose_px", 0)) for s in solids]
+    nums = dict(gaps_max_px=max(gaps), frames_with_gaps=sum(g > 20 for g in gaps), loose_max_px=max(loose),
+                frames_with_loose=sum(n > 20 for n in loose), foot_slide_px=info["foot_slide_px"],
+                max_overreach_px=info["max_overreach_px"],
+                frames_apart=sum(max(g, n) > APART_PX for g, n in zip(gaps, loose)))
     reasons, flags = [], []
     if info["foot_slide_px"] is None or info["foot_slide_px"] > MAX_SLIDE_PX:
         reasons.append(f"the standing foot slides ({info['foot_slide_px']} px)")
     if info["max_overreach_px"] > 1.0:
         reasons.append(f"a leg is stretched {info['max_overreach_px']} px past its length")
+    if (nums["frames_apart"] >= MAX_APART_SHARE * len(frames)
+            or max(nums["gaps_max_px"], nums["loose_max_px"]) > WHOLE_PIECE_PX):
+        # a short skirt SAM took for trousers passes the outfit rules, then the pieces cut it apart (SenseNova's Clara, 2026-12-03)
+        reasons.append(f"the walk comes apart in {nums['frames_apart']} of {len(frames)} frames (see-through gaps up to "
+                       f"{nums['gaps_max_px']} px, loose pieces up to {nums['loose_max_px']} px), as a short skirt or loose "
+                       "cloth that the pieces cannot follow does")
     if nums["gaps_max_px"] > MAX_GAP_PX:
         flags.append(f"see-through gaps inside the figure, up to {nums['gaps_max_px']} px in {nums['frames_with_gaps']} of "
+                     f"{len(frames)} frames")
+    if nums["loose_max_px"] > MAX_LOOSE_PX:
+        flags.append(f"pieces of the figure come apart from it, up to {nums['loose_max_px']} px in {nums['frames_with_loose']} of "
                      f"{len(frames)} frames")
     return reasons, flags, nums
 
