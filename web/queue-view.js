@@ -10,7 +10,8 @@ function setHidden(value) {
   try { localStorage.setItem(HIDDEN_KEY, value ? '1' : '0'); } catch { /* ignore */ }
 }
 
-export function createQueueController({ openNpc, openScene, onSceneJobChange, openItem, onItemJobChange, onNpcJobChange, renderGallery, refreshLibrary }) {
+export function createQueueController({ openNpc, openScene, onSceneJobChange, openItem, onItemJobChange, onNpcJobChange, renderGallery, refreshLibrary,
+  setupForMissing }) {
   function afterSubmit(result) {
     for (const job of result.jobs) {
       S.jobs = S.jobs.filter(existing => existing.id !== job.id).concat(job);
@@ -52,7 +53,10 @@ export function createQueueController({ openNpc, openScene, onSceneJobChange, op
       job.steps.find(step => step.note) ? h('div', { class: 'hint' }, job.steps.find(step => step.note).note) : null,
       current?.detail?.includes('Ask Voice Lab to free the GPU') ? btn('Ask Voice Lab to free the GPU', '',
         safe(async () => toast((await api('POST', '/api/gpu/free-voice-lab')).message)), { cls: 'small' }) : null,
-      job.error ? h('div', { class: 'err' }, job.error) : null));
+      job.error ? h('div', { class: 'err' }, job.error) : null,
+      // a picture that failed for missing model files: Set up ComfyUI, with the part that puts them in ticked
+      job.status === 'error' && job.code === 'no_model' && setupForMissing
+        ? btn('Set up ComfyUI…', 'download', safe(() => setupForMissing(job.error || '')), { cls: 'small' }) : null));
   }
 
   function renderQueue() {

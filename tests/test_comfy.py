@@ -369,3 +369,85 @@ def test_health_bounds_its_first_probe_so_a_caller_that_must_answer_quickly_can(
     assert client.health(timeout=1.0)["online"] is False
     assert client.health()["online"] is False
     assert asked == [("/system_stats", 1.0), ("/system_stats", 5)]           # the default stays as it was
+
+
+# ---- a job ComfyUI will never finish ------------------------------------------------------------------------------------------
+
+def routed_client(monkeypatch, queue, log=None, history=None):
+    """A client whose /history/p1 says 'not yet' (or `history`), whose /queue is `queue` and whose log is `log` (an exception:
+    no log endpoint); the clock moves only when it sleeps."""
+    clock, asked = SilentClock(), []
+    monkeypatch.setattr(comfy_mod.time, "time", clock.time)
+    monkeypatch.setattr(comfy_mod.time, "sleep", clock.sleep)
+    client = Comfy("http://127.0.0.1:9")
+
+    def get_json(path, timeout=30):
+        asked.append(path)
+        if path.startswith("/history/"):
+            return (history or (lambda: {}))()
+        if path == "/queue":
+            return queue() if callable(queue) else queue
+        if path == "/internal/logs/raw":
+            if isinstance(log, Exception) or log is None:
+                raise log or comfy_mod.ComfyError("GET /internal/logs/raw -> HTTP 404")
+            return {"entries": [{"t": "2026-12-04T23:30:20", "m": line} for line in log]}
+        raise AssertionError(path)
+
+    client.get_json = get_json
+    client.asked = asked
+    return client, clock
+
+
+RUNNING = {"queue_running": [[0, "p1", {}, {}, []]], "queue_pending": []}
+CRASH = ["RuntimeError: NATTEN failure: CUDA runtime error: no kernel image is available for execution on the device at: 176\n",
+         "Exception in thread Thread-1 (prompt_worker):\n", "Traceback (most recent call last):\n"]
+
+
+def test_a_dead_prompt_worker_ends_the_wait_within_seconds_not_the_hour(monkeypatch):
+    """The RTX 5070 test (2026-12-04): ComfyUI's worker thread died, the queue kept listing the prompt as running, and the
+    3D job waited for its hour."""
+    client, clock = routed_client(monkeypatch, RUNNING, log=["got prompt\n"] + CRASH)
+    with pytest.raises(comfy_mod.ComfyError, match="worker stopped with an error") as caught:
+        client.wait("p1", timeout=3600)
+    assert clock.now - 1000.0 < 3 * comfy_mod.LIVENESS_SECONDS and "Restart ComfyUI" in str(caught.value)
+
+
+def test_a_long_job_in_a_live_worker_waits_and_finishes(monkeypatch):
+    polls = []
+
+    def history():
+        polls.append(1)
+        return DONE if len(polls) > 600 else {}                       # ten minutes of 'not yet'
+    client, clock = routed_client(monkeypatch, RUNNING, log=["got prompt\n", "100%|##########| 25/25\n"], history=history)
+    assert client.wait("p1", timeout=3600) is DONE["p1"]
+    assert client.asked.count("/queue") >= 50
+
+
+def test_a_comfyui_without_a_log_endpoint_is_waited_for_as_before(monkeypatch):
+    polls = []
+
+    def history():
+        polls.append(1)
+        return DONE if len(polls) > 100 else {}
+    client, _clock = routed_client(monkeypatch, RUNNING, log=None, history=history)
+    assert client.wait("p1", timeout=3600) is DONE["p1"]
+    assert client.asked.count("/internal/logs/raw") == 1                # asked once, then not again
+
+
+def test_a_prompt_that_is_in_no_list_twice_running_is_given_up(monkeypatch):
+    client, clock = routed_client(monkeypatch, {"queue_running": [], "queue_pending": []})
+    with pytest.raises(comfy_mod.ComfyError, match="no longer has this job"):
+        client.wait("p1", timeout=3600)
+    assert clock.now - 1000.0 < 4 * comfy_mod.LIVENESS_SECONDS
+
+
+def test_a_prompt_missing_from_the_lists_once_is_not_blamed(monkeypatch):
+    """It can finish between the history poll and the queue poll: one miss is not enough."""
+    answers = iter([{"queue_running": [], "queue_pending": []}] + [RUNNING] * 1000)
+    polls = []
+
+    def history():
+        polls.append(1)
+        return DONE if len(polls) > 60 else {}
+    client, _clock = routed_client(monkeypatch, lambda: next(answers), log=["fine\n"], history=history)
+    assert client.wait("p1", timeout=3600) is DONE["p1"]

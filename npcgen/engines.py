@@ -593,6 +593,19 @@ def _resized(png, size):
     return out.getvalue()
 
 
+def _fallback_ready(comfy, graph, note, error):
+    """Before MOSS-Image draws in place of an engine that could not: its own files. Without them ComfyUI refused the fallback's
+    graph for missing weights, and the first engine's reason was lost (the laptop test, 2026-12-04); now both are said, with the
+    first one's code. A ComfyUI that cannot say which files it has is left to answer the graph itself."""
+    try:
+        lacking = [f"{folder}/{name}" for folder, name in required_files(graph) if name not in _installed(comfy, folder, fresh=True)]
+    except ComfyError:
+        return
+    if lacking:
+        raise _wrapped(f"{note.rstrip('.')}. MOSS-Image could not draw it in its place either: ComfyUI is missing "
+                       + ", ".join(lacking) + ".", error) from None
+
+
 # ---- the two entry points every step uses ------------------------------------------------------------------------------------------
 def _built_in_image(comfy, prompt, negative, width, height, seed, cancel):
     """The built-in engine (MOSS-Image), with its own tuned steps and cfg rather than the caller's. Its label goes with the
@@ -608,7 +621,8 @@ def image(comfy, engine_id, prompt, negative, width, height, seed, steps, cfg, c
     if spec and "build" in spec:
         try:
             if missing_files(comfy, spec):
-                raise EngineError("ComfyUI is missing " + ", ".join(missing_files(comfy, spec, fresh=True)), code="no_model")
+                raise EngineError("ComfyUI is missing " + ", ".join(missing_files(comfy, spec, fresh=True)) + "."
+                                  + hardware.small_card_note(), code="no_model")
             w, h = _capped((width, height))
             png = _run_big(comfy, spec, spec["build"](prompt, w, h, seed, spec["steps"]), cancel)
             return _resized(png, (width, height)), {"engine": spec["label"]}
@@ -617,6 +631,7 @@ def image(comfy, engine_id, prompt, negative, width, height, seed, steps, cfg, c
             if refused:
                 raise refused from None
             note = f"{spec['label']} could not draw it: {e}"
+            _fallback_ready(comfy, t2i_graph(comfy.models, prompt, negative, width, height, seed), note, e)
         png, meta = _built_in_image(comfy, prompt, negative, width, height, seed, cancel)
         return png, {**meta, "engine_note": note}
     _leave_big_engine(comfy)
@@ -640,7 +655,8 @@ def edit(comfy, engine_id, refs, prompt, seed, steps, cfg, megapixels=1.0, size=
             if len(refs) > spec["max_refs"]:
                 raise EngineError(f"it takes at most {spec['max_refs']} reference pictures, and this needs {len(refs)}")
             if missing_files(comfy, spec):
-                raise EngineError("ComfyUI is missing " + ", ".join(missing_files(comfy, spec, fresh=True)), code="no_model")
+                raise EngineError("ComfyUI is missing " + ", ".join(missing_files(comfy, spec, fresh=True)) + "."
+                                  + hardware.small_card_note(), code="no_model")
             target = tuple(size) if size is not None else (scaled_size(like, megapixels) if like else None)
             graph = spec["build"](refs, prompt, negative, seed, spec["steps"], size=_capped(target) if target else None,
                                   megapixels=megapixels)
@@ -651,6 +667,8 @@ def edit(comfy, engine_id, refs, prompt, seed, steps, cfg, megapixels=1.0, size=
             if refused:
                 raise refused from None
             note = f"{spec['label']} could not draw it: {e}"
+            _fallback_ready(comfy, edit_graph(comfy.models, refs, prompt, seed, megapixels=megapixels, size=size, negative=negative),
+                            note, e)
         png, meta = _built_in_edit(comfy, refs, prompt, seed, cfg, megapixels, size, negative, cancel)
         return png, {**meta, "engine_note": note}
     _leave_big_engine(comfy)

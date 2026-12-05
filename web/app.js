@@ -170,7 +170,8 @@ function yourPcBox() {
     .filter(Boolean).join(', ');
   const tierWords = { 16: 'about 16 GB', 24: 'about 24 GB', 32: '32 GB' };
   const headline = !pc.tier ? 'Start ComfyUI to see which pictures this PC can make. Everything listed below works without it.'
-    : pc.tier === 'none' ? `${card || 'This graphics card'}: too small for pictures, which need a card of about 16 GB. Everything listed below works without one.`
+    : pc.tier === 'none' && pc.small_card ? `${card || 'This graphics card'}: smaller than the cards pictures were measured on (16, 24 and 32 GB), so NPC Forge picks no picture model for it. Everything listed below works. To try pictures anyway, choose an image model below and put it in with Set up ComfyUI: it may be slow, or run out of memory.`
+    : pc.tier === 'none' ? `${card || 'This PC'}: no graphics card ComfyUI can draw on. Pictures need one of about 16 GB. Everything listed below works without one.`
     : `${card}: the ${tierWords[pc.tier]} tier.`;
   const chosen = pc.defaults || {};
   const names = [chosen.image_model && label('image', chosen.image_model), chosen.edit_model && label('edit', chosen.edit_model)].filter(Boolean);
@@ -799,15 +800,35 @@ function versionsList(npc, slot, title, meta, versions, saved) {
     })));
 }
 
-async function addPortrait() {
-  const option = S.recipe.options.image_model;
-  const engine = `image:${option && option !== 'auto' ? option : S.cfg.defaults.options.image_model || 'zimage'}`;
+/** The Set up ComfyUI part that puts in an engine: MOSS-Image's is "moss" (it draws and edits), the others "image:<id>" or
+ * "edit:<id>". Before 1.3.1 Add a portrait looked for "image:moss", found nothing and went ahead without the files. */
+const setupPartOf = (kind, id) => (id === 'moss' ? 'moss' : `${kind}:${id}`);
+
+/** Whether the engine that will draw a picture is there: ComfyUI running and the engine's files in place (its Set up ComfyUI
+ * part, or for an engine with no part, what /api/health says it lacks). When not, Set up ComfyUI opens with that part ticked. */
+async function engineReady(kind, option) {
+  const key = kind === 'image' ? 'image_model' : 'edit_model';
+  const id = option && option !== 'auto' ? option : S.cfg.defaults.options[key] || 'moss';
   const setup = await api('GET', '/api/comfy-setup');
-  const part = setup.parts.find(item => item.id === engine);
-  if (setup.comfy.how === 'running' && (!part || part.ready)) {
+  const part = setup.parts.find(item => item.id === setupPartOf(kind, id));
+  const lacking = part ? !part.ready : (S.health?.engines_missing?.[id] || []).length > 0;
+  if (setup.comfy.how === 'running' && !lacking) return true;
+  await openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
+  return false;
+}
+
+/** Set up ComfyUI for a job that failed for missing files (code no_model): the part whose missing files the message names. */
+async function setupForMissing(message) {
+  const setup = await api('GET', '/api/comfy-setup');
+  const part = setup.parts.find(item => !item.ready && item.files.some(f => f.state !== 'ready' && message.includes(`${f.folder}/${f.name}`)));
+  return openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
+}
+
+async function addPortrait() {
+  // A character with a photo gets its portrait from the edit engine (npcgen/jobs.py), so that is the one to check.
+  const kind = S.pendingPhoto || S.draft?.assets?.source_photo ? 'edit' : 'image';
+  if (await engineReady(kind, S.recipe.options[kind === 'image' ? 'image_model' : 'edit_model']))
     return generateDraft({ portrait: true, sprite: false, expressions: [] });
-  }
-  return openComfySetup({ onChange: refreshHealth, portrait: part?.id || 'image:zimage', status: setup });
 }
 
 function assetTile({ cls, title, kind, key, meta, busy, checker }) {
@@ -2103,7 +2124,7 @@ const { openAdvanced, presetLocks, presetCount, clearPresets } = createAdvanced(
 const { refreshLibrary, renderLibrary, openNpc } = createLibraryController({ renderTabs, updateHead, importCast, generateSelected, render,
   voiceBatch: ids => openVoiceBatch(ids), voiceReview: () => openVoiceReview(),
   createSceneFromPack: pack => sceneController.createFromPack(pack) });
-const { afterSubmit, renderQueue, startPolling } = createQueueController({ openNpc, renderGallery, refreshLibrary,
+const { afterSubmit, renderQueue, startPolling } = createQueueController({ openNpc, renderGallery, refreshLibrary, setupForMissing,
   openScene: id => sceneController.load(id), onSceneJobChange: job => sceneController.onJobChange(job),
   openItem: id => itemController.load(id), onItemJobChange: job => itemController.onJobChange(job),
   onNpcJobChange: job => voiceWorkspace.onJobChange(job) });

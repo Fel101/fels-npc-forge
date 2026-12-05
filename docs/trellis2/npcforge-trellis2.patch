@@ -1,0 +1,318 @@
+From 367302a5b2bd496ecdf9790e10730225c7f0f66f Mon Sep 17 00:00:00 2001
+From: Fel101 <36520656+Fel101@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:54:17 -0500
+Subject: [PATCH] NPC Forge's edits for AMD and RTX 50 cards
+
+- sparse_backend "sdpa": PyTorch's own attention for the sparse windowed and full attention, for cards without FlashAttention or xformers
+- NAF loads without clashing with other packs' src modules
+- NAF uses PyTorch neighborhood attention on ROCm, and on NVIDIA cards the installed NATTEN has no kernels for (RTX 50)
+---
+ nodes.py                                      |   2 +-
+ .../modules/sparse/attention/windowed_attn.py |  25 +++
+ trellis2/modules/sparse/config.py             |   4 +-
+ .../mixins/image_conditioned_proj.py          |  16 +-
+ trellis2/utils/naf_compat.py                  | 174 ++++++++++++++++++
+ 5 files changed, 206 insertions(+), 15 deletions(-)
+ create mode 100644 trellis2/utils/naf_compat.py
+
+diff --git a/nodes.py b/nodes.py
+index 09e3c8c..82c601f 100644
+--- a/nodes.py
++++ b/nodes.py
+@@ -359,7 +359,7 @@ class Trellis2LoadModel:
+                 "low_vram": ("BOOLEAN",{"default":True}),
+                 "keep_models_loaded": ("BOOLEAN", {"default":True}),
+                 "conv_backend": (["spconv","torchsparse","flex_gemm"],{"default":"flex_gemm"}),
+-                "sparse_backend": (["xformers","flash_attn"],{"default":"flash_attn"}),
++                "sparse_backend": (["xformers","flash_attn","sdpa"],{"default":"flash_attn"}),
+                 "use_reconviagen": ("BOOLEAN",{"default":False}),
+                 "pixal3d_multiview": ("BOOLEAN",{"default":False,"tooltip":"Pixal3D only: load the multi-view denoisers (pipeline_mv.json / ckpts/*_mv) instead of the single-view ones"}),
+                 #"naf_chunk_size":(["None","144","208","272","336","400","464","528","592","656","720","784","848","912","976","1024"],{"default":"None"}),
+diff --git a/trellis2/modules/sparse/attention/windowed_attn.py b/trellis2/modules/sparse/attention/windowed_attn.py
+index 0430788..52ab70a 100644
+--- a/trellis2/modules/sparse/attention/windowed_attn.py
++++ b/trellis2/modules/sparse/attention/windowed_attn.py
+@@ -11,6 +11,23 @@ __all__ = [
+ ]
+ 
+ 
++def _sdpa_varlen(q, k, v, q_seq_lens, kv_seq_lens):
++    outputs = []
++    q_offset = 0
++    kv_offset = 0
++    for q_len, kv_len in zip(q_seq_lens.tolist(), kv_seq_lens.tolist()):
++        q_i = q[q_offset:q_offset + q_len].transpose(0, 1).unsqueeze(0)
++        k_i = k[kv_offset:kv_offset + kv_len].transpose(0, 1).unsqueeze(0)
++        v_i = v[kv_offset:kv_offset + kv_len].transpose(0, 1).unsqueeze(0)
++        out_i = torch.nn.functional.scaled_dot_product_attention(
++            q_i, k_i, v_i, dropout_p=0.0, is_causal=False
++        )[0]
++        outputs.append(out_i.transpose(0, 1))
++        q_offset += q_len
++        kv_offset += kv_len
++    return torch.cat(outputs, dim=0)
++
++
+ def calc_window_partition(
+     tensor: SparseTensor,
+     window_size: Union[int, Tuple[int, ...]],
+@@ -60,6 +77,8 @@ def calc_window_partition(
+             'cu_seqlens': torch.cat([torch.tensor([0], device=tensor.device), torch.cumsum(seq_lens, dim=0)], dim=0).int(),
+             'max_seqlen': torch.max(seq_lens)
+         }
++    else:
++        attn_func_args = {}
+ 
+     return fwd_indices, bwd_indices, seq_lens, attn_func_args
+     
+@@ -113,6 +132,9 @@ def sparse_windowed_scaled_dot_product_self_attention(
+         if 'flash_attn' not in globals():
+             import flash_attn
+         out = flash_attn.flash_attn_varlen_qkvpacked_func(qkv_feats, **attn_func_args)  # [M, H, C]
++    elif config.ATTN == 'sdpa':
++        q, k, v = qkv_feats.unbind(dim=1)
++        out = _sdpa_varlen(q, k, v, seq_lens, seq_lens)
+ 
+     out = out[bwd_indices]      # [T, H, C]
+ 
+@@ -184,6 +206,9 @@ def sparse_windowed_scaled_dot_product_cross_attention(
+             cu_seqlens_q=q_attn_func_args['cu_seqlens'], cu_seqlens_k=kv_attn_func_args['cu_seqlens'],
+             max_seqlen_q=q_attn_func_args['max_seqlen'], max_seqlen_k=kv_attn_func_args['max_seqlen'],
+         )  # [M, H, C]
++    elif config.ATTN == 'sdpa':
++        k, v = kv_feats.unbind(dim=1)
++        out = _sdpa_varlen(q_feats, k, v, q_seq_lens, kv_seq_lens)
+ 
+     out = out[q_bwd_indices]      # [T, H, C]
+ 
+diff --git a/trellis2/modules/sparse/config.py b/trellis2/modules/sparse/config.py
+index a5f4d53..b2bc9c2 100644
+--- a/trellis2/modules/sparse/config.py
++++ b/trellis2/modules/sparse/config.py
+@@ -21,7 +21,7 @@ def __from_env():
+         CONV = env_sparse_conv_backend
+     if env_sparse_debug is not None:
+         DEBUG = env_sparse_debug == '1'
+-    if env_sparse_attn_backend is not None and env_sparse_attn_backend in ['xformers', 'flash_attn', 'flash_attn_3']:
++    if env_sparse_attn_backend is not None and env_sparse_attn_backend in ['xformers', 'flash_attn', 'flash_attn_3', 'sdpa']:
+         ATTN = env_sparse_attn_backend
+         
+     print(f"[SPARSE] Conv backend: {CONV}; Attention backend: {ATTN}")
+@@ -38,6 +38,6 @@ def set_debug(debug: bool):
+     global DEBUG
+     DEBUG = debug
+ 
+-def set_attn_backend(backend: Literal['xformers', 'flash_attn']):
++def set_attn_backend(backend: Literal['xformers', 'flash_attn', 'sdpa']):
+     global ATTN
+     ATTN = backend
+diff --git a/trellis2/trainers/flow_matching/mixins/image_conditioned_proj.py b/trellis2/trainers/flow_matching/mixins/image_conditioned_proj.py
+index 62ef6bc..3f6fcbc 100644
+--- a/trellis2/trainers/flow_matching/mixins/image_conditioned_proj.py
++++ b/trellis2/trainers/flow_matching/mixins/image_conditioned_proj.py
+@@ -529,18 +529,10 @@ class DinoV3ProjFeatureExtractor(nn.Module):
+     def _load_naf(self):
+         """Lazy-load pretrained NAF model."""
+         if self.naf_model is None:
+-            import torch.hub
+-            device = next(self.model.parameters()).device            
+-            cached_repo = self._cached_naf_repo()
+-            
+-            if cached_repo is not None:
+-                self.naf_model = torch.hub.load(
+-                    cached_repo, "naf", pretrained=True, device=device, source="local", trust_repo=True
+-                )
+-            else:
+-                self.naf_model = torch.hub.load(
+-                    "valeoai/NAF", "naf", pretrained=True, device=device, trust_repo=True
+-                )            
++            from ....utils.naf_compat import load_naf
++
++            device = next(self.model.parameters()).device
++            self.naf_model = load_naf(self._cached_naf_repo(), device=device)
+ 
+             self.naf_model.eval()
+             self.naf_model.requires_grad_(False)
+diff --git a/trellis2/utils/naf_compat.py b/trellis2/utils/naf_compat.py
+new file mode 100644
+index 0000000..8b28c02
+--- /dev/null
++++ b/trellis2/utils/naf_compat.py
+@@ -0,0 +1,174 @@
++"""Load NAF without shared src imports, and give it PyTorch neighborhood attention where NATTEN cannot run: on AMD (ROCm),
++and on an NVIDIA card the installed NATTEN has no kernels for (an RTX 50 card with the pack's NATTEN 0.21.6 wheel fails
++with "no kernel image is available for execution on the device"). NAF_TORCH_ATTENTION=1 asks for the PyTorch path anywhere."""
++
++from contextlib import contextmanager
++import os
++import sys
++import threading
++
++import torch
++import torch.hub
++
++
++_NAF_IMPORT_LOCK = threading.RLock()
++
++
++@contextmanager
++def _isolated_src_imports():
++    # Torch Hub prepends the NAF repository, but sys.modules wins over sys.path.
++    # Other extensions also use the generic src name. Restore their modules
++    # after NAF has bound its dependencies, including when loading fails.
++    previous = {
++        name: module for name, module in list(sys.modules.items())
++        if name == "src" or name.startswith("src.")
++    }
++    for name in previous:
++        sys.modules.pop(name, None)
++    try:
++        yield
++    finally:
++        for name in list(sys.modules):
++            if name == "src" or name.startswith("src."):
++                sys.modules.pop(name, None)
++        sys.modules.update(previous)
++
++
++def _pair(value):
++    return (value, value) if isinstance(value, int) else tuple(value)
++
++
++def _neighborhood_indices(size, kernel, dilation, device):
++    if kernel < 1 or kernel % 2 != 1 or dilation < 1 or size < kernel * dilation:
++        raise ValueError("NAF requires an odd neighborhood that fits each dilation group.")
++    positions = torch.arange(size, device=device)
++    residues = positions.remainder(dilation)
++    group_positions = positions.div(dilation, rounding_mode="floor")
++    group_sizes = (size - 1 - residues).div(dilation, rounding_mode="floor") + 1
++    # Shift border windows inwards, matching NATTEN's neighborhood boundaries.
++    starts = (group_positions - kernel // 2).clamp(min=0)
++    starts = torch.minimum(starts, group_sizes - kernel)
++    return (starts[:, None] + torch.arange(kernel, device=device)) * dilation + residues[:, None]
++
++
++def na2d_torch(query, key, value, kernel_size, dilation=1, stride=1,
++               backend=None, scale=None, chunk_size=256):
++    """NAF's noncausal 2D attention, with shifted dilated border windows.
++
++    Gather only one query chunk's neighbors. This avoids a dense image-wide
++    attention matrix and supports NAF's different QK and value head sizes.
++    """
++    if _pair(stride) != (1, 1):
++        raise ValueError("The NAF PyTorch adapter only supports stride=1.")
++    if query.ndim != 5 or key.shape != query.shape or value.shape[:-1] != query.shape[:-1]:
++        raise ValueError("Expected matching [batch, height, width, heads, channels] tensors.")
++    if chunk_size < 1:
++        raise ValueError("chunk_size must be positive.")
++    kh, kw = _pair(kernel_size)
++    dh, dw = _pair(dilation)
++    batch, height, width, heads, channels = query.shape
++    value_channels = value.shape[-1]
++    rows = _neighborhood_indices(height, kh, dh, query.device)
++    cols = _neighborhood_indices(width, kw, dw, query.device)
++    pixels = height * width
++    q = query.reshape(batch, pixels, heads, channels)
++    k = key.reshape(batch, pixels, heads, channels)
++    v = value.reshape(batch, pixels, heads, value_channels)
++    scale = channels ** -0.5 if scale is None else scale
++    outputs = []
++    for start in range(0, pixels, chunk_size):
++        stop = min(start + chunk_size, pixels)
++        positions = torch.arange(start, stop, device=query.device)
++        r = rows[positions.div(width, rounding_mode="floor")]
++        c = cols[positions.remainder(width)]
++        neighbors = (r[:, :, None] * width + c[:, None, :]).reshape(stop - start, kh * kw)
++        kn = k[:, neighbors].permute(0, 1, 3, 2, 4).float()
++        vn = v[:, neighbors].permute(0, 1, 3, 2, 4).float()
++        qn = q[:, start:stop].float().unsqueeze(-2)
++        scores = torch.matmul(qn, kn.transpose(-2, -1)) * scale
++        weights = scores.softmax(dim=-1)
++        outputs.append(torch.matmul(weights, vn).squeeze(-2).to(query.dtype))
++    return torch.cat(outputs, dim=1).reshape(batch, height, width, heads, value_channels)
++
++
++
++def _naf_cross_attention_torch(self, q, k, v, image=None, return_weights=False, **kwargs):
++    if return_weights:
++        raise ValueError("NAF's modern attention interface does not return weights.")
++    batch, query_channels, hq, wq = q.shape
++    hk, wk = k.shape[-2:]
++    heads = self.num_heads
++    dh, dw = hq // hk, wq // wk
++    self.dilation = (dh, dw)
++    if hq % hk or wq % wk:
++        # Noninteger resize ratios can occur when callers tile the image.
++        query = q.reshape(batch, heads, query_channels // heads, hq, wq).permute(0, 3, 4, 1, 2)
++        key = self._resize(k, size=(hq, wq), dtype=q.dtype)
++        value = self._resize(v, size=(hq, wq), dtype=q.dtype)
++        output = na2d_torch(query, key, value, self.kernel_size, dilation=self.dilation, scale=self.scale)
++        return output.permute(0, 3, 4, 1, 2).reshape(batch, v.shape[1], hq, wq)
++
++    # NAF uses nearest-exact resizing. For integer ratios, all queries in one
++    # low-resolution cell share the same K/V neighborhood. Batch those queries
++    # together and use the original K/V, without expanding them to image size.
++    head_dim = query_channels // heads
++    value_dim = v.shape[1] // heads
++    queries = q.reshape(batch, heads, head_dim, hk, dh, wk, dw)
++    queries = queries.permute(0, 3, 5, 1, 4, 6, 2).reshape(batch, hk * wk, heads, dh * dw, head_dim)
++    keys = k.reshape(batch, heads, head_dim, hk, wk).permute(0, 3, 4, 1, 2).reshape(batch, hk * wk, heads, head_dim)
++    values = v.reshape(batch, heads, value_dim, hk, wk).permute(0, 3, 4, 1, 2).reshape(batch, hk * wk, heads, value_dim)
++    kh, kw = _pair(self.kernel_size)
++    rows = _neighborhood_indices(hk, kh, 1, q.device)
++    cols = _neighborhood_indices(wk, kw, 1, q.device)
++    outputs = []
++    for start in range(0, hk * wk, 32):
++        stop = min(start + 32, hk * wk)
++        positions = torch.arange(start, stop, device=q.device)
++        r = rows[positions.div(wk, rounding_mode="floor")]
++        c = cols[positions.remainder(wk)]
++        neighbors = (r[:, :, None] * wk + c[:, None, :]).reshape(stop - start, kh * kw)
++        kn = keys[:, neighbors].permute(0, 1, 3, 2, 4).float()
++        vn = values[:, neighbors].permute(0, 1, 3, 2, 4).float()
++        scores = torch.matmul(queries[:, start:stop].float(), kn.transpose(-2, -1)) * self.scale
++        outputs.append(torch.matmul(scores.softmax(dim=-1), vn).to(q.dtype))
++    output = torch.cat(outputs, dim=1).reshape(batch, hk, wk, heads, dh, dw, value_dim)
++    return output.permute(0, 3, 6, 1, 4, 2, 5).reshape(batch, v.shape[1], hq, wq)
++
++
++def _natten_runs(attention, device):
++    """Whether NATTEN's na2d runs on this card the way NAF calls it (query and key heads of 64, value heads of 8). Only the
++    error's text is printed: formatting tensors after a failed launch is what crashed ComfyUI's worker on the RTX 5070."""
++    try:
++        q = torch.randn(1, 9, 9, 1, 64, device=device, dtype=torch.float16)
++        v = torch.randn(1, 9, 9, 1, 8, device=device, dtype=torch.float16)
++        attention.na2d(q, q, v, kernel_size=(3, 3), dilation=(1, 1), stride=1, backend="cutlass-fna")
++        torch.cuda.synchronize(device)
++        return True, None
++    except Exception as exc:  # a missing kernel, an old wheel, an unsupported backend: all mean the PyTorch path
++        return False, f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"
++
++
++def load_naf(cached_repo, device="cpu", pretrained=True):
++    with _NAF_IMPORT_LOCK, _isolated_src_imports():
++        model = torch.hub.load(
++            cached_repo or "valeoai/NAF", "naf", pretrained=pretrained,
++            device=device, source="local" if cached_repo else "github", trust_repo=True,
++        )
++        attention = sys.modules["src.layers.attentions"]
++        reason = None
++        if torch.version.hip is not None:
++            reason = "on ROCm"
++        elif os.environ.get("NAF_TORCH_ATTENTION") == "1":
++            reason = "because NAF_TORCH_ATTENTION=1"
++        elif str(device).startswith("cuda") and attention.NATTEN_RECENT:
++            runs, why = _natten_runs(attention, device)
++            if not runs:
++                reason = f"because NATTEN cannot run on this card ({why})"
++        if reason:
++            if not attention.NATTEN_RECENT:
++                raise RuntimeError("NAF's PyTorch attention requires the modern NATTEN na2d interface.")
++            # Patch only this NAF module, leaving natten and other extensions intact.
++            from types import MethodType
++            model.upsampler.forward = MethodType(_naf_cross_attention_torch, model.upsampler)
++            print(f"[NAF] Using grouped PyTorch neighborhood attention {reason}")
++        return model
+-- 
+2.54.0.windows.1
+

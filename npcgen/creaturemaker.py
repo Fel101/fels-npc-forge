@@ -39,7 +39,7 @@ def blender_path():
     return os.environ.get("NPCFORGE_BLENDER", DEFAULT_BLENDER)
 
 
-def trellis_graph(image_name, prefix, seed, quality):
+def trellis_graph(image_name, prefix, seed, quality, sparse_backend="sdpa"):
     """The single-picture Trellis2 route: the picture is cut out, squared with a margin, sampled into shape, decoded by NPC
     Forge's decode node (which does not use the pack's hole fill that crashed the GPU on ROCm), remeshed and saved as a GLB."""
     settings = three_d.PIXAL_QUALITIES[three_d.clean_quality(quality)]
@@ -55,7 +55,7 @@ def trellis_graph(image_name, prefix, seed, quality):
         "15": {"class_type": "JoinImageWithAlpha", "inputs": {"image": ["12", 0], "alpha": ["14", 0]}},
         "16": {"class_type": "Trellis2LoadModel", "inputs": {
             "modelname": TRELLIS_MODEL, "backend": "sdpa", "device": "cuda", "low_vram": True, "keep_models_loaded": False,
-            "conv_backend": "flex_gemm", "sparse_backend": "sdpa", "use_reconviagen": False, "pixal3d_multiview": False}},
+            "conv_backend": "flex_gemm", "sparse_backend": sparse_backend, "use_reconviagen": False, "pixal3d_multiview": False}},
         "17": {"class_type": "Trellis2PreProcessImage", "inputs": {
             "image": ["15", 0], "padding": 5, "remove_background": False, "max_size": 1024}},
         "18": {"class_type": "Trellis2ImageCondGenerator", "inputs": {
@@ -167,7 +167,7 @@ def run_3d(worker, job, step, creature):
     name = comfy.upload_image(concept, f"{creature['id']}_concept.png")
     _note(job, "Making the 3D model from the picture")
     prefix = f"creature/{creature['id']}"
-    graph = trellis_graph(name, prefix, int(creature["seed"]), "medium")
+    graph = trellis_graph(name, prefix, int(creature["seed"]), "medium", sparse_backend=three_d.sparse_backend(comfy))
     entry = comfy.run_entry(graph, cancel=job.cancel, timeout=SHAPE_TIMEOUT, unload_models=True)
     saved = three_d.saved_file(entry, "3d", "GLB model", node=SAVE_NODE)
     glb = comfy.fetch_file(saved["filename"], saved.get("subfolder", ""), saved.get("type", "output"))

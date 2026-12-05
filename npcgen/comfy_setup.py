@@ -499,7 +499,28 @@ def plan(place, part_ids, models=None, comfy=None):
             raise SetupError(f"The downloads need {_gb(slot['need'])} beside {slot['folder']}, and that drive has {_gb(slot['free'])} "
                              f"free (NPC Forge leaves {_gb(MARGIN)} spare). Make room, or tick fewer parts.")
     return {"steps": steps, "download_bytes": sum(needs.values()),
-            "check_bytes": sum(s["size"] for s in steps if s["action"] == "check"), "drives": list(drives.values())}
+            "check_bytes": sum(s["size"] for s in steps if s["action"] == "check"), "drives": list(drives.values()),
+            "packs": packs_needed(place, comfy, part_ids)}
+
+
+def packs_needed(place, comfy, part_ids):
+    """The other people's node packs these parts need that ComfyUI has not loaded (or cannot be asked about): [{"name", "url",
+    "also"}], each once. Install never puts them in, so its last message names them."""
+    out, seen = [], set()
+    for part_id in part_ids:
+        for key in part(part_id).get("packs", ()):
+            if key not in seen and pack_state(place, comfy, key)["state"] != "ready":
+                seen.add(key)
+                out.append({"name": PACKS[key]["name"], "url": PACKS[key]["url"], "also": PACKS[key].get("also")})
+    return out
+
+
+def packs_line(packs):
+    """The sentence that names what Install left out, or "" when nothing was."""
+    if not packs:
+        return ""
+    names = " and ".join(f"{k['name']}{', ' + k['also'] if k.get('also') else ''} ({k['url']})" for k in packs)
+    return f" Still needed, and NPC Forge does not install it: {names}. docs/model-import.md says how."
 
 
 class Installer:
@@ -538,8 +559,9 @@ class Installer:
                 raise busy
             self._stop.clear()
             self.state = {"state": "running", "parts": list(part_ids), "steps": steps, "started": time.time(), "finished": None,
-                          "speed": None, "eta": None, "restart_comfy": False,
-                          "message": "Nothing to do: everything these parts need is there." if not steps else None}
+                          "speed": None, "eta": None, "restart_comfy": False, "packs": work["packs"],
+                          "message": ("Nothing to do: everything NPC Forge installs for these parts is there."
+                                      + packs_line(work["packs"])) if not steps else None}
             if not steps:
                 self.state.update(state="done", finished=time.time())
                 return self.snapshot_unlocked()
@@ -604,7 +626,8 @@ class Installer:
                 else:
                     restart = self.state["restart_comfy"]
                     self.state.update(state="done", message="Installed. " + (
-                        "Restart ComfyUI once to load NPC Forge's nodes." if restart else "ComfyUI can use the files now."))
+                        "Restart ComfyUI once to load NPC Forge's nodes." if restart else "ComfyUI can use the files now.")
+                        + packs_line(self.state.get("packs")))
                 self.state.update(finished=time.time(), speed=None, eta=None)
             if changed and self.finished:
                 try:
