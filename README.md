@@ -132,6 +132,15 @@ The apps find each other on this computer through Fel's Studio's address files a
 another's folders. Voice Lab uses port 8765, NPC Forge 8766 and Altera 8767. *About* > **Connected apps** shows which of
 them NPC Forge found, with their versions, and how to start the others.
 
+### The MCP server on Glama
+
+[![Fel101/fels-npc-forge MCP server](https://glama.ai/mcp/servers/Fel101/fels-npc-forge/badges/score.svg)](https://glama.ai/mcp/servers/Fel101/fels-npc-forge)
+
+NPC Forge's MCP server is listed on [Glama](https://glama.ai/mcp/servers/Fel101/fels-npc-forge), where you can read its
+tools and their quality score before you install anything. Glama starts the server without NPC Forge or ComfyUI, so it shows
+the tools but cannot make characters; [agents.md](docs/agents.md#adding-it-to-a-client) says how to connect it to the NPC
+Forge on your PC.
+
 ## Licences, in short
 
 - NPC Forge's own code is MIT.
