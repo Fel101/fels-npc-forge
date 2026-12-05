@@ -194,6 +194,23 @@ def run_job(forge, npc_id, assets, options, limit):
     return {"status": "timeout", "error": f"stopped after {limit} s", "steps": []}
 
 
+def plan(wanted):
+    """[(pipeline, [what to make first]), ...] for the pipelines in `wanted`, in order. Each is made from what NEEDS (or its
+    own OWN_NEEDS) says, unless that is there already. A pipeline made from a portrait edits the character's current one, so
+    the portrait it needs must be the last one drawn, not only drawn at some point: the default order draws Qwen-Image's
+    after MOSS-Image's, and MOSS-Image's expressions would otherwise have edited Qwen's (Codex's review of 1.3.2)."""
+    made, portrait, steps = set(), None, []
+    for pipeline in wanted:
+        firsts = [first for first in OWN_NEEDS.get(pipeline) or NEEDS.get(pipeline.split("-")[0], [])
+                  if (first != portrait if first.startswith("portrait-") else first not in made)]
+        steps.append((pipeline, firsts))
+        for done in (*firsts, pipeline):
+            made.add(done)
+            if done.startswith("portrait-"):
+                portrait = done
+    return steps
+
+
 def card_name(device):
     """ "cuda:0 AMD Radeon AI PRO R9700 : native" -> "AMD Radeon AI PRO R9700" (ComfyUI's /system_stats name)."""
     return device.replace("cuda:0 ", "").split(" : ")[0]
@@ -291,15 +308,13 @@ def main():
         print("Ballast:", said, flush=True)
         held_mb = float(said.split()[1]) * 1024 if said.startswith("holding") else 0
 
-    made, rows = set(), []
+    rows = []
     try:
-        for pipeline in wanted:
-            for first in OWN_NEEDS.get(pipeline) or NEEDS.get(pipeline.split("-")[0], []):
-                if first not in made and first not in wanted[:wanted.index(pipeline)]:
-                    what, assets, options = PIPELINES[first]
-                    print(f"  first: {what}", flush=True)
-                    run_job(forge, npc_id, assets, options, args.limit)
-                    made.add(first)
+        for pipeline, firsts in plan(wanted):
+            for first in firsts:
+                what, assets, options = PIPELINES[first]
+                print(f"  first: {what}", flush=True)
+                run_job(forge, npc_id, assets, options, args.limit)
             what, assets, options = PIPELINES[pipeline]
             empty_card(comfy)
             # (a venv's python.exe starts the real interpreter as its child: leave out the helper's whole tree)
@@ -310,7 +325,6 @@ def main():
             sampler.stop.set()
             sampler.join()
             seconds = round(time.monotonic() - started)
-            made.add(pipeline)
             failed = [step for step in job.get("steps", []) if step.get("status") == "error"]
             status, error = job["status"], job.get("error") or (failed[0].get("error") if failed else None)
             # Windows may take some of the helper's memory for a moment when ComfyUI wants more (it is put back at the
