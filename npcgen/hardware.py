@@ -1,10 +1,11 @@
 """What this PC can make: the tiers measured in data/hardware.json (docs/hardware.md, scripts/measure_gpu.py), which tier
 the card ComfyUI draws on is, and the picture engines each tier starts with.
 
-A tier is a size of graphics card: 16, 24 or 32 GB, or "none" for a PC without one big enough (and without ComfyUI).
+A tier is a size of graphics card: 8, 16, 24 or 32 GB, or "none" for a PC without one big enough (and without ComfyUI).
 What a tier makes is measured, not guessed: a pipeline is in a tier when it ran on a card of that size (the measuring
-script makes the R9700 look smaller), or, where it was not run at that size, when its peak on the full card fits. One that
-finished there but took more than SLOW times as long as on the full card is listed as slow."""
+script makes the R9700 look smaller; the 8 GB runs are a real 8 GB card, an RTX 5070 Laptop GPU), or, where it was not run
+at that size, when its peak on the full card fits. One that finished there but took more than SLOW times as long as on the
+full card is listed as slow."""
 
 import json
 import pathlib
@@ -12,7 +13,7 @@ import threading
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "hardware.json"
-TIERS = (("32", 32), ("24", 24), ("16", 16))         # largest first
+TIERS = (("32", 32), ("24", 24), ("16", 16), ("8", 8))   # largest first
 SLACK_MB = 1536            # a card sold as N GB reports a little less (a 16 GB card: about 16,300 MB)
 HEADROOM_MB = 1024         # the desktop and the driver keep about this much of the card
 SLOW = 3                   # slower than this many times its time on the full card: it crawled, and does not count
@@ -21,8 +22,13 @@ SLOW = 3                   # slower than this many times its time on the full ca
 SHARED_ROOM_MB = 8192      # what a small voice model and a chat model take beside the pictures (the owner's Kokoro + LM Studio)
 NO_CARD = ["Characters: their details, personalities and backstories", "Dialogue packs (JSON, Ink, Yarn Spinner)",
            "Cast packs", "Scenes' scripts", "The MCP server for AI agents"]
-IMAGE_ORDER = ("qwen2512", "zimage")                  # the image engines a tier may start with, best first (commercially clear)
+# The engines a tier may start with, best first (all commercially clear).
+IMAGE_ORDER = ("qwen2512", "zimage")
 EDIT_ORDER = ("qwen2511",)
+# MOSS-Image draws and edits on an 8 GB card (the RTX 5070 laptop, 2026-12-05), where none of those fits. A tier starts with it
+# only when none of them runs there, even slowly: the bigger cards keep what they had (the owner's choice, 2026-12-05), though
+# MOSS-Image's edits would beat Qwen-Image-Edit's crawl on 16 and 24 GB.
+LAST_RESORT = "moss"
 
 _lock = threading.Lock()
 _cache = {}
@@ -40,7 +46,7 @@ def load():
 
 
 def tier_for(total_mb):
-    """The tier of a card with `total_mb` of memory: "32", "24", "16" or "none"; None when it is not known."""
+    """The tier of a card with `total_mb` of memory: "32", "24", "16", "8" or "none"; None when it is not known."""
     if not total_mb:
         return None
     for tier, gb in TIERS:
@@ -79,7 +85,11 @@ def _own_fit(row, tier):
         if run.get("status") != "done":
             return None
         return "slow" if slower(row, tier) > SLOW else "yes"
-    return "yes" if full and full.get("status") == "done" and (full.get("vram_mb") or 0) <= gb * 1024 - HEADROOM_MB else None
+    if full and full.get("status") == "done" and (full.get("vram_mb") or 0) <= gb * 1024 - HEADROOM_MB:
+        return "yes"
+    # Not run here, and too big on the full card to say: a smaller card it ran on at its usual speed says it (ComfyUI fills
+    # the full card with what it may keep; MOSS-Image's expressions ran on 8 GB, 2026-12-05).
+    return "yes" if any(0 < _gb(small) < gb and _own_fit(row, small) == "yes" for small in runs) else None
 
 
 def slower(row, tier):
@@ -103,13 +113,15 @@ def _times(row, tier, rows):
 
 
 def _first(kind, tier, rows):
-    """The best engine of this kind whose deciding pipelines all run on the tier: at their usual speed if one does, else slowly."""
+    """The best engine of this kind whose deciding pipelines all run on the tier: at their usual speed if one does, else slowly;
+    MOSS-Image only when none of the others runs there at all."""
     order = IMAGE_ORDER if kind == "image" else EDIT_ORDER
-    for wanted in (("yes",), ("yes", "slow")):
-        for engine in order:
-            deciding = [row for row in rows if row.get("engine") == f"{kind}:{engine}" and row.get("default")]
-            if deciding and all(fit(row, tier, rows) in wanted for row in deciding):
-                return engine
+    for engines in (order, (LAST_RESORT,)):
+        for wanted in (("yes",), ("yes", "slow")):
+            for engine in engines:
+                deciding = [row for row in rows if row.get("engine") == f"{kind}:{engine}" and row.get("default")]
+                if deciding and all(fit(row, tier, rows) in wanted for row in deciding):
+                    return engine
     return None
 
 
@@ -170,7 +182,7 @@ def remember(total_mb, device=None):
 
 
 def small_card(total_mb, device=None):
-    """Whether this is a graphics card smaller than the smallest measured tier (an 8 or 12 GB card), as against no card at all
+    """Whether this is a graphics card smaller than the smallest measured tier (a 4 or 6 GB card), as against no card at all
     (ComfyUI on the CPU, or no reading yet). No picture engine is measured for such a card, so none is picked for it."""
     return tier_for(total_mb) == "none" and not str(device or "").lower().startswith("cpu")
 
@@ -187,7 +199,8 @@ def your_pc(total_mb=None, device=None):
 
 def small_card_note():
     """A sentence for a picture that failed on a card below the measured tiers, or "" on any other PC: the files a default
-    engine lacks there are not a download to make, since nothing is measured to fit (the 8 GB RTX 5070 test, 2026-12-04)."""
+    engine lacks there are not a download to make, since nothing is measured to fit (the 8 GB RTX 5070 test, 2026-12-04,
+    before 8 GB had a tier)."""
     pc = your_pc()
     if not pc["small_card"]:
         return ""

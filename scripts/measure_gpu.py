@@ -52,25 +52,29 @@ PIPELINES = {
     "3d-trellis2": ("3D model, Trellis2", {"model_3d": True}, {"three_d_model": "trellis2"}),
     "3d-pixal3d": ("3D model, Pixal3D (medium)", {"model_3d": True}, {"three_d_model": "pixal3d", "three_d_quality": "medium"}),
 }
-# For data/hardware.json: the engine each pipeline measures, the pipelines that decide a tier's engines, and the ones a
-# tier's list leaves out (the built-in engine, which no tier starts with: the table in docs/hardware.md still shows it).
+# For data/hardware.json: the engine each pipeline measures, what a tier's list calls it, and the pipelines that decide a
+# tier's engines (MOSS-Image's too since 1.3.2: it is what an 8 GB card starts with).
 ENGINE_OF = {"portrait-moss": "image:moss", "portrait-zimage": "image:zimage", "portrait-qwen2512": "image:qwen2512",
              "expressions-moss": "edit:moss", "expressions-qwen2511": "edit:qwen2511", "sprite-qwen2511": "edit:qwen2511",
              "sheet-qwen2511": "edit:qwen2511", "walk-qwen2511": "edit:qwen2511", "3d-hunyuan21": "3d:hunyuan21",
              "3d-trellis2": "3d:trellis2", "3d-pixal3d": "3d:pixal3d"}
-MAKES = {"portrait-zimage": "Portraits with Z-Image Turbo", "portrait-qwen2512": "Portraits with Qwen-Image 2512",
+MAKES = {"portrait-moss": "Portraits with MOSS-Image", "expressions-moss": "Expressions with MOSS-Image Edit",
+         "portrait-zimage": "Portraits with Z-Image Turbo", "portrait-qwen2512": "Portraits with Qwen-Image 2512",
          "expressions-qwen2511": "Expressions with Qwen-Image-Edit 2511", "sprite-qwen2511": "Full-body sprites",
          "sheet-qwen2511": "Model sheets", "walk-qwen2511": "Walk cycles and other animation",
          "3d-hunyuan21": "3D models with Hunyuan3D 2.1", "3d-trellis2": "3D models with Trellis2",
          "3d-pixal3d": "3D models with Pixal3D"}
-DECIDES = {"portrait-zimage", "portrait-qwen2512", "expressions-qwen2511"}
+DECIDES = {"portrait-moss", "portrait-zimage", "portrait-qwen2512", "expressions-moss", "expressions-qwen2511"}
 # What a pipeline is made from, for the tiers (npcgen/hardware.py fit): Trellis2 and Pixal3D from the model sheet's four views
 # (npcgen/three_d.py FOUR_VIEW_GENERATORS), Hunyuan3D from the sprite.
 MADE_FROM = {"3d-trellis2": ["sheet-qwen2511"], "3d-pixal3d": ["sheet-qwen2511"], "3d-hunyuan21": ["sprite-qwen2511"]}
-UNLISTED = {"portrait-moss", "expressions-moss"}
-# What each needs made first (the edits start from the portrait; 3D from the sprite or the model sheet).
+UNLISTED = set()
+# What each needs made first (the edits start from the portrait; 3D from the sprite or the model sheet). MOSS-Image's edits
+# start from its own portrait, as on a card where it draws both: an 8 GB card has no room for Qwen-Image 2512 (the laptop's
+# run had to swap this by hand, 2026-12-05).
 NEEDS = {"expressions": ["portrait-qwen2512"], "sprite": ["portrait-qwen2512"], "sheet": ["portrait-qwen2512"],
          "walk": ["sprite-qwen2511"], "3d": ["sprite-qwen2511"]}
+OWN_NEEDS = {"expressions-moss": ["portrait-moss"]}
 
 # The helper fills its share of the card and keeps using every block of it: Windows moves an allocation nobody uses out of
 # the card when another program wants the room (measured: an idle helper lost all 9 GB to a Qwen picture), and a real smaller
@@ -190,6 +194,11 @@ def run_job(forge, npc_id, assets, options, limit):
     return {"status": "timeout", "error": f"stopped after {limit} s", "steps": []}
 
 
+def card_name(device):
+    """ "cuda:0 AMD Radeon AI PRO R9700 : native" -> "AMD Radeon AI PRO R9700" (ComfyUI's /system_stats name)."""
+    return device.replace("cuda:0 ", "").split(" : ")[0]
+
+
 def build_table(folder):
     """data/hardware.json from the runs in `folder` (one <pipeline>-<card>gb.json each; a later run of the same pair wins).
     An invalid run (the helper lost some of what it held, so the card was bigger than said) is left out."""
@@ -199,12 +208,13 @@ def build_table(folder):
         if row["status"] == "invalid":
             continue
         runs.setdefault(row["pipeline"], {})[str(int(row["card_gb"]))] = {
-            key: row.get(key) for key in ("status", "seconds", "step_seconds", "vram_mb", "shared_mb", "ram_private_mb",
-                                          "ram_working_mb", "others_mb", "error")}
+            **{key: row.get(key) for key in ("status", "seconds", "step_seconds", "vram_mb", "shared_mb", "ram_private_mb",
+                                             "ram_working_mb", "others_mb", "error")},
+            "card": card_name(row["device"]), "measured": row["measured"]}     # (the 8 GB runs are another PC's)
     measured = sorted({json.loads(p.read_text("utf-8"))["measured"] for p in Path(folder).glob("*gb.json")})
     devices = sorted({json.loads(p.read_text("utf-8"))["device"] for p in Path(folder).glob("*gb.json")})
     return {"measured": measured[-1] if measured else None,
-            "card": ", ".join(name.replace("cuda:0 ", "").split(" : ")[0] for name in devices),
+            "card": ", ".join(card_name(name) for name in devices),
             "pipelines": [{"id": pipeline, "what": PIPELINES[pipeline][0], "makes": MAKES.get(pipeline), "engine": ENGINE_OF[pipeline],
                            "default": pipeline in DECIDES, "listed": pipeline not in UNLISTED,
                            **({"needs": MADE_FROM[pipeline]} if pipeline in MADE_FROM else {}), "runs": runs[pipeline]}
@@ -284,7 +294,7 @@ def main():
     made, rows = set(), []
     try:
         for pipeline in wanted:
-            for first in NEEDS.get(pipeline.split("-")[0], []):
+            for first in OWN_NEEDS.get(pipeline) or NEEDS.get(pipeline.split("-")[0], []):
                 if first not in made and first not in wanted[:wanted.index(pipeline)]:
                     what, assets, options = PIPELINES[first]
                     print(f"  first: {what}", flush=True)

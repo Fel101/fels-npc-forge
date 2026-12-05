@@ -6,7 +6,7 @@ model sheet and every animation frame (up to three reference pictures at once).
 
 | Image | Edit | Notes, measured on a 32 GB card |
 |---|---|---|
-| MOSS-Image (built in) | MOSS-Image Edit (built in) | About 25 s, about 13 GB of VRAM; it draws at cfg 2.5 (the edit LoRA at 4.0), so it does use negative prompts. Apache-2.0. The prompts were first tuned on Mage-Flow, the built-in engine before 1.2, so check a few pictures. |
+| MOSS-Image (built in) | MOSS-Image Edit (built in) | About 30 s a portrait and 35 s an edit on a 32 GB card, where ComfyUI holds about 13 GB of VRAM for a portrait and 17 GB for edits. It is what an 8 GB card starts with: about 40 s a portrait and 70 s an edit there ([hardware.md](hardware.md)). It draws at cfg 2.5 (the edit LoRA at 4.0), so it does use negative prompts. Apache-2.0. The prompts were first tuned on Mage-Flow, the built-in engine before 1.2, so check a few pictures. |
 | Z-Image Turbo | | About 16 s, natural varied faces, but pulls hard toward famous characters (below). |
 | Qwen Image 2.1 | Qwen Image 2.1 Edit | About 30 s a portrait; the edit is slow (about 100 s a picture). **Non-commercial licence** (NOTICE.md). |
 | Qwen-Image 2512 + Lightning (default) | Qwen-Image-Edit 2511 + Lightning (default) | About 30 s; the edit gives real whole bodies and natural poses (in a walk it keeps the character identical but moves the legs little: check the clip). Apache-2.0. |

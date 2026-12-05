@@ -169,10 +169,10 @@ function yourPcBox() {
   const label = (kind, id) => ((eng[kind] || []).find(e => e.id === id)?.label || id).replace(/\s*\(.*\)$/, '');
   const card = [pc.device?.replace(/^cuda:\d+\s*/, '').replace(/\s*:\s*\w+$/, ''), pc.total_mb ? `${Math.round(pc.total_mb / 1024)} GB` : null]
     .filter(Boolean).join(', ');
-  const tierWords = { 16: 'about 16 GB', 24: 'about 24 GB', 32: '32 GB' };
+  const tierWords = { 8: 'about 8 GB', 16: 'about 16 GB', 24: 'about 24 GB', 32: '32 GB' };
   const headline = !pc.tier ? 'Start ComfyUI to see which pictures this PC can make. Everything listed below works without it.'
-    : pc.tier === 'none' && pc.small_card ? `${card || 'This graphics card'}: smaller than the cards pictures were measured on (16, 24 and 32 GB), so NPC Forge picks no picture model for it. Everything listed below works. To try pictures anyway, choose an image model below and put it in with Set up ComfyUI: it may be slow, or run out of memory.`
-    : pc.tier === 'none' ? `${card || 'This PC'}: no graphics card ComfyUI can draw on. Pictures need one of about 16 GB. Everything listed below works without one.`
+    : pc.tier === 'none' && pc.small_card ? `${card || 'This graphics card'}: smaller than the cards pictures were measured on (8, 16, 24 and 32 GB), so NPC Forge picks no picture model for it. Everything listed below works. To try pictures anyway, choose an image model below and put it in with Set up ComfyUI: it may be slow, or run out of memory.`
+    : pc.tier === 'none' ? `${card || 'This PC'}: no graphics card ComfyUI can draw on. Pictures need one of about 8 GB or more. Everything listed below works without one.`
     : `${card}: the ${tierWords[pc.tier]} tier.`;
   const chosen = pc.defaults || {};
   const names = [chosen.image_model && label('image', chosen.image_model), chosen.edit_model && label('edit', chosen.edit_model)].filter(Boolean);
@@ -183,7 +183,8 @@ function yourPcBox() {
     h('p', {}, headline),
     h('details', {}, h('summary', {}, 'What it makes'), h('ul', {}, (pc.makes || []).map(item => h('li', {}, item)),
       (pc.slow || []).map(item => h('li', {}, `${item.what}, slowly: about ${item.times} times as long as on a 32 GB card`))),
-      pc.tier === '16' || pc.tier === '24' ? h('p', { class: 'hint' }, 'Measured on a 32 GB card made to look smaller, so a real card of that size may do better. docs/hardware.md has the table.') : null),
+      pc.tier === '16' || pc.tier === '24' ? h('p', { class: 'hint' }, 'Measured on a 32 GB card made to look smaller, so a real card of that size may do better. docs/hardware.md has the table.')
+        : pc.tier === '8' ? h('p', { class: 'hint' }, 'Measured on a real 8 GB card (an NVIDIA RTX 5070 Laptop GPU). docs/hardware.md has the table.') : null),
     names.length ? h('p', {}, `Best models for it: ${names.join(' and ')}. `, differs ? use : h('span', { class: 'hint' }, 'In use.')) : null,
     chosen.image_model === 'zimage' ? h('p', { class: 'hint' }, 'Z-Image Turbo pulls toward famous characters: check that its pictures look like yours.') : null,
     pc.needs_switch === true ? h('p', { class: 'hint' }, `${pc.need_engine ? label(...pc.need_engine.split(':')) : 'A picture'} needs ${pc.whole_card ? 'the whole card' : `about ${Math.round(pc.need_mb / 1024)} GB of this card`} to run at its usual speed: keep One model at a time on if Voice Lab or a chat model run beside NPC Forge.`)
@@ -809,6 +810,7 @@ async function engineReady(kind, option) {
   await refreshHealth();
   const lacking = engineLacks(S.health, kind, id);
   if (lacking && !lacking.length) return true;
+  if (unpickedOnSmallCard(setupPartOf(kind, id))) return false;
   const setup = await api('GET', '/api/comfy-setup');
   const part = setup.parts.find(item => item.id === setupPartOf(kind, id));
   await openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
@@ -820,7 +822,21 @@ async function engineReady(kind, option) {
 async function setupForMissing(message) {
   const setup = await api('GET', '/api/comfy-setup');
   const part = partForMissing(setup.parts, message);
+  if (unpickedOnSmallCard(part?.id)) return;
   return openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
+}
+
+/** On a card below the measured sizes (Your PC's small_card: a 4 or 6 GB card) NPC Forge picks no picture model, so the
+ * engines a request gets without choosing are only the built-in defaults, made for 24 GB cards: their files are not a
+ * download to offer (the laptop's 8 GB card was sent to 22 GB of Qwen-Image 2512, 2026-12-05). Models & options opens at
+ * Your PC instead, which says so and lets the person choose a model to try. True when it did. */
+function unpickedOnSmallCard(partId) {
+  if (!S.health?.your_pc?.small_card || !partId) return false;
+  const defaults = S.cfg.defaults.options || {};
+  if (partId !== setupPartOf('image', defaults.image_model) && partId !== setupPartOf('edit', defaults.edit_model)) return false;
+  openSettings();
+  toast('No picture model is measured for this graphics card: Your PC says what to try.');
+  return true;
 }
 
 async function addPortrait() {

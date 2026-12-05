@@ -55,19 +55,20 @@ agents need no graphics card. Pictures, animation and 3D models need a graphics 
 | Card | Makes | Model files |
 |---|---|---|
 | None, or no ComfyUI | Characters with their personalities, dialogue packs, cast packs and scene scripts | none |
+| About 8 GB | Portraits and expressions with MOSS-Image: about 40 s a portrait and 70 s an expression | 13.3 GB |
 | About 16 GB | Portraits with Z-Image Turbo, full-body sprites, 3D models with Hunyuan3D 2.1; expressions slowly (about 7 times as long) | 59.0 GB |
 | About 24 GB | The same, and portraits with Qwen-Image 2512 | 81.1 GB |
 | 32 GB | Everything: model sheets, walk cycles and other animation, and 3D models with Trellis2 and Pixal3D too | 90.4 GB |
 
 The **Your PC** box on the Models card says which one yours is, and a new page starts with its models; you can still pick
 any. **Set up ComfyUI** in the same box installs that size's model files after a yes. This was measured on an AMD Radeon AI
-PRO R9700 (32 GB) under Windows 11 with ROCm, with the smaller cards made by holding part of it:
-[hardware.md](docs/hardware.md) has the table.
+PRO R9700 (32 GB) under Windows 11 with ROCm, with the smaller cards made by holding part of it, and the 8 GB size on a
+real 8 GB card (an NVIDIA RTX 5070 Laptop GPU): [hardware.md](docs/hardware.md) has the table.
 
 Z-Image Turbo, which the 16 GB size starts with, pulls towards famous characters; its note in the Models card says so. The
-built-in MOSS-Image engine (Apache-2.0) draws and edits in about 13 GB, and SenseNova U1.6, Ming Image 0.2 Design and the Idol
-3D generator are there to pick too. No size starts with them, because they were not measured on the smaller cards: **Set up
-ComfyUI** installs each one when you choose it.
+built-in MOSS-Image engine (Apache-2.0) is what the 8 GB size starts with, and the bigger sizes can pick it too. SenseNova
+U1.6, Ming Image 0.2 Design and the Idol 3D generator are there to pick as well. No size starts with them, because they were
+not measured on the smaller cards: **Set up ComfyUI** installs each one when you choose it.
 
 **One model at a time** is on by default. Before drawing, Forge waits for Voice Lab and Altera to finish their current
 work and release the GPU, then unloads LM Studio's and Ollama's models. Turn off **Allow unloading LM Studio and Ollama

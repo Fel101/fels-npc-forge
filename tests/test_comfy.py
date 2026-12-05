@@ -451,3 +451,28 @@ def test_a_prompt_missing_from_the_lists_once_is_not_blamed(monkeypatch):
         return DONE if len(polls) > 60 else {}
     client, _clock = routed_client(monkeypatch, lambda: next(answers), log=["fine\n"], history=history)
     assert client.wait("p1", timeout=3600) is DONE["p1"]
+
+
+@pytest.mark.parametrize("error", [ConnectionResetError(10054, "An existing connection was forcibly closed by the remote host"),
+                                   ConnectionAbortedError(10053, "aborted")])
+def test_a_comfyui_that_stops_mid_answer_ends_the_job_with_a_plain_message(monkeypatch, error):
+    """The RTX 5070 laptop (2026-12-05): Trellis2 crashed ComfyUI, and the job said "ConnectionResetError: [WinError 10054]
+    An existing connection was forcibly closed by the remote host". It now says ComfyUI stopped and what to do, stops the
+    job's later steps (comfy_down), and the wait does not take it for a blip."""
+    import http.client
+    from npcgen import jobs
+    client = Comfy("http://127.0.0.1:9")
+    for raised in (error, http.client.RemoteDisconnected("Remote end closed connection without response"),
+                   http.client.IncompleteRead(b"")):
+        def urlopen(request, timeout=None, raised=raised):
+            raise raised
+        monkeypatch.setattr(comfy_mod.urllib.request, "urlopen", urlopen)
+        with pytest.raises(comfy_mod.ComfyStopped) as caught:
+            client._request("GET", "/history/p1")
+        assert str(caught.value) == comfy_mod.STOPPED and jobs.failure_code(caught.value) == "comfy_down"
+        assert "ConnectionResetError" not in str(caught.value) and not isinstance(caught.value, comfy_mod.ComfyUnreachable)
+    stopped = comfy_mod.ComfyStopped(comfy_mod.STOPPED)
+    client, _clock, _beats = silent_client(monkeypatch, [stopped, DONE])
+    with pytest.raises(comfy_mod.ComfyStopped):
+        client.wait("p1", timeout=10_000)
+    assert len(client.polls) == 1

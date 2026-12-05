@@ -1,3 +1,3 @@
 """NPC Forge: a local character generator for games, in front of ComfyUI."""
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"

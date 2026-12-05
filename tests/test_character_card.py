@@ -190,3 +190,54 @@ def test_persona_is_the_lab_file_and_real_recordings_need_explicit_permission(ch
     assert fels["voice"]["name"] == "Léa on Voice Lab" and fels["voice"]["cloned_from_person"] == (source == "recording")
     assert files[fels["voice"]["file"][10:]] == persona
     assert any(row.get("reason") == "Lab's real terms" for row in fels["licence"]["models"])
+
+
+@pytest.mark.parametrize("made_from, recording", [("words", False), ("model", False), ("recording", True), (None, None)])
+def test_a_voice_picked_from_the_lab_keeps_what_it_is_made_from(made_from, recording):
+    """The RTX 5070 laptop (2026-12-05): a designed Cast voice picked from Voice Lab's list saved no origin, so its card
+    asked for permission as for a person's recording and Altera never offered it. A Lab too old to say still asks."""
+    from npcgen.voice import lab_voice
+    voice = {"name": "Breeze", "kind": "cast", "model": "turbo", "identity_id": "b" * 32, "ready": True,
+             **({"made_from": made_from} if made_from else {})}
+
+    class Lab:
+        health = {"lab_id": "lab"}
+
+        def voices(self):
+            return [voice]
+
+    selected = lab_voice.assign(Lab(), "Breeze")
+    assert selected["cloned_from_person"] is recording
+    assert character_card.needs_permission(selected) is (recording is not False)
+
+
+@pytest.mark.parametrize("lab", ["words", "recording", "silent", "other library", "closed"])
+def test_a_voice_picked_in_1_3_1_is_filled_in_from_its_lab(character, monkeypatch, lab):
+    """A choice saved by 1.3.1 has no origin. The card asks the Lab that made the voice; only a designed voice there
+    goes on a PNG card, the one Altera imports. A recording, a Lab that cannot say, another library or a closed Lab
+    leave the voice off, as before."""
+    lib, npc = character
+    identity = "c" * 32
+    npc["voice"] = {"lab_voice": {"name": "Breeze", "kind": "cast", "model": "turbo", "identity_id": identity,
+                                  "lab_id": "lab", "cloned_from_person": None}}
+
+    class Lab:
+        health = {"lab_id": "another" if lab == "other library" else "lab"}
+
+        def __init__(self):
+            if lab == "closed":
+                raise character_card.LabError("Start Voice Lab.", code="lab_offline")
+
+        def voices(self):
+            made = {"words": {"made_from": "words"}, "recording": {"made_from": "recording"}}.get(lab, {})
+            return [{"identity_id": "d" * 32, "made_from": "words"}, {"identity_id": identity, **made}]
+
+    monkeypatch.setattr(character_card.LabClient, "discover", Lab)
+    chunks = altera_reader._chunks(character_card.build(lib, npc, "png"))
+    texts = {body.split(b"\0", 1)[0]: body.split(b"\0", 1)[1] for kind, body, _ in chunks if kind == b"tEXt"}
+    voice = json.loads(base64.b64decode(texts[b"ccv3"]))["data"]["extensions"]["fels"]["voice"]
+    if lab == "words":
+        assert voice == {"name": "Breeze", "model": "turbo", "preset": None, "file": None, "cloned_from_person": False}
+    else:
+        assert voice is None
+    assert npc["voice"]["lab_voice"]["cloned_from_person"] is None          # the saved choice itself is left alone

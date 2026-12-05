@@ -502,12 +502,17 @@ def test_a_fallback_without_its_own_files_is_not_sent_and_both_reasons_are_said(
 
 
 def test_a_small_card_is_told_no_picture_model_is_measured_for_it(monkeypatch):
-    monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 8123, "device": "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU"}})
+    monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 6144, "device": "cuda:0 NVIDIA GeForce RTX 3050 6GB Laptop GPU"}})
     comfy = FakeComfy(files={"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []})
     with engines.strict():
         with pytest.raises(engines.EngineError) as caught:
             draw(comfy, "qwen2512")
-    assert "No picture model is measured on 8 GB cards yet" in str(caught.value) and caught.value.code == "no_model"
+    assert "No picture model is measured on 6 GB cards yet" in str(caught.value) and caught.value.code == "no_model"
+    monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 8123, "device": "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU"}})
+    with engines.strict():
+        with pytest.raises(engines.EngineError) as caught:
+            draw(comfy, "qwen2512")
+    assert "measured" not in str(caught.value)                                 # 8 GB has a tier since 1.3.2: MOSS-Image
     monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 32 * 1024, "device": "cuda:0 AMD Radeon AI PRO R9700"}})
     with engines.strict():
         with pytest.raises(engines.EngineError) as caught:

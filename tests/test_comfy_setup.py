@@ -53,7 +53,8 @@ def test_the_tiers_need_what_the_measurements_allow():
     assert comfy_setup.tier_parts("24") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21"]
     assert comfy_setup.tier_parts("32") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21", "3d:pixal3d",
                                             "3d:trellis2"]
-    optional = ("moss", "image:sensenova", "image:ming", "3d:idol")                         # not measured for the tiers
+    assert comfy_setup.tier_parts("8") == ["moss"]                      # MOSS-Image draws and edits there (1.3.2)
+    optional = ("moss", "image:sensenova", "image:ming", "3d:idol")         # not measured, or not what the tier starts with
     assert not any(part in comfy_setup.tier_parts(t) for part in optional for t in ("16", "24", "32"))
     assert comfy_setup.tier_parts(None) == comfy_setup.tier_parts("none") == []
 

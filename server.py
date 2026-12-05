@@ -16,6 +16,7 @@ import os
 import pathlib
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -684,7 +685,7 @@ def _card_npc(npc_id):
 def card_options(q, body, npc_id):
     """Options for the card dialog: inbox availability and the saved Cast voice's sharing requirements."""
     npc = _card_npc(npc_id)
-    selection = character_card.voice_selection(npc) or {}
+    selection = character_card.known_origin(character_card.voice_selection(npc)) or {}
     cast_voice = None
     if selection.get("identity_id"):
         consent = character_card.consent_for(selection) if character_card.needs_permission(selection) else None
@@ -2732,6 +2733,16 @@ def _auth_header(token):
 class NPCServer(ThreadingHTTPServer):
     """An HTTP server owns exactly one App and shuts its worker down with the socket."""
     daemon_threads = True
+    # The port is this NPC Forge's alone. With SO_REUSEADDR, which HTTPServer sets, Windows lets a second program of the same
+    # user bind a port another one listens on, and both answer there (two Alteras did on the RTX 5070 laptop, 2026-12-05).
+    # On Windows the port is claimed exclusively instead, as Voice Lab does; elsewhere SO_REUSEADDR never shares a listening
+    # port and lets NPC Forge start again at once.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, address, app, require_auth=False):
         self.npc_app = app

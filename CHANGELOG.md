@@ -2,6 +2,38 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.3.2 (2026-12-05)
+
+Fixes from a second test on the NVIDIA laptop (RTX 5070, 8 GB).
+
+### What changed for you
+
+- **An 8 GB card draws with MOSS-Image.** NPC Forge picked no picture model for a card from 8 to 15 GB, so a portrait
+  fell back to Qwen-Image 2512, which needs a 24 GB card, and the queue's button offered its 22 GB download. A card of
+  about 8 GB now has its own size: it starts with MOSS-Image for portraits and for edits, and **Set up ComfyUI** ticks its
+  13.3 GB of files. On the RTX 5070 it took about 40 s a portrait and 70 s an expression. Your PC suggests keeping **One
+  model at a time** on there. Bigger cards keep the models they started with, and a model you chose stays chosen.
+- **A card smaller than 8 GB** still starts with no picture model. The queue's **Set up ComfyUI…** button on its failed
+  picture now opens Models & options, where Your PC says what to try, instead of ticking a download the card can't run.
+- **A Cast voice picked from Voice Lab's list keeps what it is made from.** A voice designed from words, or a voice model's
+  own, goes on the character card without the question about a real person's permission. A voice made from a recording
+  still asks, and so does a voice from a Voice Lab older than 1.0.1. A character whose voice was picked in 1.3.1 is filled
+  in from Voice Lab when its card is made, so nobody needs to pick it again.
+- **One NPC Forge per port.** On Windows, a second NPC Forge could start on a port another one already listened on, and
+  the two answered there in turn. The second now stops and says the port is in use.
+- **A plain message when ComfyUI stops.** When ComfyUI closed the connection in the middle of a job (often out of
+  memory), the job said `ConnectionResetError: [WinError 10054]`. It now says that ComfyUI stopped while it was working,
+  where to see why, and to start it again; the job's later steps are not tried.
+- **The hardware notes** ([hardware.md](docs/hardware.md)) have MOSS-Image's measurements: on the R9700, and on the
+  8 GB laptop card.
+
+### For other programs
+
+API 54, unchanged. `GET /api/health`'s `your_pc.tier` can be `"8"`, and `small_card` is true below it. A request that names
+no engine on an 8 GB card gets `moss` for `image_model` and `edit_model`. A job ComfyUI drops in the middle of an answer
+fails with code `comfy_down`. `scripts/measure_gpu.py` starts MOSS-Image's expressions from its own portrait and records
+each run's card.
+
 ## 1.3.1 (2026-12-05)
 
 Fixes from a test on an NVIDIA laptop (RTX 5070, 8 GB).
