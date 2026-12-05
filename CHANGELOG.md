@@ -22,7 +22,9 @@ Fixes from a test on an NVIDIA laptop (RTX 5070, 8 GB).
 - **A failed picture offers Set up ComfyUI.** When a picture fails because its model files are missing, its job in the
   queue has a **Set up ComfyUI…** button that opens the dialog with the right part ticked.
 - **Add a portrait checks the right model.** With MOSS-Image chosen it looked for the wrong part, found nothing and
-  went ahead without the files. A character with a photo is checked for its edit model, which draws that portrait.
+  went ahead without the files. It now asks ComfyUI which files it has, so a ComfyUI on another computer is checked the
+  same way, and MOSS-Image's edit LoRA is needed only to edit. A character with a photo is checked for its edit model,
+  which draws that portrait.
 - **MOSS-Image no longer stands in without its files.** With **Fall back to MOSS-Image** on, a picture whose engine
   could not draw it went to MOSS-Image even when MOSS-Image was not installed, and ComfyUI's refusal hid the first reason.
   Both reasons are now said, and nothing is sent.

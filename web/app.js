@@ -11,6 +11,7 @@ import { createItemController } from './items-view.js';
 import { createCreatureController } from './creatures-view.js';
 import { commercialBadge, licenceNote, openLicences, optionTag } from './licences-view.js';
 import { openComfySetup } from './comfy-setup.js';
+import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
 import { SIDES, animationRequest, gaitName, isRigged, walkChoice, walkControls, walkStrip } from './walk-view.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
@@ -800,27 +801,25 @@ function versionsList(npc, slot, title, meta, versions, saved) {
     })));
 }
 
-/** The Set up ComfyUI part that puts in an engine: MOSS-Image's is "moss" (it draws and edits), the others "image:<id>" or
- * "edit:<id>". Before 1.3.1 Add a portrait looked for "image:moss", found nothing and went ahead without the files. */
-const setupPartOf = (kind, id) => (id === 'moss' ? 'moss' : `${kind}:${id}`);
-
-/** Whether the engine that will draw a picture is there: ComfyUI running and the engine's files in place (its Set up ComfyUI
- * part, or for an engine with no part, what /api/health says it lacks). When not, Set up ComfyUI opens with that part ticked. */
+/** Whether the engine that will draw a picture can: ComfyUI answering and the files that engine loads in its model lists
+ * (web/engine-parts.js). When not, Set up ComfyUI opens with that engine's part ticked. */
 async function engineReady(kind, option) {
   const key = kind === 'image' ? 'image_model' : 'edit_model';
   const id = option && option !== 'auto' ? option : S.cfg.defaults.options[key] || 'moss';
+  await refreshHealth();
+  const lacking = engineLacks(S.health, kind, id);
+  if (lacking && !lacking.length) return true;
   const setup = await api('GET', '/api/comfy-setup');
   const part = setup.parts.find(item => item.id === setupPartOf(kind, id));
-  const lacking = part ? !part.ready : (S.health?.engines_missing?.[id] || []).length > 0;
-  if (setup.comfy.how === 'running' && !lacking) return true;
   await openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
   return false;
 }
 
-/** Set up ComfyUI for a job that failed for missing files (code no_model): the part whose missing files the message names. */
+/** Set up ComfyUI for a job that failed for missing files (code no_model), with the part the message is about ticked
+ * (web/engine-parts.js). */
 async function setupForMissing(message) {
   const setup = await api('GET', '/api/comfy-setup');
-  const part = setup.parts.find(item => !item.ready && item.files.some(f => f.state !== 'ready' && message.includes(`${f.folder}/${f.name}`)));
+  const part = partForMissing(setup.parts, message);
   return openComfySetup({ onChange: refreshHealth, portrait: part?.id, status: part ? setup : undefined });
 }
 
