@@ -29,6 +29,11 @@ def png(size=(64, 64), colour=(90, 120, 150)):
     return out.getvalue()
 
 
+# MOSS-Image's own files: what its text-to-image and edit graphs load
+MOSS_FILES = sorted(set(engines.required_files(engines.t2i_graph(DEFAULT_MODELS, "", "", 64, 64, 0)))
+                    | set(engines.required_files(engines.edit_graph(DEFAULT_MODELS, ["ref.png"], "", 0))))
+
+
 class FakeComfy:
     """ComfyUI with a 32 GB card and plenty of RAM unless told otherwise. `ram_during` is the free RAM (GB) it reports while a
     picture runs; `files` is what its model folders hold (everything by default)."""
@@ -58,7 +63,7 @@ class FakeComfy:
             folder = path.split("/")[2]
             if self.files is None:
                 return [name for spec in (*engines.IMAGE_ENGINES.values(), *engines.EDIT_ENGINES.values()) if "build" in spec
-                        for f, name in engines.engine_files(spec) if f == folder]
+                        for f, name in engines.engine_files(spec) if f == folder] + [n for f, n in MOSS_FILES if f == folder]
             return self.files.get(folder, [])
         raise AssertionError(path)
 
@@ -464,13 +469,50 @@ def test_a_stalled_picture_is_stopped():
     assert "took more than" in meta["engine_note"] and comfy.events[-1] == "moss"
 
 
+def _only_moss():
+    files = {"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []}
+    for folder, name in MOSS_FILES:
+        files.setdefault(folder, []).append(name)
+    return files
+
+
 def test_missing_files_fall_back_before_anything_is_unloaded():
-    comfy = FakeComfy(files={"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []})
+    comfy = FakeComfy(files=_only_moss())
     _, meta = draw(comfy, "zimage")
     assert "ComfyUI is missing diffusion_models/z_image_turbo_bf16.safetensors" in meta["engine_note"]
     assert comfy.events == ["moss"]
     assert engines.availability(comfy)["zimage"] and set(engines.availability(comfy)) == {
         k for t in (engines.IMAGE_ENGINES, engines.EDIT_ENGINES) for k, v in t.items() if "build" in v}
+
+
+def test_a_fallback_without_its_own_files_is_not_sent_and_both_reasons_are_said():
+    """The laptop test (2026-12-04): Qwen's files were missing, MOSS-Image's graph went to ComfyUI anyway and was refused for
+    its own weights, and the first reason was lost."""
+    comfy = FakeComfy(files={"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []})
+    with pytest.raises(engines.EngineError) as caught:
+        draw(comfy, "zimage")
+    message = str(caught.value)
+    assert message.startswith("Z-Image Turbo could not draw it: ComfyUI is missing diffusion_models/z_image_turbo_bf16.safetensors")
+    assert "MOSS-Image could not draw it in its place either: ComfyUI is missing" in message
+    assert DEFAULT_MODELS["unet"] in message and caught.value.code == "no_model"
+    assert comfy.events == []                                               # nothing was sent, nothing unloaded
+    with pytest.raises(engines.EngineError, match="MOSS-Image could not draw it in its place either"):
+        edit(comfy)
+    assert comfy.events == []
+
+
+def test_a_small_card_is_told_no_picture_model_is_measured_for_it(monkeypatch):
+    monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 8123, "device": "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU"}})
+    comfy = FakeComfy(files={"diffusion_models": [], "text_encoders": [], "vae": [], "loras": []})
+    with engines.strict():
+        with pytest.raises(engines.EngineError) as caught:
+            draw(comfy, "qwen2512")
+    assert "No picture model is measured on 8 GB cards yet" in str(caught.value) and caught.value.code == "no_model"
+    monkeypatch.setattr(engines.hardware, "_cache", {"card": {"total_mb": 32 * 1024, "device": "cuda:0 AMD Radeon AI PRO R9700"}})
+    with engines.strict():
+        with pytest.raises(engines.EngineError) as caught:
+            draw(comfy, "qwen2512")
+    assert "measured" not in str(caught.value)
 
 
 def test_too_many_references_fall_back_rather_than_dropping_one():

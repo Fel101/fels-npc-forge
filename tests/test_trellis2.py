@@ -106,9 +106,10 @@ class Comfy:
     base = "http://test-trellis2-availability"
 
     def __init__(self, nodes=None, models=("TencentARC/Pixal3D",), inputs=("modelname", "pixal3d_multiview"), asked=True,
-                 decode_outputs=("MESHWITHVOXEL", "MESH")):
+                 decode_outputs=("MESHWITHVOXEL", "MESH"), sparse=None):
         self.nodes = set(nodes) if nodes is not None else set(three_d.GENERATORS["trellis2"]["nodes"])
         self.models, self.inputs, self.asked, self.decode_outputs = list(models), inputs, asked, list(decode_outputs)
+        self.sparse = sparse                     # the pack's sparse_backend choices; None: an input the fake does not describe
 
     def get_json(self, path, timeout=30):
         if path == "/object_info":
@@ -120,6 +121,8 @@ class Comfy:
                 return {}
             required = {"modelname": ["COMBO", {"options": self.models}]}
             required.update({name: ["BOOLEAN", {}] for name in self.inputs if name != "modelname"})
+            if self.sparse is not None:
+                required["sparse_backend"] = [list(self.sparse), {"default": self.sparse[0] if self.sparse else ""}]
             return {"Trellis2LoadModel": {"input": {"required": required}}}
         if path == f"/object_info/{three_d.DECODE_NODE}":
             if not self.asked:
@@ -171,6 +174,34 @@ def test_a_missing_node_is_named_once_and_its_details_are_not_asked_about():
 
 def test_a_comfyui_that_cannot_be_asked_about_a_node_is_not_blamed_for_it():
     assert _missing(Comfy(asked=False)) == []
+
+
+# ---- which sparse attention the pack takes -----------------------------------------------------------------------------------------
+
+def test_the_unedited_pack_gets_flash_attn_which_falls_back_to_pytorchs_own_attention():
+    """The published pack lists only xformers and flash_attn: "sdpa" was refused for everyone without the patch (before 1.3.1)."""
+    assert three_d.sparse_backend(Comfy(sparse=("xformers", "flash_attn"))) == "flash_attn"
+
+
+def test_a_patched_pack_that_offers_sdpa_gets_it():
+    assert three_d.sparse_backend(Comfy(sparse=("xformers", "flash_attn", "sdpa"))) == "sdpa"
+
+
+def test_a_pack_with_other_choices_gets_its_own_first_one():
+    assert three_d.sparse_backend(Comfy(sparse=("xformers",))) == "xformers"
+
+
+def test_a_comfyui_that_cannot_say_gets_sdpa_as_before():
+    assert three_d.sparse_backend(Comfy(asked=False)) == "sdpa"
+    three_d._INFO.clear()
+    assert three_d.sparse_backend(Comfy(nodes=set())) == "sdpa"              # no pack: the node check names what is missing
+    three_d._INFO.clear()
+    assert three_d.sparse_backend(Comfy()) == "sdpa"                         # a description without the input
+
+
+def test_the_graph_carries_the_backend_it_is_given():
+    assert _graph(sparse_backend="flash_attn")["72"]["inputs"]["sparse_backend"] == "flash_attn"
+    assert _graph()["72"]["inputs"]["backend"] == "sdpa"                     # the dense attention: every pack offers sdpa
 
 
 def test_the_other_generators_are_unchanged_by_the_new_checks():

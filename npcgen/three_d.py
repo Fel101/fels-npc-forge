@@ -469,6 +469,36 @@ def _node_info(comfy, node):
     return cached[1]
 
 
+def _input_options(info, name):
+    """The list of choices a node's description gives for one of its inputs, or None when the input is not a list of choices
+    (or the node has no such input). ComfyUI writes a list either as the entry's first item or, newer, as its "options"."""
+    entry = {**(info.get("input", {}).get("required") or {}), **(info.get("input", {}).get("optional") or {})}.get(name)
+    if not entry:
+        return None
+    options = entry[1].get("options") if len(entry) > 1 and isinstance(entry[1], dict) and "options" in entry[1] else entry[0]
+    return options if isinstance(options, list) else None
+
+
+# The Trellis2 pack's sparse attention, best first. "sdpa" (PyTorch's own attention) is what the patch in docs/trellis2/ adds;
+# the unedited pack offers only "xformers" and "flash_attn", and with "flash_attn" its full attention falls back to PyTorch's own
+# when FlashAttention is not installed (trellis2/modules/sparse/attention/full_attn.py). The pack's windowed attention has no such
+# fallback, but neither Pixal3D's nor TRELLIS.2's model settings use windows. Before 1.3.1 NPC Forge always sent "sdpa", which
+# ComfyUI refused on every pack without the patch ("Value not in list").
+SPARSE_BACKENDS = ("sdpa", "flash_attn")
+
+
+def sparse_backend(comfy):
+    """The sparse_backend to give Trellis2LoadModel on this ComfyUI: the first of SPARSE_BACKENDS its pack offers, else the
+    pack's own first choice; "sdpa" when ComfyUI cannot be asked (the graph is then refused with the pack's own message)."""
+    info = _node_info(comfy, "Trellis2LoadModel")
+    if info is None or info is _UNKNOWN:
+        return SPARSE_BACKENDS[0]
+    options = _input_options(info, "sparse_backend")
+    if not options:
+        return SPARSE_BACKENDS[0]
+    return next((name for name in SPARSE_BACKENDS if name in options), options[0])
+
+
 def _missing_details(comfy, spec):
     """What a generator needs that only a node's own description tells: `choices` (node, input, option) whose list lacks the option
     (a model the pack has not got), `inputs` (node, input) the node lacks (an older pack) and `outputs` (node, type) it does not
@@ -479,11 +509,8 @@ def _missing_details(comfy, spec):
         info = _node_info(comfy, node)
         if info is None or info is _UNKNOWN:
             continue
-        entry = {**(info.get("input", {}).get("required") or {}), **(info.get("input", {}).get("optional") or {})}.get(name)
-        if not entry:
-            continue
-        options = entry[1].get("options") if len(entry) > 1 and isinstance(entry[1], dict) and "options" in entry[1] else entry[0]
-        if isinstance(options, list) and wanted not in options:
+        options = _input_options(info, name)
+        if options is not None and wanted not in options:
             missing.append(f"models/{wanted}")
     for node, name in spec.get("inputs", ()):
         info = _node_info(comfy, node)
@@ -656,7 +683,7 @@ TRELLIS2_OUTPUTS = ("82", "84")       # the same two in trellis2_graph
 IDOL_OUTPUTS = ("13", "15")           # the same two in idol_graph
 
 
-def trellis2_graph(images, npc_id, job_id, seed, quality="medium"):
+def trellis2_graph(images, npc_id, job_id, seed, quality="medium", sparse_backend="sdpa"):
     """The Trellis2 node pack's multi-view route (its example MeshOnly_MultiView_Pixal3D, with its sampler settings) from the model
     sheet's four pictures, ending in the same mesh clean-up as an import. `images` is {sheet view: ComfyUI image name}.
 
@@ -664,7 +691,8 @@ def trellis2_graph(images, npc_id, job_id, seed, quality="medium"):
     and 270 degrees are the sheet's front, left, back and right (ComfyUI's own camera convention, which the pack shares). The
     pack's own decode node is NOT used: it ends with a CuMesh hole fill that crashed the GPU on ROCm for Windows (the driver
     reset, ComfyUI aborted), so NPC Forge's DECODE_NODE does the same decode without it and hands the mesh on to ComfyUI's
-    remesh, which closes the holes. Measured on Airi (R9700): 232 s for 7.5 million faces, then 25 s to 695k."""
+    remesh, which closes the holes. Measured on Airi (R9700): 232 s for 7.5 million faces, then 25 s to 695k.
+    `sparse_backend` is the pack's sparse attention: ask sparse_backend(comfy) for the one this ComfyUI's pack takes."""
     settings = PIXAL_QUALITIES[clean_quality(quality)]
     seed = int(seed if seed is not None else secrets.randbits(31)) % (2 ** 31)
     g = {"1": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": "birefnet.safetensors"}}}
@@ -686,7 +714,7 @@ def trellis2_graph(images, npc_id, job_id, seed, quality="medium"):
         "mesh_scale": 1.0, "distance": 0.0, "remove_background": False, "invert_mask": False, "framing": "auto"}}
     g["72"] = {"class_type": "Trellis2LoadModel", "inputs": {
         "modelname": TRELLIS2_MODEL, "backend": "sdpa", "device": "cuda", "low_vram": True, "keep_models_loaded": False,
-        "conv_backend": "flex_gemm", "sparse_backend": "sdpa", "use_reconviagen": False, "pixal3d_multiview": True}}
+        "conv_backend": "flex_gemm", "sparse_backend": sparse_backend, "use_reconviagen": False, "pixal3d_multiview": True}}
     g["73"] = {"class_type": "Trellis2PreProcessImage", "inputs": {"image": [views[0], 0], "padding": 5, "remove_background": False,
                                                                    "max_size": 1024}}
     g["74"] = {"class_type": "Trellis2ImageCondGenerator", "inputs": {"pipeline": ["72", 0], "image": ["73", 0], "max_views": 16}}

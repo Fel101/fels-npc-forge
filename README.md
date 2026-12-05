@@ -78,8 +78,9 @@ models** to keep those loaded. See [Models](docs/models.md#one-model-on-the-gpu-
 Character sheets run on the CPU. For pictures you need a graphics card and ComfyUI 0.36 or newer.
 [Requirements](docs/requirements.md) lists the tools for exporting and working with the assets.
 
-1. Get NPC Forge. On Windows, download `FelsNPCForge-Setup-<version>.exe` (39 MB) from the
-   [newest release](https://github.com/Fel101/fels-npc-forge/releases/latest) and run it. It is not signed, so Windows
+1. Get NPC Forge. On Windows, download `FelsNPCForge-Setup-<version>.exe` (about 48 MB) from the
+   [newest release](https://github.com/Fel101/fels-npc-forge/releases/latest), or from
+   [its itch.io page](https://fel101.itch.io/fels-npc-forge), and run it. It is not signed, so Windows
    SmartScreen warns about it: press **More info**, then **Run anyway**. It installs for you alone, with no administrator
    prompt and no internet, into `%LOCALAPPDATA%\FelsNPCForge`, with a Python of its own, and adds **Fel's NPC Forge** to
    the Start menu. You can also install by hand:

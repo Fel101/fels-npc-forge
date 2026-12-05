@@ -1261,7 +1261,8 @@ class Jobs:
                             skipped = str(exc)                              # inside the best-quality chain: made from the pictures as they are
                             step["note"] = ((step.get("note") or "") + " Eyes not softened: " + skipped).strip()
                 image_names = {view: comfy.upload_image(png, f"{job.npc_id}_trellis2_{view}.png") for view, png in pictures.items()}
-                graph = three_d.trellis2_graph(image_names, job.npc_id, job.id, seed, quality=quality)
+                graph = three_d.trellis2_graph(image_names, job.npc_id, job.id, seed, quality=quality,
+                                               sparse_backend=three_d.sparse_backend(comfy))
                 timeout = 3600
                 saved_nodes = three_d.TRELLIS2_OUTPUTS
             elif engine == "pixal3d":

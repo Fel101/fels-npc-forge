@@ -169,14 +169,31 @@ def remember(total_mb, device=None):
         _cache["card"] = {"total_mb": total_mb, "device": device}
 
 
+def small_card(total_mb, device=None):
+    """Whether this is a graphics card smaller than the smallest measured tier (an 8 or 12 GB card), as against no card at all
+    (ComfyUI on the CPU, or no reading yet). No picture engine is measured for such a card, so none is picked for it."""
+    return tier_for(total_mb) == "none" and not str(device or "").lower().startswith("cpu")
+
+
 def your_pc(total_mb=None, device=None):
-    """The "Your PC" box: {"device", "total_mb", "tier", "summary"}; from the last reading when none is given."""
+    """The "Your PC" box: {"device", "total_mb", "tier", "small_card", "summary"}; from the last reading when none is given."""
     if total_mb is None:
         with _lock:
             card = dict(_cache.get("card") or {})
         total_mb, device = card.get("total_mb"), card.get("device")
     tier = tier_for(total_mb)
-    return {"device": device, "total_mb": total_mb, "tier": tier, **tier_summary(tier)}
+    return {"device": device, "total_mb": total_mb, "tier": tier, "small_card": small_card(total_mb, device), **tier_summary(tier)}
+
+
+def small_card_note():
+    """A sentence for a picture that failed on a card below the measured tiers, or "" on any other PC: the files a default
+    engine lacks there are not a download to make, since nothing is measured to fit (the 8 GB RTX 5070 test, 2026-12-04)."""
+    pc = your_pc()
+    if not pc["small_card"]:
+        return ""
+    gb = round(pc["total_mb"] / 1024)
+    return (f" No picture model is measured on {gb} GB cards yet (the smallest measured is {TIERS[-1][1]} GB): before "
+            "downloading these files, see Your PC in Models & options.")
 
 
 def default_engines():

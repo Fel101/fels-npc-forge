@@ -119,6 +119,20 @@ def test_a_request_that_names_no_engine_gets_the_tier_of_the_card_comfyui_report
     assert service.default_options({"options": {"image_model": "mage"}})["image_model"] == "mage"   # config.json still wins
 
 
+def test_a_card_below_the_measured_tiers_is_told_apart_from_no_card():
+    """The 8 GB RTX 5070 (2026-12-04) was shown as "too small for pictures", and its failed portrait asked for 31.8 GB of Qwen
+    files: Your PC now says no model is measured for it, and so does the failed picture."""
+    hardware.remember(8123, "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU : cudaMallocAsync")
+    pc = hardware.your_pc()
+    assert pc["tier"] == "none" and pc["small_card"] is True and pc["defaults"] == {}
+    assert "measured on 8 GB cards" in hardware.small_card_note() and "Your PC" in hardware.small_card_note()
+    hardware.remember(8000, "cpu")                                           # ComfyUI on the CPU: no card at all
+    assert hardware.your_pc()["small_card"] is False and hardware.small_card_note() == ""
+    hardware.remember(32624, "AMD Radeon AI PRO R9700")
+    assert hardware.your_pc()["small_card"] is False and hardware.small_card_note() == ""
+    assert hardware.small_card(12288, "cuda:0 NVIDIA GeForce RTX 4070") and not hardware.small_card(None)
+
+
 def test_the_shipped_table_starts_a_16_gb_card_with_z_image_and_a_32_gb_card_with_the_qwen_pair():
     import json
     shipped = json.loads(hardware.DATA.read_text("utf-8"))

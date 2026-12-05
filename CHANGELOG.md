@@ -2,6 +2,45 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.3.1 (unreleased)
+
+Fixes from a test on an NVIDIA laptop (RTX 5070, 8 GB).
+
+### What changed for you
+
+- **The four-picture 3D shape (Trellis2) works with the Trellis2 node pack as published.** NPC Forge used to send an
+  attention setting (`sdpa`) that only a patched copy of the pack accepts, so ComfyUI refused the job everywhere else
+  ("Value not in list"). It now asks the pack which settings it takes. NPC Forge's patch for the pack, for AMD cards and
+  RTX 50 cards, is in [docs/trellis2](docs/trellis2/npcforge-trellis2.patch), with the tested setups:
+  [what it needs](docs/model-import.md#what-it-needs).
+- **Set up ComfyUI says what it does not install.** Trellis2 also needs the node pack and its Pixal3D models, which you
+  put in yourself: the dialog says so beside the tick box and again when it has finished, where it used to say "ComfyUI
+  can use the files now".
+- **A card smaller than 16 GB is told so.** Your PC used to call an 8 GB card "too small for pictures", and a portrait
+  then failed asking for Qwen-Image's 31.8 GB of files. Your PC now says no picture model is measured for a card that size
+  yet, and how to try one anyway; a picture that fails for missing files says the same.
+- **A failed picture offers Set up ComfyUI.** When a picture fails because its model files are missing, its job in the
+  queue has a **Set up ComfyUI…** button that opens the dialog with the right part ticked.
+- **Add a portrait checks the right model.** With MOSS-Image chosen it looked for the wrong part, found nothing and
+  went ahead without the files. It now asks ComfyUI which files it has, so a ComfyUI on another computer is checked the
+  same way, and MOSS-Image's edit LoRA is needed only to edit. A character with a photo is checked for its edit model,
+  which draws that portrait.
+- **MOSS-Image no longer stands in without its files.** With **Fall back to MOSS-Image** on, a picture whose engine
+  could not draw it went to MOSS-Image even when MOSS-Image was not installed, and ComfyUI's refusal hid the first reason.
+  Both reasons are now said, and nothing is sent.
+- **A job ComfyUI drops ends in seconds.** When ComfyUI's worker died with an error, or ComfyUI was restarted during a
+  job, NPC Forge waited out the job's whole time limit (an hour for 3D). It now notices within half a minute and says
+  what happened.
+- **A moved NPC Forge starts again.** An installed copy moved to another folder or drive did not start, because its
+  Python environment named the old folder. `start.bat` now points it at the folder's own Python. The Start menu shortcut
+  still points at the old folder: start `start.bat` in the new one, or run Setup again.
+- **The README** gives the Setup file's size as about 48 MB, and links the [itch.io page](https://fel101.itch.io/fels-npc-forge).
+
+### For other programs
+
+API 54, unchanged. `GET /api/health`'s `your_pc` has `small_card`: true for a graphics card smaller than the smallest
+measured tier. A job that ComfyUI dropped fails with code `error` and says so.
+
 ## 1.3.0 (2026-12-04)
 
 A smooth side-view walk, cut from one drawing.

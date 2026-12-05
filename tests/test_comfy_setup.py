@@ -525,6 +525,21 @@ def test_the_trellis2_node_pack_is_named_with_its_page_never_installed(world):
     assert part["packs"][0]["state"] == "ready"
 
 
+def test_install_says_which_node_pack_it_left_out(world, monkeypatch):
+    """Ticking Trellis2 installs NPC Forge's part of it; the pack and its models are the person's to put in, and the last message
+    says so instead of "ComfyUI can use the files now" (the laptop test, 2026-12-04)."""
+    (needed,) = comfy_setup.packs_needed(world.place(), world.client, ["3d:trellis2", "image:zimage"])
+    assert needed["name"] == "ComfyUI-Trellis2" and needed["url"].startswith("https://github.com/")
+    line = comfy_setup.packs_line([needed])
+    assert "ComfyUI-Trellis2, with its Pixal3D models" in line and "does not install" in line and needed["url"] in line
+    assert comfy_setup.packs_line([]) == ""
+    monkeypatch.setattr(comfy_setup, "plan", lambda *a, **k: {"steps": [], "packs": [needed]})
+    snap = installer().start(world.place(), ["3d:trellis2"], comfy=world.client, yes=True)
+    assert snap["state"] == "done" and snap["message"].startswith("Nothing to do") and "ComfyUI-Trellis2" in snap["message"]
+    world.comfy.nodes.add(comfy_setup.PACKS["trellis2"]["node"])
+    assert comfy_setup.packs_needed(world.place(), world.client, ["3d:trellis2"]) == []
+
+
 def test_the_models_card_sees_new_files_at_once(world):
     engines._FILES[("somewhere", "vae")] = (time.monotonic(), [])
     three_d._FILES[("somewhere", "checkpoints")] = (time.monotonic(), [])

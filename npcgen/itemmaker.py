@@ -141,7 +141,7 @@ def _shape(worker, job, step, item):
     quality = three_d.clean_quality(job.options.get("three_d_quality"))
     seed = _seed(job, item)
     names = {view: comfy.upload_image(png, f"{item['id']}_trellis2_{view}.png") for view, png in views.items()}
-    graph = three_d.trellis2_graph(names, item["id"], job.id, seed, quality=quality)
+    graph = three_d.trellis2_graph(names, item["id"], job.id, seed, quality=quality, sparse_backend=three_d.sparse_backend(comfy))
     started = time.monotonic()
     entry = comfy.run_entry(graph, cancel=job.cancel, timeout=SHAPE_TIMEOUT, unload_models=True)
     model_file = three_d.saved_file(entry, "3d", "GLB model", node=three_d.TRELLIS2_OUTPUTS[0])

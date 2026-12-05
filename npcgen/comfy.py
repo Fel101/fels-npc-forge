@@ -66,6 +66,14 @@ _DEFAULT_WAIT = object()
 # answering HTTP for minutes while the graph goes on and finishes: giving up at once lost the finished model (it stayed in ComfyUI's output folder, never seen by the job). A refused connection
 # (nothing is listening) is given far less: that is ComfyUI closed or starting, and its graph is gone either way.
 BUSY_SILENCE_SECONDS, DOWN_SILENCE_SECONDS = 15 * 60, 30
+# How often a wait asks whether a prompt that has not finished can still finish: whether it is still queued or running, and
+# whether ComfyUI's prompt worker is still alive. On the RTX 5070 (2026-12-04) the worker thread died on an error while the
+# queue went on listing the prompt as running, and NPC Forge waited out the job's whole time limit (an hour for 3D).
+LIVENESS_SECONDS = 10
+DROPPED = ("ComfyUI no longer has this job: it is not queued, not running and not finished (ComfyUI may have been restarted). "
+           "Try again.")
+WORKER_DIED = ("ComfyUI's worker stopped with an error while this job was waiting or running, so it will never finish: "
+               "ComfyUI's console or log shows the error. Restart ComfyUI, then try again.")
 
 
 def beat(cancel, note=None):
@@ -404,6 +412,8 @@ class Comfy:
         what is being waited for meanwhile; Cancel works throughout."""
         deadline = time.time() + timeout
         silent = None                                             # since when ComfyUI has not answered the polls, if it has not
+        asked = None                                              # when it was last asked whether the prompt can still finish
+        gone = 0                                                  # how many of those asks in a row found it nowhere
         while time.time() < deadline:
             if cancel is not None and cancel.is_set():
                 if self._is_running(prompt_id):
@@ -428,8 +438,48 @@ class Comfy:
                 if status.get("status_str") != "success":
                     raise ComfyError(_format_exec_error(status))
                 return entry
+            if asked is None:
+                asked = time.time()                               # (the first check comes LIVENESS_SECONDS after the first 'not yet')
+            elif time.time() - asked >= LIVENESS_SECONDS:
+                asked = time.time()
+                state = self._prompt_state(prompt_id)
+                gone = gone + 1 if state == "gone" else 0
+                if state == "crashed":
+                    raise ComfyError(WORKER_DIED)
+                if gone >= 2:                                     # twice, so a prompt that finished between two requests is not blamed
+                    raise ComfyError(DROPPED)
             time.sleep(poll)
         raise ComfyError(f"ComfyUI job {prompt_id} did not finish within {timeout}s")
+
+    def _prompt_state(self, prompt_id):
+        """Whether a prompt that has not finished can still finish: "queued" (waiting or running in a live worker), "gone" (in
+        neither list), "crashed" (listed, but ComfyUI's log says its prompt worker died), or None when ComfyUI cannot say."""
+        try:
+            q = self.get_json("/queue", timeout=10)
+        except ComfyError:
+            return None
+        listed = any(isinstance(item, (list, tuple)) and len(item) > 1 and item[1] == prompt_id
+                     for key in ("queue_running", "queue_pending") for item in (q.get(key) or []))
+        if not listed:
+            return "gone"
+        return "crashed" if self._worker_died() else "queued"
+
+    def _worker_died(self):
+        """Whether ComfyUI's log (/internal/logs/raw, ComfyUI 0.3 and later) shows its prompt worker thread ending in an
+        exception: Python prints "Exception in thread ... (prompt_worker):", and ComfyUI never starts it again. A ComfyUI that
+        has no such endpoint is not asked again."""
+        if getattr(self, "_no_log", False):
+            return False
+        try:
+            log = self.get_json("/internal/logs/raw", timeout=10)
+        except ComfyError:
+            self._no_log = True
+            return False
+        entries = log.get("entries") if isinstance(log, dict) else None
+        if not isinstance(entries, list):
+            return False
+        text = "".join(str(e.get("m", "")) for e in entries if isinstance(e, dict))
+        return "Exception in thread" in text and "(prompt_worker)" in text
 
     def run_entry(self, graph, cancel=None, timeout=900, unload_models=False):
         """Submit a graph and return its ComfyUI history entry after it finishes.

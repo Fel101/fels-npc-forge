@@ -141,10 +141,52 @@ charge went from 22 to a peak of 45.7 of 68.3 GiB (a Pixal3D run peaks at about 
 - BiRefNet in `models/background_removal`, the file Pixal3D already uses.
 - NPC Forge's own decode node, below: `python scripts/install_pixal_head_node.py <ComfyUI folder> --trellis2`, then restart
   ComfyUI once.
+- On an AMD card, or an NVIDIA RTX 50 card: NPC Forge's patch for the pack, below.
+
+NPC Forge's **Set up ComfyUI** puts in BiRefNet and its decode node. The pack, its own requirements and the Pixal3D weights
+are yours to install from the pack's page: the dialog says so beside the tick box and again when it has finished.
 
 The Models card lists what is missing and keeps the option switched off until it is there. A copy of the node from before the
 last update is named too: ComfyUI keeps a custom node as it was when it started, so after the file is replaced the old one
 keeps running until ComfyUI is restarted.
+
+### The patch for AMD and RTX 50 cards
+
+The pack as published runs its sparse attention with FlashAttention or xformers, and Pixal3D's NAF upsampler with NATTEN.
+Neither runs on an AMD card under Windows, and the NATTEN wheel the pack supplies (0.21.6) has no kernels for an RTX 50 card
+("no kernel image is available for execution on the device"). [npcforge-trellis2.patch](trellis2/npcforge-trellis2.patch)
+changes five files of the pack (version 1.0.27, commit b0e84c0):
+
+- adds `sdpa`, PyTorch's own attention, to the loader's `sparse_backend` choices and to the pack's windowed attention;
+- loads NAF without clashing with other packs that also have a module called `src`;
+- runs NAF's neighborhood attention in plain PyTorch on ROCm, and on an NVIDIA card where NATTEN cannot run (it tries one
+  small NATTEN call first). `NAF_TORCH_ATTENTION=1` asks for the PyTorch path on any card.
+
+Apply it from the pack's folder with Git, then restart ComfyUI:
+
+```powershell
+cd <ComfyUI folder>\custom_nodes\ComfyUI-Trellis2
+git checkout b0e84c0f29857a444e8bcb5b9be2ea218e96efd0
+git apply <NPC Forge folder>\docs\trellis2\npcforge-trellis2.patch
+```
+
+`git apply --reverse` with the same file takes it out again. NPC Forge asks the pack which `sparse_backend` it offers: `sdpa`
+when the patch is in, otherwise `flash_attn`. Without FlashAttention installed, the unpatched pack then uses PyTorch's own
+attention for the parts Pixal3D runs. Before 1.3.1, NPC Forge always sent `sdpa`, which only a patched pack accepted.
+
+The pack is MIT (Microsoft's TRELLIS.2 code and visualbruno's nodes). The patch is offered under the same licence.
+
+### Tested combinations
+
+| Card | ComfyUI | Pack | Python | PyTorch | Transformers | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| AMD Radeon AI PRO R9700, 32 GB, Windows | 0.37.0 | 1.0.27 with the patch | 3.12.10 | 2.13.0 for ROCm | 4.56.0 | Works: 232 s for the shape, 16.6 GB at most |
+| NVIDIA RTX 5070 Laptop GPU, 8 GB, Windows | 0.37.0 | 1.0.27 without the patch | 3.13.12 | 2.10.0+cu130 | 5.25.1 | The structure stage ran (68 s); the shape stage stopped in NATTEN. With the patch: not tested yet |
+
+Transformers 5.26.0 removed a DINOv3 method the pack calls (`'DINOv3ViTModel' object has no attribute 'rope_embeddings'`):
+keep 5.25.1 or older. On NVIDIA the pack's MoGe camera step also needed Utils3D at commit 2d484aa (for `utils3d.pt`) and
+MoGe v2's 1.3 GB checkpoint. A report from another card helps the next person, whether it works or not (the Hardware report
+form on GitHub).
 
 ### Why a node of NPC Forge's own sits in the middle
 
