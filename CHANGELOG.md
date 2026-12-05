@@ -2,7 +2,7 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## 1.3.1 (unreleased)
+## 1.3.1 (2026-12-05)
 
 Fixes from a test on an NVIDIA laptop (RTX 5070, 8 GB).
 
