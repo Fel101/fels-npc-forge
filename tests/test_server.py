@@ -400,9 +400,22 @@ def test_gpu_light_reads_the_live_suite_lock_without_comfyui(api, monkeypatch, t
     assert report["code"] == "comfy_down" and report["holders"] == []
 
 
+def wait_until_no_job_runs(app, seconds=120):
+    """The tests share one server, and a job an earlier test queued can still be running on a slow runner (Ubuntu, Python
+    3.10, 2026-12-05): a test that needs an idle queue waits for it first."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        with app.jobs.lock:
+            if app.jobs.current is None and app.jobs.queue.empty() and not app.jobs.busy():
+                return
+        time.sleep(0.1)
+    raise AssertionError("an earlier test's job was still running")
+
+
 def test_the_one_model_switch_is_saved_in_config_json_and_waits_for_a_running_job(api, monkeypatch, tmp_path):
     from npcgen import config, gpu
 
+    wait_until_no_job_runs(api.app)
     saved = tmp_path / "config.json"
     saved.write_text(json.dumps({"port": 8766, "gpu": {"wait_seconds": 30}, "options": {"quality": "draft"}}), "utf-8")
     monkeypatch.setattr(config, "CONFIG_FILE", saved)

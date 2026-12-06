@@ -162,9 +162,11 @@ def test_too_little_memory_fails_one_step_and_the_job_goes_on(tmp_path, monkeypa
         jobs.close()
 
 
-def test_comfyui_that_cannot_be_reached_stops_the_job(tmp_path, monkeypatch):
+def test_comfyui_that_cannot_be_reached_stops_the_job(tmp_path, monkeypatch, capsys):
+    windows = "[WinError 10061] No connection could be made because the target machine actively refused it"
+
     def run_step(self, job, step):
-        raise ComfyUnreachable("Cannot reach ComfyUI at http://127.0.0.1:8188. Is it running?")
+        raise ComfyUnreachable("Cannot reach ComfyUI at http://127.0.0.1:8188. Is it running?", detail=windows)
 
     jobs = make_jobs(tmp_path, monkeypatch, run_step)
     try:
@@ -172,6 +174,8 @@ def test_comfyui_that_cannot_be_reached_stops_the_job(tmp_path, monkeypatch):
         row = finish(jobs, job)
         assert row["steps"][0]["code"] == "comfy_down" and row["steps"][1]["reason"] == NOT_RUN["comfy_down"]
         assert row["code"] == "comfy_down"
+        assert row["error"] == "Cannot reach ComfyUI at http://127.0.0.1:8188. Is it running?"  # Windows' words: the log only
+        assert windows in capsys.readouterr().err
     finally:
         jobs.close()
 
