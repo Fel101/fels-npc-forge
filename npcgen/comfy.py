@@ -1,6 +1,7 @@
 """Minimal ComfyUI HTTP client plus the built-in graph builders (MOSS-Image, SenseNova U1.6, Ming Image 0.2 Design)."""
 import errno
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -48,6 +49,12 @@ class ComfyUnreachable(ComfyError):
         self.code = "comfy_busy" if busy else "comfy_down"
 
 
+class ComfyStopped(ComfyError):
+    """The connection closed in the middle of ComfyUI's answer: its process ended (a crash, or out of memory) or was closed.
+    Not a blip to wait out, unlike a ComfyUI that does not answer at all, and every later step would meet the same."""
+    code = "comfy_down"
+
+
 class Cancelled(Exception):
     pass
 
@@ -74,6 +81,8 @@ DROPPED = ("ComfyUI no longer has this job: it is not queued, not running and no
            "Try again.")
 WORKER_DIED = ("ComfyUI's worker stopped with an error while this job was waiting or running, so it will never finish: "
                "ComfyUI's console or log shows the error. Restart ComfyUI, then try again.")
+STOPPED = ("ComfyUI stopped while it was working on this: the connection to it closed in the middle of an answer. ComfyUI's "
+           "console or log shows why (often it ran out of memory). Start ComfyUI again, then try again.")
 
 
 def beat(cancel, note=None):
@@ -292,6 +301,10 @@ class Comfy:
             raise ComfyUnreachable(f"Cannot reach ComfyUI at {self.base}. Is ComfyUI running? ({e.reason})", busy=isinstance(e.reason, (TimeoutError, socket.timeout))) from None
         except TimeoutError:
             raise ComfyUnreachable(f"Timed out talking to ComfyUI ({method} {path})", busy=True) from None
+        except (ConnectionError, http.client.HTTPException):
+            # Was "ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+            # (Trellis2 crashed ComfyUI on the RTX 5070 laptop, 2026-12-05).
+            raise ComfyStopped(STOPPED) from None
 
     def get_json(self, path, timeout=30):
         return json.loads(self._request("GET", path, timeout=timeout))

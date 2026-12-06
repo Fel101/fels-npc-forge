@@ -1,6 +1,6 @@
 {
-  "measured": "2026-11-25",
-  "card": "AMD Radeon AI PRO R9700",
+  "measured": "2026-12-05",
+  "card": "AMD Radeon AI PRO R9700 (the 8 GB rows: NVIDIA GeForce RTX 5070 Laptop GPU)",
   "pipelines": [
     {
       "id": "portrait-mage",
@@ -35,6 +35,61 @@
           "ram_working_mb": 3558,
           "others_mb": 8,
           "error": null
+        }
+      }
+    },
+    {
+      "id": "portrait-moss",
+      "what": "Portrait, MOSS-Image",
+      "makes": "Portraits with MOSS-Image",
+      "engine": "image:moss",
+      "default": true,
+      "listed": true,
+      "runs": {
+        "8": {
+          "status": "done",
+          "seconds": 40,
+          "step_seconds": [
+            39
+          ],
+          "vram_mb": 6289,
+          "shared_mb": 1243,
+          "ram_private_mb": 13045,
+          "ram_working_mb": 4727,
+          "others_mb": 1479,
+          "error": null,
+          "card": "NVIDIA GeForce RTX 5070 Laptop GPU",
+          "measured": "2026-12-05"
+        },
+        "16": {
+          "status": "done",
+          "seconds": 28,
+          "step_seconds": [
+            28
+          ],
+          "vram_mb": 13054,
+          "shared_mb": 276,
+          "ram_private_mb": 6625,
+          "ram_working_mb": 3904,
+          "others_mb": 879,
+          "error": null,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-05"
+        },
+        "32": {
+          "status": "done",
+          "seconds": 36,
+          "step_seconds": [
+            35
+          ],
+          "vram_mb": 13317,
+          "shared_mb": 328,
+          "ram_private_mb": 6358,
+          "ram_working_mb": 3915,
+          "others_mb": 879,
+          "error": null,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-05"
         }
       }
     },
@@ -162,6 +217,52 @@
           "ram_working_mb": 3857,
           "others_mb": 85,
           "error": null
+        }
+      }
+    },
+    {
+      "id": "expressions-moss",
+      "what": "Four expressions, MOSS-Image Edit",
+      "makes": "Expressions with MOSS-Image Edit",
+      "engine": "edit:moss",
+      "default": true,
+      "listed": true,
+      "runs": {
+        "8": {
+          "status": "done",
+          "seconds": 281,
+          "step_seconds": [
+            74,
+            69,
+            69,
+            70
+          ],
+          "vram_mb": 6491,
+          "shared_mb": 5983,
+          "ram_private_mb": 17974,
+          "ram_working_mb": 9549,
+          "others_mb": 1477,
+          "error": null,
+          "card": "NVIDIA GeForce RTX 5070 Laptop GPU",
+          "measured": "2026-12-05"
+        },
+        "32": {
+          "status": "done",
+          "seconds": 136,
+          "step_seconds": [
+            39,
+            32,
+            32,
+            32
+          ],
+          "vram_mb": 17591,
+          "shared_mb": 310,
+          "ram_private_mb": 6626,
+          "ram_working_mb": 3929,
+          "others_mb": 879,
+          "error": null,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-05"
         }
       }
     },

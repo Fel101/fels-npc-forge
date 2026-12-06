@@ -1258,3 +1258,24 @@ def test_a_new_game_can_not_replace_one_that_exists_and_a_game_named_in_full_is_
                                              "prompt": "a hound", "seed": 4})
     assert made["project"] == "fourth-game" and made["tris"] == 8000
     assert api("DELETE", f"/api/creatures/{made['id']}")[0] == 200
+
+
+def test_a_second_forge_cannot_listen_on_a_port_one_already_has(tmp_path):
+    """The RTX 5070 laptop (2026-12-05): with SO_REUSEADDR, Windows let a second Altera of the same user listen on a port
+    one already had, and the browser reached either. NPC Forge's server set it too, so a second NPC Forge started on 8766
+    beside the first. Now the second one fails to bind, and main() says the port is in use."""
+    import copy
+    from npcgen import config as cfgmod
+
+    server = importlib.import_module("server")
+    cfg = copy.deepcopy(cfgmod.DEFAULTS)
+    cfg.update(library_path=tmp_path / "one", comfy_url="http://127.0.0.1:9")
+    first = server.create_server(("127.0.0.1", 0), server.App(cfg))
+    try:
+        port = first.server_address[1]
+        cfg = copy.deepcopy(cfgmod.DEFAULTS)
+        cfg.update(library_path=tmp_path / "two", comfy_url="http://127.0.0.1:9")
+        with pytest.raises(OSError):
+            server.create_server(("127.0.0.1", port), server.App(cfg))
+    finally:
+        first.server_close()

@@ -13,7 +13,7 @@ import zipfile
 from PIL import Image, PngImagePlugin
 
 from . import __version__, dialogue, fels_suite, licences, media, roll
-from .voice import engines, markup, record
+from .voice import engines, lab_voice, markup, record
 from .voice.lab_client import LabClient, LabError
 
 APP = "npc-forge"
@@ -234,6 +234,23 @@ def voice_selection(npc):
     return None
 
 
+def known_origin(selected):
+    """The saved Cast voice with what it is made from filled in. NPC Forge 1.3.1 saved no origin for a voice picked from
+    Voice Lab's list, so its card asked for permission as for a person's recording and Altera never offered the voice. The
+    Lab that made it says (made_from); when that Lab is closed, another library or too old to say, nothing changes."""
+    if not (selected and selected.get("identity_id") and selected.get("cloned_from_person") is None):
+        return selected
+    try:
+        client = LabClient.discover()
+        if client.health.get("lab_id") != selected.get("lab_id"):
+            return selected
+        voice = next((row for row in client.voices() if row.get("identity_id") == selected["identity_id"]), None)
+    except LabError:
+        return selected
+    recording = lab_voice.from_recording(voice)
+    return selected if recording is None else {**selected, "cloned_from_person": recording}
+
+
 def needs_permission(selected):
     return bool(selected and selected.get("identity_id") and selected.get("cloned_from_person") is not False)
 
@@ -321,7 +338,7 @@ def build(lib, npc, form, *, include_voice=True, permission=False):
     portrait_models = [licences.picture_engine(portrait)]
     pictures = {"portrait": portrait}
     lines = _lines(npc)
-    selected = voice_selection(npc) if include_voice else None
+    selected = known_origin(voice_selection(npc)) if include_voice else None
     if needs_permission(selected) and (permission is not True or form == "png"):
         selected = None
     sheet_uri = living = voice_uri = None

@@ -60,9 +60,10 @@ PARTS = (
     {"id": "3d:pixal3d", "what": "3D models with Pixal3D", "licence": "three_d:pixal3d", "nodes": ("head",)},
     {"id": "3d:trellis2", "what": "3D models with Trellis2", "licence": "three_d:trellis2", "nodes": ("trellis2",),
      "packs": ("trellis2",)},
-    # Not measured for the tiers (docs/hardware.md), so no size picks these for you: each is there to install when you want it.
-    {"id": "moss", "what": "MOSS-Image, the built-in engine: draws and edits in about 13 GB", "licence": "image:moss",
+    {"id": "moss", "what": "MOSS-Image, the built-in engine: draws and edits",
+     "licence": "image:moss",
      "note": "The prompts were first tuned on Mage-Flow, the built-in engine before it: check a few pictures."},
+    # Not measured for the tiers (docs/hardware.md), so no size picks these for you: each is there to install when you want it.
     {"id": "image:sensenova", "what": "Pictures and edits with SenseNova U1.6", "licence": "image:sensenova"},
     {"id": "image:ming", "what": "Pictures and edits with Ming Image 0.2 Design", "licence": "image:ming",
      "note": "Its text encoder alone is 18 GB: it needs about 30 GB of free VRAM."},
@@ -134,10 +135,20 @@ def part_files(part_id, models=None):
 
 
 def tier_parts(tier):
-    """The parts a tier needs: the engines of every measured pipeline that runs on a card of that size, slowly or not."""
+    """The parts a tier needs: the engines of every measured pipeline that runs on a card of that size, slowly or not.
+    MOSS-Image only where the tier starts with it (8 GB): a bigger card starts with others, and its 13.3 GB is there to tick."""
     rows = hardware.load().get("pipelines") or []
-    wanted = {row.get("engine") for row in rows if row.get("listed") and tier and hardware.fit(row, tier, rows)}
+    if not tier:
+        return []
+    starts = set(hardware.tier_summary(tier).get("defaults", {}).values())
+    wanted = {_part_of(row.get("engine")) for row in rows if row.get("listed") and hardware.fit(row, tier, rows)
+              and (_part_of(row.get("engine")) != "moss" or "moss" in starts)}
     return [p["id"] for p in PARTS if p["id"] in wanted]
+
+
+def _part_of(engine):
+    """The part a measured engine is installed with: MOSS-Image's pictures and edits are the one part "moss"."""
+    return "moss" if engine in ("image:moss", "edit:moss") else engine
 
 
 def _tiers_of(part_id):

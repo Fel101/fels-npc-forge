@@ -30,7 +30,7 @@ def measured(monkeypatch):
 
 
 @pytest.mark.parametrize("total_mb, tier", [(32624, "32"), (31500, "32"), (30000, "24"), (24564, "24"), (16368, "16"), (15000, "16"),
-                                            (12288, "none"), (0, None), (None, None)])
+                                            (12288, "8"), (8123, "8"), (6656, "8"), (6144, "none"), (0, None), (None, None)])
 def test_a_card_is_in_the_tier_of_its_size(total_mb, tier):
     assert hardware.tier_for(total_mb) == tier
 
@@ -121,21 +121,66 @@ def test_a_request_that_names_no_engine_gets_the_tier_of_the_card_comfyui_report
 
 def test_a_card_below_the_measured_tiers_is_told_apart_from_no_card():
     """The 8 GB RTX 5070 (2026-12-04) was shown as "too small for pictures", and its failed portrait asked for 31.8 GB of Qwen
-    files: Your PC now says no model is measured for it, and so does the failed picture."""
-    hardware.remember(8123, "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU : cudaMallocAsync")
+    files: Your PC now says no model is measured for a card that small, and so does the failed picture. (8 GB has its own
+    tier since 1.3.2; a 6 GB card is below it.)"""
+    hardware.remember(6144, "cuda:0 NVIDIA GeForce RTX 3050 6GB Laptop GPU : cudaMallocAsync")
     pc = hardware.your_pc()
     assert pc["tier"] == "none" and pc["small_card"] is True and pc["defaults"] == {}
-    assert "measured on 8 GB cards" in hardware.small_card_note() and "Your PC" in hardware.small_card_note()
+    assert "measured on 6 GB cards" in hardware.small_card_note() and "the smallest measured is 8 GB" in hardware.small_card_note()
+    assert "Your PC" in hardware.small_card_note()
     hardware.remember(8000, "cpu")                                           # ComfyUI on the CPU: no card at all
     assert hardware.your_pc()["small_card"] is False and hardware.small_card_note() == ""
     hardware.remember(32624, "AMD Radeon AI PRO R9700")
     assert hardware.your_pc()["small_card"] is False and hardware.small_card_note() == ""
-    assert hardware.small_card(12288, "cuda:0 NVIDIA GeForce RTX 4070") and not hardware.small_card(None)
+    assert hardware.small_card(4096, "cuda:0 NVIDIA GeForce GTX 1650") and not hardware.small_card(None)
+    assert not hardware.small_card(12288, "cuda:0 NVIDIA GeForce RTX 4070") and not hardware.small_card(8123, "cuda:0 RTX 5070")
+
+
+MOSS = [{"id": "portrait-moss", "what": "Portraits with MOSS-Image", "engine": "image:moss", "default": True,
+         "runs": {"32": run(13.0, seconds=36), "8": run(6.1, shared_gb=1.2, seconds=40)}},
+        {"id": "expressions-moss", "what": "Expressions with MOSS-Image Edit", "engine": "edit:moss", "default": True,
+         "runs": {"32": run(17.2, seconds=136), "8": run(6.3, shared_gb=5.8, seconds=281)}}]
+
+
+def test_an_8_gb_card_starts_with_moss_image_and_bigger_cards_keep_theirs(monkeypatch):
+    """MOSS-Image is the one engine measured on an 8 GB card (the RTX 5070 laptop, 2026-12-05). A tier starts with it only
+    where nothing else runs at all: the 16 GB tier of this table has no edit engine (Qwen-Image-Edit failed there), so it
+    gets MOSS-Image's; its portraits stay Z-Image's. Its expressions were not run on 16 GB and peaked at 17.2 GB on the full
+    card, but they ran on 8 GB: a bigger card does them too."""
+    monkeypatch.setattr(hardware, "load", lambda: {"pipelines": [*TABLE["pipelines"], *MOSS]})
+    assert hardware.fit(MOSS[1], "16") == "yes" and hardware.fit(MOSS[1], "8") == "yes"          # 281 s against 136 s
+    assert hardware.fit(TABLE["pipelines"][2], "8") is None                         # failed on 16 GB: says nothing for 8
+    eight = hardware.tier_summary("8")
+    assert eight["defaults"] == {"image_model": "moss", "edit_model": "moss"}
+    assert "Portraits with MOSS-Image" in eight["makes"] and "Expressions with MOSS-Image Edit" in eight["makes"]
+    assert eight["needs_switch"] is True and eight["need_mb"] == 8 * GB - hardware.HEADROOM_MB      # One model at a time
+    assert hardware.tier_summary("16")["defaults"] == {"image_model": "zimage", "edit_model": "moss"}
+    assert hardware.tier_summary("24")["defaults"] == {"image_model": "qwen2512", "edit_model": "qwen2511"}
+    assert hardware.tier_summary("32")["defaults"] == {"image_model": "qwen2512", "edit_model": "qwen2511"}
+    hardware.remember(8123, "cuda:0 NVIDIA GeForce RTX 5070 Laptop GPU : cudaMallocAsync")
+    options = service.default_options({})
+    assert options["image_model"] == options["edit_model"] == "moss" and hardware.small_card_note() == ""
+    assert service.default_options({"options": {"image_model": "zimage"}})["image_model"] == "zimage"  # a saved choice stays
+
+
+def test_a_slow_engine_is_kept_over_moss_image():
+    """Qwen-Image-Edit's expressions are slow on the shipped table's 16 GB tier: it stays that tier's engine, slow, rather
+    than MOSS-Image (the owner's choice, 2026-12-05)."""
+    zimage, qwen, edit, *rest = TABLE["pipelines"]
+    slow_edit = {**edit, "runs": {**edit["runs"], "16": run(15.0, seconds=210)}}
+    rows = [zimage, qwen, slow_edit, *rest, *MOSS]
+    assert hardware.tier_summary("16", {"pipelines": rows})["defaults"] == {"image_model": "zimage", "edit_model": "qwen2511"}
 
 
 def test_the_shipped_table_starts_a_16_gb_card_with_z_image_and_a_32_gb_card_with_the_qwen_pair():
     import json
     shipped = json.loads(hardware.DATA.read_text("utf-8"))
-    assert hardware.tier_summary("16", shipped)["defaults"]["image_model"] == "zimage"
+    assert hardware.tier_summary("16", shipped)["defaults"] == {"image_model": "zimage", "edit_model": "qwen2511"}
+    assert hardware.tier_summary("24", shipped)["defaults"] == {"image_model": "qwen2512", "edit_model": "qwen2511"}
     assert hardware.tier_summary("32", shipped)["defaults"] == {"image_model": "qwen2512", "edit_model": "qwen2511"}
     assert "Portraits with Z-Image Turbo" in hardware.tier_summary("16", shipped)["makes"]
+    assert hardware.tier_summary("8", shipped)["defaults"] == {"image_model": "moss", "edit_model": "moss"}
+    assert {"Portraits with MOSS-Image", "Expressions with MOSS-Image Edit"} <= set(hardware.tier_summary("8", shipped)["makes"])
+    rows = {row["id"]: row for row in shipped["pipelines"]}
+    assert rows["portrait-moss"]["runs"]["8"]["card"] == "NVIDIA GeForce RTX 5070 Laptop GPU"
+    assert rows["portrait-moss"]["runs"]["32"]["card"] == "AMD Radeon AI PRO R9700"

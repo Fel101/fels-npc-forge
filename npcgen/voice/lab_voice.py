@@ -7,6 +7,15 @@ from . import describe, record
 from .lab_client import LabClient, LabError
 
 CLONERS = {"qwen3-tts-1.7b-base", "qwen3-tts-0.6b-base", "turbo", "orig", "voxcpm2", "breeze-tts-2", "drama-3"}
+# What Voice Lab's voice list says a voice is made from (GET /api/voices "made_from", Lab 1.0.1 and later): a voice cloned
+# from a recording counts as a person's, one designed from words or a model's own voice does not. An older Lab says nothing,
+# and a card then asks for permission, as for a person's recording.
+FROM_RECORDING = {"recording": True, "words": False, "model": False}
+
+
+def from_recording(voice):
+    """True, False, or None when the Lab did not say."""
+    return FROM_RECORDING.get((voice or {}).get("made_from"))
 
 
 def link(client, voice, *, recording=None):
@@ -28,7 +37,9 @@ def assign(client, name):
     voice = matches[0]
     if not voice["ready"]:
         raise LabError(voice.get("why_not") or "Open Voice Lab to check why this voice is unavailable.", code="voice_not_ready")
-    return link(client, voice)
+    # Without this a designed voice picked from the list counted as a person's recording, so its card left it out and
+    # Altera never offered it (the RTX 5070 laptop, 2026-12-05).
+    return link(client, voice, recording=from_recording(voice))
 
 
 def save(npc, selected):

@@ -3,7 +3,8 @@
 import { $, api, btn, h, safe, toast } from './core.js';
 import { statusBadge } from './licences-view.js';
 
-const TIERS = [['16', 'About 16 GB'], ['24', 'About 24 GB'], ['32', '32 GB']];
+const TIERS = [['8', 'About 8 GB'], ['16', 'About 16 GB'], ['24', 'About 24 GB'], ['32', '32 GB']];
+const sizeWords = tiers => tiers.map(t => (t === '32' ? '32 GB' : `about ${t} GB`)).join(', ');
 const size = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round((bytes || 0) / 1e6))} MB`);
 const time = seconds => (seconds < 90 ? `${Math.max(1, Math.round(seconds))} s` : seconds < 5400 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`);
 const FILE_WORDS = {
@@ -75,8 +76,7 @@ function paint() {
     h('div', { class: 'about-body' },
       h('div', { class: 'about-head' },
         h('div', { class: 'grow' }, h('h2', { id: 'comfySetupTitle' }, view.portrait ? 'Add a portrait' : 'Set up ComfyUI'),
-          h('p', { class: 'hint' }, view.portrait
-            ? 'Portraits need ComfyUI and a compatible graphics card. Z-Image Turbo was tested on a card with 16 GB of dedicated memory. The portrait model below is selected and shows its estimated download.'
+          h('p', { class: 'hint' }, view.portrait ? portraitHint(s)
             : 'NPC Forge draws its pictures and 3D models in ComfyUI. This puts in the model files each size of graphics card needs, from the Hugging Face pages listed under each part.')),
         btn('Close', '', () => dlg.close(), { cls: 'small ghost' })),
       whereSection(s),
@@ -87,6 +87,17 @@ function paint() {
       h('p', { class: 'hint' }, `Every file comes from a pinned Hugging Face commit and is checked against its SHA-256 (pins checked ${s.checked}). Characters, dialogue and cast packs need none of this.`)),
     h('div', { class: 'about-foot adv-foot setup-foot' }, footer(s)));
   if (keep) dlg.querySelector(`[data-focus-key="${keep}"]`)?.focus();
+}
+
+/** What the part ticked for a portrait is, and the card sizes NPC Forge picks it for. It said Z-Image Turbo's 16 GB whatever
+ * was ticked, while an 8 GB laptop was offered Qwen-Image 2512, picked for 24 and 32 GB cards (2026-12-05). */
+function portraitHint(s) {
+  const part = s.parts.find(p => p.id === view.portrait);
+  if (!part) return 'Portraits need ComfyUI and a graphics card. The portrait model below is ticked and shows its download.';
+  const sizes = part.tiers.length ? `picked for ${sizeWords(part.tiers)} cards` : 'not picked for any size of card';
+  const here = s.tier && !part.tiers.includes(s.tier)
+    ? " NPC Forge does not pick it for this PC's card: Your PC in Models & options says what it picks." : '';
+  return `Portraits need ComfyUI and a graphics card. Ticked below: ${part.what}, ${sizes}, with its download.${here}`;
 }
 
 function whereSection(s) {
@@ -161,7 +172,7 @@ function partCard(p) {
     : p.packs.some(k => k.state === 'missing') ? `Needs ${p.packs.map(k => k.name).join(' and ')}` : 'Almost ready';
   const box = h('input', { type: 'checkbox', checked: ticked, 'data-focus-key': `part-${p.id}`, 'aria-describedby': `part-state-${p.id.replace(':', '-')}`,
     onchange: e => { if (e.target.checked) view.ticked.add(p.id); else view.ticked.delete(p.id); view.confirm = false; paint(); } });
-  const forTiers = p.tiers.length ? `For ${p.tiers.map(t => (t === '32' ? '32 GB' : `about ${t} GB`)).join(', ')} cards.` : 'Not picked for any size: tick it if you want it.';
+  const forTiers = p.tiers.length ? `For ${sizeWords(p.tiers)} cards.` : 'Not picked for any size: tick it if you want it.';
   return h('article', { class: `setup-part${p.ready ? ' ready' : ''}` },
     h('label', { class: 'check' }, box,
       h('span', { class: 'grow' }, h('span', { class: 'name' }, p.what),

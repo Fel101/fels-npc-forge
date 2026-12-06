@@ -241,8 +241,9 @@ def qwen21_edit(refs, prompt, negative, seed, steps, size=None, megapixels=1.0):
 BUILT_IN = "moss"           # the engine with no "build": drawn by t2i_graph / edit_graph, and what a fallback draws with
 RENAMED = {"mage": BUILT_IN}  # Mage-Flow was the built-in engine before 1.2: a config.json, page or script that names it gets MOSS-Image
 IMAGE_ENGINES = {
-    "moss": {"label": "MOSS-Image (built in)", "note": "Apache-2.0. About 25 s, needs about 13 GB of VRAM. Draws from plain language: "
-             "the prompts here were written for Mage-Flow, so check a few pictures after switching."},
+    "moss": {"label": "MOSS-Image (built in)", "note": "Apache-2.0. About 30 s on a 32 GB card, and the one that runs on an 8 GB "
+             "card (about 40 s there). Draws from plain language: the prompts here were written for Mage-Flow, so check a few pictures "
+             "after switching."},
     "zimage": {"label": "Z-Image Turbo", "build": zimage_t2i, "steps": 8, "weights": "zimage",
                "min_free_ram_mb": 32000, "min_free_vram_mb": 21000,
                "note": "The fastest (about 16 s), natural, varied faces. Needs about 21 GB of free VRAM. Pulls hard toward famous "
@@ -266,8 +267,9 @@ IMAGE_ENGINES = {
                      "encoder alone is 18 GB, so it needs about 30 GB of free VRAM."},
 }
 EDIT_ENGINES = {
-    "moss": {"label": "MOSS-Image Edit (built in)", "note": "Apache-2.0. The edit LoRA, about 30 s at cfg 4.0. Needs about 13 GB of VRAM. "
-             "Keep the instruction to what should change: the LoRA was trained on that phrasing."},
+    "moss": {"label": "MOSS-Image Edit (built in)", "note": "Apache-2.0. The edit LoRA at cfg 4.0: about 35 s an edit on a 32 GB card; "
+             "on an 8 GB card it runs, at about 70 s an edit. Keep the instruction to what should change: the LoRA was trained on that "
+             "phrasing."},
     "qwen2511": {"label": "Qwen-Image-Edit 2511 + Lightning", "build": qwen2511_edit, "steps": 4, "weights": "qwen2511",
                  "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB, "max_refs": 3,
                  "note": "Real whole bodies and natural poses, about 35 s a picture. Needs about 29 GB of free VRAM. In a walk it "
