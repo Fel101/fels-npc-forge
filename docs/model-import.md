@@ -181,7 +181,12 @@ The pack is MIT (Microsoft's TRELLIS.2 code and visualbruno's nodes). The patch 
 | Card | ComfyUI | Pack | Python | PyTorch | Transformers | Result |
 | --- | --- | --- | --- | --- | --- | --- |
 | AMD Radeon AI PRO R9700, 32 GB, Windows | 0.37.0 | 1.0.27 with the patch | 3.12.10 | 2.13.0 for ROCm | 4.56.0 | Works: 232 s for the shape, 16.6 GB at most |
-| NVIDIA RTX 5070 Laptop GPU, 8 GB, Windows | 0.37.0 | 1.0.27 without the patch | 3.13.12 | 2.10.0+cu130 | 5.25.1 | The structure stage ran (68 s); the shape stage stopped in NATTEN. With the patch: not tested yet |
+| NVIDIA RTX 5070 Laptop GPU, 8 GB, Windows, 32 GB of RAM | 0.37.0 | 1.0.27 with the patch | 3.13.12 | 2.10.0+cu130 | 5.25.1 | Works with every other program closed: 963 s for the shape, 7.5 GB on the card and 6.5 GB of the PC's memory through it, 21.1 GB of RAM. NATTEN cannot run there, so the patched pack used PyTorch's attention. Without the patch, the shape stage stopped in NATTEN. |
+
+On the 8 GB laptop, the first try with the patch crashed ComfyUI while it loaded a 5.36 GB checkpoint. The Desktop
+ComfyUI, Voice Lab and a chat model were running, and only 5.6 GB of RAM was free. With them closed, 19 GB was free at
+the start, and at least 6.3 GB stayed free throughout. On a 32 GB PC, close the other programs that hold models first.
+The laptop ran Trellis2 in a ComfyUI 0.37.0 folder of its own, beside the Desktop ComfyUI it draws pictures with.
 
 Transformers 5.26.0 removed a DINOv3 method the pack calls (`'DINOv3ViTModel' object has no attribute 'rope_embeddings'`):
 keep 5.25.1 or older. On NVIDIA the pack's MoGe camera step also needed Utils3D at commit 2d484aa (for `utils3d.pt`) and

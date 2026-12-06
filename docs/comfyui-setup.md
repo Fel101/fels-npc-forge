@@ -32,11 +32,14 @@ is picked to start with. Anything can be ticked or unticked.
 
 | Card | Parts | Files | Download |
 |---|---|---|---|
+| About 8 GB | MOSS-Image | 4 | 13.3 GB |
 | About 16 GB | Z-Image Turbo, Qwen-Image-Edit 2511, Hunyuan3D 2.1 | 8 | 59.0 GB |
 | About 24 GB | and Qwen-Image 2512 | 10 | 81.1 GB |
 | 32 GB | and Pixal3D, Trellis2 | 15 | 90.4 GB |
 
-Qwen-Image 2512 and Qwen-Image-Edit 2511 share their text encoder and VAE, which are downloaded once.
+Qwen-Image 2512 and Qwen-Image-Edit 2511 share their text encoder and VAE, which are downloaded once. The 8 GB size starts
+with MOSS-Image for portraits and edits. The bigger sizes start with the engines in the table and don't tick it, but it can
+be ticked on any card.
 
 | Part | Files (ComfyUI folder, size, where from) | Size |
 |---|---|---|
@@ -46,13 +49,13 @@ Qwen-Image 2512 and Qwen-Image-Edit 2511 share their text encoder and VAE, which
 | 3D models with Hunyuan3D 2.1 | `checkpoints/hunyuan_3d_v2.1.safetensors` (7.4 GB, [Comfy-Org/hunyuan3D_2.1_repackaged](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged)) | 7.4 GB |
 | 3D models with Pixal3D | `diffusion_models/pixal3d_multiview_int8_convrot.safetensors` (5.6 GB, [Comfy-Org/Pixal3D](https://huggingface.co/Comfy-Org/Pixal3D))<br>`clip_vision/dino_v3_L_naf_fp32.safetensors` (1.2 GB, same)<br>`vae/trellis_2_shape_vae_bf16.safetensors` (1.1 GB, same)<br>`vae/trellis_2_texture_vae_bf16.safetensors` (948 MB, same)<br>`background_removal/birefnet.safetensors` (444 MB, [Comfy-Org/BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet))<br>and NPC Forge's own head-texture node | 9.3 GB |
 | 3D models with Trellis2 | `background_removal/birefnet.safetensors` (as above), NPC Forge's own shape-decode node, and the [ComfyUI-Trellis2](https://github.com/visualbruno/ComfyUI-Trellis2) node pack with its Pixal3D models, which NPC Forge does not install (on an AMD or RTX 50 card, with [NPC Forge's patch for it](model-import.md#the-patch-for-amd-and-rtx-50-cards)) | 444 MB |
-| MOSS-Image, the built-in engine (not picked for any size) | `diffusion_models/moss_image_sft_int8_convrot.safetensors` (5.4 GB), `text_encoders/qwen3.5_9b_w4a8_gptq.safetensors` (7.3 GB), `vae/flux2-vae_small.safetensors` (250 MB), `loras/moss_image_edit_lora_rank_64_bf16.safetensors` (297 MB), all [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image) | 13.3 GB |
+| MOSS-Image, the built-in engine: draws and edits (picked for about 8 GB cards) | `diffusion_models/moss_image_sft_int8_convrot.safetensors` (5.4 GB), `text_encoders/qwen3.5_9b_w4a8_gptq.safetensors` (7.3 GB), `vae/flux2-vae_small.safetensors` (250 MB), `loras/moss_image_edit_lora_rank_64_bf16.safetensors` (297 MB), all [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image) | 13.3 GB |
 | Pictures and edits with SenseNova U1.6 (not picked for any size) | `checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors` (17.6 GB), `loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors` (815 MB), both [Comfy-Org/SenseNova-U1](https://huggingface.co/Comfy-Org/SenseNova-U1) | 18.4 GB |
 | Pictures and edits with Ming Image 0.2 Design (not picked for any size) | `diffusion_models/ming_image_0.2_design_int8_convrot.safetensors` (6.2 GB), `text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors` (19.5 GB), `vae/ming_image_vae_bf16.safetensors` (254 MB), all [Comfy-Org/Ming-Image](https://huggingface.co/Comfy-Org/Ming-Image) | 25.9 GB |
 | 3D models in colour with Idol (not picked for any size) | `diffusion_models/idol_fp16.safetensors` (741 MB), `clip_vision/dino_v3_vit_h_bf16.safetensors` (1.7 GB), `vae/idol_decoder_fp16.safetensors` (576 MB), `vae/flux2-vae.safetensors` (336 MB), all [Comfy-Org/Idol](https://huggingface.co/Comfy-Org/Idol), and `background_removal/birefnet.safetensors` (as above) | 3.8 GB |
 
-Each part shows its licence as the [licence list](licences.md) rates it. The last four were not measured on the smaller cards
-([hardware.md](hardware.md)), so they are offered but never ticked for you. Qwen Image 2.1 (non-commercial) and the 3D clean-up's extra
+Each part shows its licence as the [licence list](licences.md) rates it. The last three were not measured on the smaller
+cards ([hardware.md](hardware.md)), so they are offered but never ticked for you. Qwen Image 2.1 (non-commercial) and the 3D clean-up's extra
 models (SDPose, SAM 3.1, the upscalers) are not in the helper: their own cards say what is missing and where it comes from.
 
 The Qwen-Image 2512 model the measurements in [hardware.md](hardware.md) used was another uploader's fp8 copy of the same
