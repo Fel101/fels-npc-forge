@@ -41,11 +41,14 @@ class ComfyError(RuntimeError):
 
 class ComfyUnreachable(ComfyError):
     """ComfyUI did not answer. `busy` is true when the connection was made and then no answer came in time (it is alive, and most likely in the middle of heavy work), false when
-    nothing is listening (it is closed, or starting)."""
+    nothing is listening (it is closed, or starting). `detail` is the system's own words for it, such as Windows' "[WinError
+    10061] No connection could be made because the target machine actively refused it": it goes to the log when a job fails
+    on it, and stays out of the message the page shows (the RTX 5070 laptop, 2026-12-06)."""
 
-    def __init__(self, message, busy=False):
+    def __init__(self, message, busy=False, detail=None):
         super().__init__(message)
         self.busy = busy
+        self.detail = detail
         self.code = "comfy_busy" if busy else "comfy_down"
 
 
@@ -298,7 +301,9 @@ class Comfy:
             body = e.read().decode("utf-8", "replace")
             raise ComfyError(_format_http_error(method, path, e.code, body)) from None
         except urllib.error.URLError as e:
-            raise ComfyUnreachable(f"Cannot reach ComfyUI at {self.base}. Is ComfyUI running? ({e.reason})", busy=isinstance(e.reason, (TimeoutError, socket.timeout))) from None
+            if isinstance(e.reason, (TimeoutError, socket.timeout)):
+                raise ComfyUnreachable(f"Cannot reach ComfyUI at {self.base}: it did not answer in time.", busy=True, detail=str(e.reason)) from None
+            raise ComfyUnreachable(f"Cannot reach ComfyUI at {self.base}. Is ComfyUI running?", detail=str(e.reason)) from None
         except TimeoutError:
             raise ComfyUnreachable(f"Timed out talking to ComfyUI ({method} {path})", busy=True) from None
         except (ConnectionError, http.client.HTTPException):

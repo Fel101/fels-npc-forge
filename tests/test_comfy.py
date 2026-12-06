@@ -476,3 +476,23 @@ def test_a_comfyui_that_stops_mid_answer_ends_the_job_with_a_plain_message(monke
     with pytest.raises(comfy_mod.ComfyStopped):
         client.wait("p1", timeout=10_000)
     assert len(client.polls) == 1
+
+
+def test_a_comfyui_that_cannot_be_reached_is_said_without_windows_own_words(monkeypatch):
+    """The RTX 5070 laptop (2026-12-06): ComfyUI was closed between two of a job's requests, and the job said "Cannot reach
+    ComfyUI at http://127.0.0.1:8188. Is ComfyUI running? ([WinError 10061] No connection could be made because the target
+    machine actively refused it)". The message now ends at the question; Windows' words stay with the error for the log."""
+    import urllib.error
+    from npcgen import jobs
+    windows = "[WinError 10061] No connection could be made because the target machine actively refused it"
+    client = Comfy("http://127.0.0.1:8188")
+    for reason, busy, message in ((ConnectionRefusedError(10061, windows), False, "Cannot reach ComfyUI at http://127.0.0.1:8188. Is ComfyUI running?"),
+                                  (TimeoutError("timed out"), True, "Cannot reach ComfyUI at http://127.0.0.1:8188: it did not answer in time.")):
+        def urlopen(request, timeout=None, reason=reason):
+            raise urllib.error.URLError(reason)
+        monkeypatch.setattr(comfy_mod.urllib.request, "urlopen", urlopen)
+        with pytest.raises(comfy_mod.ComfyUnreachable) as caught:
+            client._request("GET", "/history/p1")
+        assert str(caught.value) == message and caught.value.busy is busy
+        assert caught.value.detail == str(reason) and "WinError" not in str(caught.value)
+        assert jobs.failure_code(caught.value) == ("comfy_busy" if busy else "comfy_down")

@@ -2,6 +2,25 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.3.3 (2026-12-06)
+
+Small fixes from a third test on the NVIDIA laptop (RTX 5070, 8 GB).
+
+### What changed for you
+
+- **"Cannot reach ComfyUI" without Windows' own words.** When ComfyUI closed between two of a job's requests, the job's
+  message ended with Windows' text in brackets: `[WinError 10061] No connection could be made because the target machine
+  actively refused it`. It now ends at "Is ComfyUI running?", and Windows' words go to NPC Forge's console window
+  instead. When ComfyUI is running but doesn't answer in time, the message says so.
+- **The setup guide covers 8 GB cards** ([comfyui-setup.md](docs/comfyui-setup.md)). It lists the 8 GB size with
+  MOSS-Image (4 files, 13.3 GB), which 1.3.2's guide left out. The Trellis2 page ([model-import.md](docs/model-import.md))
+  adds the laptop's run: the 3D shape in about 16 minutes on the 8 GB card, with every other program closed.
+
+### For other programs
+
+API 54, unchanged. A job that cannot reach ComfyUI still fails with code `comfy_down`, or `comfy_busy` when ComfyUI did not
+answer in time; only the end of the message changed.
+
 ## 1.3.2 (2026-12-05)
 
 Fixes from a second test on the NVIDIA laptop (RTX 5070, 8 GB).

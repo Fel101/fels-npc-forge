@@ -971,6 +971,8 @@ class Jobs:
                     if self._pause(job, f"{self._why(exc)}; trying again ({tries} of {self.retries})", self.retry_pause):
                         continue
                     return ("cancelled",), tries
+                if getattr(exc, "detail", None):
+                    print(f"{exc} ({exc.detail})", file=sys.stderr)      # the system's words, kept out of the job's message
                 stop = code == "comfy_down" or code in GPU_REFUSALS or str(exc).startswith("Cannot reach") or step["kind"] == "import_3d"
                 extra = {name: getattr(exc, name) for name in ("holders", "device") if getattr(exc, name, None)}
                 return ("error", str(exc), stop, code, extra), tries
