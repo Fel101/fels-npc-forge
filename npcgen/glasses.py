@@ -517,7 +517,6 @@ def build(recipe, faces=30_000):
             parts["hardware"].append(pm.cylinder(at + [0, 0, 0.8], at + [0, 0, -thickness - 0.8], 0.8, det["around"]))
 
     # ---- nose pads on thin arms (metal frames)
-    pad_points = None
     if r["pads"]:
         top_at, _k, _h = _crossing(rim_curve if rim_curve is not None else edge, 0.06 * height, "min")
         pad_mid = np.array([x0 - 0.3, 0.06 * height - 10.0, -9.0])
@@ -530,7 +529,6 @@ def build(recipe, faces=30_000):
         long_axis = _unit(long_axis - facing * np.sum(long_axis * facing))
         axes = np.stack([long_axis * 6.2, np.cross(facing, long_axis) * 3.4, facing * 0.9])
         parts["pad"].append(pm.ellipsoid(pad_mid, axes, around=det["around"], rings=max(4, det["around"] // 2)))
-        pad_points = pad_mid
 
     # ---- the wearer's left half bent round the face, the right one its mirror
     wrap = _about(r["wrap"], x0)

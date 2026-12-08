@@ -108,8 +108,8 @@ def test_the_same_character_always_gets_the_same_marks_and_another_gets_other_fr
 
 
 def test_a_scar_is_pale_or_dark_as_the_words_say_by_the_parity_the_designer_reads_its_seed_with():
-    fresh = [read(f"a fresh livid scar down the left cheek", ident=f"n{i}")["marks"][0]["seed"] for i in range(6)]
-    old = [read(f"an old white scar on the left cheek", ident=f"n{i}")["marks"][0]["seed"] for i in range(6)]
+    fresh = [read("a fresh livid scar down the left cheek", ident=f"n{i}")["marks"][0]["seed"] for i in range(6)]
+    old = [read("an old white scar on the left cheek", ident=f"n{i}")["marks"][0]["seed"] for i in range(6)]
     assert all(s % 2 == 1 for s in fresh) and all(s % 2 == 0 for s in old)
     plain = {read("a scar on the left cheek", ident=f"n{i}")["marks"][0]["seed"] % 2 for i in range(12)}
     assert plain == {0, 1}                                                                                                                                  # (no word: the seed decides, as it would)

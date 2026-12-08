@@ -121,11 +121,6 @@ import it has no colour of its own, so paint it afterwards with **Clean up + pai
 python -m npcgen generate --ids <character-id> --model-3d --three-d-model trellis2 --refine-3d
 ```
 
-**Idol** (`--three-d-model idol`) is the other generator that works from one picture instead of four, and the only one that
-makes colour: it draws a gaussian splat and turns it into a mesh whose colour is on the vertices, so unlike Trellis2 it does
-not need painting from the pictures afterwards (the clean-up carries its colour into a texture, see
-[model-cleanup.md](model-cleanup.md)). It needs ComfyUI 0.43 or newer and the files in the README's requirements list.
-
 `--three-d-quality low|medium|high` sets how many faces it keeps, as for an import (medium: 700,000). It is the only setting:
 the sampling is the node pack's own example for this route (heun, 25 + 12 + 12 steps, cascade to 1024; a finer cascade was not
 better, below). Measured on Airi: 232 seconds for the shape and about 25 for the clean-up when the route was run by hand, and
@@ -287,6 +282,26 @@ step's edge). No version of her was made the other way from the same roll, so th
 
 Limits: the 3D model has no glasses, by design: they are meant to come back as a separate, removable item. For sunglasses, goggles or a
 visor the Edit model has to invent the eyes behind them. Only a character whose sheet names glasses (above) is touched.
+
+## Shape and colour from one picture: Idol
+
+**Idol** (`--three-d-model idol`) is Sperid Labs' fine-tune of TripoSplat (Apache-2.0; it reads DINOv3, see
+[licences.md](licences.md)). Like Hunyuan3D it works from one picture instead of four, and it is the only generator that makes
+colour: it draws a gaussian splat and turns it into a mesh whose colour is on the vertices, so unlike Trellis2 it does not need
+painting from the pictures afterwards (the clean-up carries its colour into a texture, see [model-cleanup.md](model-cleanup.md)).
+It runs on ComfyUI's own nodes (ComfyUI 0.43 or newer). **Set up ComfyUI** puts in its files (3.8 GB), but ticks them for no
+card size, since it has not been measured below 32 GB.
+
+It has two settings, in the Models card or on the command line:
+
+- **Idol picture** (`--three-d-idol-source`): the model sheet's straight-on front picture (`turnaround`, the default; drawn
+  first if it is missing), which is larger and cleaner than the sprite, or the full-body sprite itself (`sprite`).
+- **Idol detail** (`--three-d-idol-quality`): `standard`, a 384 grid over the splat (about 180,000 to 300,000 vertices, the
+  template's own setting), or `draft`, a 256 grid that is quicker and enough to judge the shape.
+
+The sampling is the ComfyUI template's own: 20 steps at guidance 3, at 1024 pixels. Measured on 2026-12-07 on the R9700
+(32 GB) with NPC Forge 1.4.0: the Idol step took 90 s for Linnet at standard detail, after 60 s for a new sprite and front
+picture. Thin parts such as a shawl's fringe can come out with holes.
 
 ## Best quality in one click
 

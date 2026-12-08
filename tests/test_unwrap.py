@@ -1,10 +1,7 @@
 """Painting a model with no colour of its own (Hunyuan's shapes): the texture layout, the normals, the fill and the plan."""
-import copy
 import io
 import json
 import struct
-import threading
-import types
 
 import numpy as np
 import pytest

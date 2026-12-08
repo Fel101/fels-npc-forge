@@ -57,7 +57,7 @@ def test_retained_takes_approval_and_duplicate_preserve_sources(studio):
         assert scenes.set_audio(scene['id'], 'line-one', meta)
     current = scenes.get(scene['id']); group = current['voice_takes']['line-one']; first_id = group['takes'][0]['id']
     assert scenes.resolve(scene['id'], 'audio/first.wav').is_file()
-    approved = select(scenes, scene['id'], 'line-one', {'revision': current['revision'], 'take_id': first_id, 'approve': True})
+    select(scenes, scene['id'], 'line-one', {'revision': current['revision'], 'take_id': first_id, 'approve': True})
     data, meta = clip(lib, npc_id, 'audio/third.wav'); scenes.write_audio(scene['id'], meta['file'], data)
     scenes.set_audio(scene['id'], 'line-one', meta)
     final = scenes.get(scene['id']); assert final['audio']['line-one']['file'] == 'audio/first.wav'

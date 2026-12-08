@@ -1,5 +1,4 @@
 """The glasses maker (npcgen/glasses.py): the recipe's checks, the lens outlines, and the GLB it builds."""
-import math
 
 import numpy as np
 import pytest

@@ -1,7 +1,6 @@
 """Voice library/history integrity, independent assignment, and frozen render identity."""
 import base64
 import copy
-import hashlib
 import sqlite3
 from types import SimpleNamespace
 

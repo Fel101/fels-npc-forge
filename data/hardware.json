@@ -1,43 +1,7 @@
 {
-  "measured": "2026-12-05",
-  "card": "AMD Radeon AI PRO R9700 (the 8 GB rows: NVIDIA GeForce RTX 5070 Laptop GPU)",
+  "measured": "2026-12-07",
+  "card": "AMD Radeon AI PRO R9700 (the 8 GB MOSS-Image rows: NVIDIA GeForce RTX 5070 Laptop GPU)",
   "pipelines": [
-    {
-      "id": "portrait-mage",
-      "what": "Portrait, Mage-Flow",
-      "makes": null,
-      "engine": "image:mage",
-      "default": false,
-      "listed": false,
-      "runs": {
-        "16": {
-          "status": "done",
-          "seconds": 20,
-          "step_seconds": [
-            19
-          ],
-          "vram_mb": 13205,
-          "shared_mb": 281,
-          "ram_private_mb": 7848,
-          "ram_working_mb": 2765,
-          "others_mb": 8,
-          "error": null
-        },
-        "32": {
-          "status": "done",
-          "seconds": 24,
-          "step_seconds": [
-            23
-          ],
-          "vram_mb": 12993,
-          "shared_mb": 293,
-          "ram_private_mb": 4971,
-          "ram_working_mb": 3558,
-          "others_mb": 8,
-          "error": null
-        }
-      }
-    },
     {
       "id": "portrait-moss",
       "what": "Portrait, MOSS-Image",
@@ -62,34 +26,56 @@
           "measured": "2026-12-05"
         },
         "16": {
-          "status": "done",
-          "seconds": 28,
+          "seconds": 44,
           "step_seconds": [
-            28
+            44
           ],
-          "vram_mb": 13054,
-          "shared_mb": 276,
-          "ram_private_mb": 6625,
-          "ram_working_mb": 3904,
-          "others_mb": 879,
+          "vram_mb": 12596,
+          "shared_mb": 726,
+          "ram_private_mb": 5413,
+          "ram_working_mb": 3767,
+          "others_mb": 673,
           "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
           "card": "AMD Radeon AI PRO R9700",
-          "measured": "2026-12-05"
+          "measured": "2026-12-07"
         },
         "32": {
-          "status": "done",
-          "seconds": 36,
+          "seconds": 44,
           "step_seconds": [
-            35
+            43
           ],
-          "vram_mb": 13317,
-          "shared_mb": 328,
-          "ram_private_mb": 6358,
-          "ram_working_mb": 3915,
-          "others_mb": 879,
+          "vram_mb": 12926,
+          "shared_mb": 415,
+          "ram_private_mb": 4440,
+          "ram_working_mb": 3414,
+          "others_mb": 664,
           "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
           "card": "AMD Radeon AI PRO R9700",
-          "measured": "2026-12-05"
+          "measured": "2026-12-07"
+        },
+        "12": {
+          "seconds": 50,
+          "step_seconds": [
+            49
+          ],
+          "vram_mb": 12557,
+          "shared_mb": 800,
+          "ram_private_mb": 4461,
+          "ram_working_mb": 3459,
+          "others_mb": 696,
+          "error": null,
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 1293,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         }
       }
     },
@@ -102,17 +88,22 @@
       "listed": true,
       "runs": {
         "16": {
-          "status": "done",
-          "seconds": 40,
+          "seconds": 42,
           "step_seconds": [
-            40
+            41
           ],
-          "vram_mb": 16023,
-          "shared_mb": 3544,
-          "ram_private_mb": 12364,
-          "ram_working_mb": 4872,
-          "others_mb": 8,
-          "error": null
+          "vram_mb": 16100,
+          "shared_mb": 3954,
+          "ram_private_mb": 8142,
+          "ram_working_mb": 5279,
+          "others_mb": 673,
+          "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
+          "over_mb": 740,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         },
         "24": {
           "status": "done",
@@ -128,17 +119,58 @@
           "error": null
         },
         "32": {
-          "status": "done",
-          "seconds": 22,
+          "seconds": 18,
           "step_seconds": [
-            21
+            17
           ],
-          "vram_mb": 29177,
-          "shared_mb": 273,
-          "ram_private_mb": 9317,
-          "ram_working_mb": 3532,
-          "others_mb": 85,
-          "error": null
+          "vram_mb": 25270,
+          "shared_mb": 278,
+          "ram_private_mb": 5722,
+          "ram_working_mb": 3107,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "12": {
+          "seconds": 36,
+          "step_seconds": [
+            34
+          ],
+          "vram_mb": 13964,
+          "shared_mb": 4998,
+          "ram_private_mb": 11922,
+          "ram_working_mb": 7888,
+          "others_mb": 664,
+          "error": "Windows moved the helper's memory out of the card for 33% of the run (at the least it held 15.8 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 2700,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "8": {
+          "seconds": 28,
+          "step_seconds": [
+            27
+          ],
+          "vram_mb": 10252,
+          "shared_mb": 8309,
+          "ram_private_mb": 16938,
+          "ram_working_mb": 10859,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": 25.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 3084,
+          "helper": false,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         }
       }
     },
@@ -151,72 +183,73 @@
       "listed": true,
       "runs": {
         "24": {
-          "status": "done",
           "seconds": 42,
           "step_seconds": [
             41
           ],
-          "vram_mb": 22882,
-          "shared_mb": 4824,
-          "ram_private_mb": 10871,
-          "ram_working_mb": 5439,
-          "others_mb": 8,
-          "error": null
+          "vram_mb": 22411,
+          "shared_mb": 5902,
+          "ram_private_mb": 7452,
+          "ram_working_mb": 5637,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": 9.5,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         },
         "32": {
-          "status": "done",
-          "seconds": 26,
+          "seconds": 30,
           "step_seconds": [
-            25
+            29
           ],
-          "vram_mb": 31490,
-          "shared_mb": 400,
-          "ram_private_mb": 8171,
-          "ram_working_mb": 3659,
-          "others_mb": 85,
-          "error": null
-        }
-      }
-    },
-    {
-      "id": "expressions-mage",
-      "what": "Four expressions, Mage-Flow-Edit",
-      "makes": null,
-      "engine": "edit:mage",
-      "default": false,
-      "listed": false,
-      "runs": {
+          "vram_mb": 31527,
+          "shared_mb": 3476,
+          "ram_private_mb": 8349,
+          "ram_working_mb": 6340,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "12": {
+          "seconds": 40,
+          "step_seconds": [
+            39
+          ],
+          "vram_mb": 12963,
+          "shared_mb": 12604,
+          "ram_private_mb": 18341,
+          "ram_working_mb": 14592,
+          "others_mb": 664,
+          "error": "Windows moved the helper's memory out of the card for 100% of the run (at the least it held 15.8 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 1699,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
         "16": {
-          "status": "done",
-          "seconds": 163,
+          "seconds": 38,
           "step_seconds": [
-            46,
-            37,
-            41,
             38
           ],
-          "vram_mb": 15850,
-          "shared_mb": 665,
-          "ram_private_mb": 7886,
-          "ram_working_mb": 2498,
-          "others_mb": 8,
-          "error": null
-        },
-        "32": {
+          "vram_mb": 15172,
+          "shared_mb": 11510,
+          "ram_private_mb": 15372,
+          "ram_working_mb": 13389,
+          "others_mb": 696,
+          "error": null,
+          "reserve_gb": 19.5,
+          "headroom_gb": null,
           "status": "done",
-          "seconds": 159,
-          "step_seconds": [
-            46,
-            38,
-            37,
-            38
-          ],
-          "vram_mb": 15634,
-          "shared_mb": 273,
-          "ram_private_mb": 5176,
-          "ram_working_mb": 3857,
-          "others_mb": 85,
-          "error": null
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         }
       }
     },
@@ -247,22 +280,86 @@
           "measured": "2026-12-05"
         },
         "32": {
-          "status": "done",
-          "seconds": 136,
+          "seconds": 132,
           "step_seconds": [
             39,
-            32,
-            32,
-            32
+            31,
+            31,
+            31
           ],
-          "vram_mb": 17591,
-          "shared_mb": 310,
-          "ram_private_mb": 6626,
-          "ram_working_mb": 3929,
-          "others_mb": 879,
+          "vram_mb": 17490,
+          "shared_mb": 311,
+          "ram_private_mb": 5762,
+          "ram_working_mb": 3439,
+          "others_mb": 664,
           "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
           "card": "AMD Radeon AI PRO R9700",
-          "measured": "2026-12-05"
+          "measured": "2026-12-07"
+        },
+        "12": {
+          "seconds": 206,
+          "step_seconds": [
+            43,
+            50,
+            54,
+            57
+          ],
+          "vram_mb": 14466,
+          "shared_mb": 4307,
+          "ram_private_mb": 5802,
+          "ram_working_mb": 5406,
+          "others_mb": 696,
+          "error": "Windows moved the helper's memory out of the card for 95% of the run (at the least it held 16.8 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 3202,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "16": {
+          "seconds": 160,
+          "step_seconds": [
+            44,
+            33,
+            41,
+            39
+          ],
+          "vram_mb": 17006,
+          "shared_mb": 2291,
+          "ram_private_mb": 5915,
+          "ram_working_mb": 5091,
+          "others_mb": 673,
+          "error": "Windows moved the helper's memory out of the card for 93% of the run (at the least it held 14.3 of 16.8 GB)",
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
+          "over_mb": 1646,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "24": {
+          "seconds": 134,
+          "step_seconds": [
+            39,
+            31,
+            31,
+            31
+          ],
+          "vram_mb": 17490,
+          "shared_mb": 311,
+          "ram_private_mb": 5785,
+          "ram_working_mb": 3439,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": 9.5,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         }
       }
     },
@@ -275,52 +372,86 @@
       "listed": true,
       "runs": {
         "16": {
-          "status": "done",
-          "seconds": 753,
+          "seconds": 301,
           "step_seconds": [
-            48,
-            284,
-            149,
-            270
+            105,
+            63,
+            67,
+            64
           ],
-          "vram_mb": 16388,
-          "shared_mb": 4855,
-          "ram_private_mb": 11078,
-          "ram_working_mb": 5666,
-          "others_mb": 8,
-          "error": null
+          "vram_mb": 16829,
+          "shared_mb": 11400,
+          "ram_private_mb": 13132,
+          "ram_working_mb": 12849,
+          "others_mb": 887,
+          "error": "Windows moved the helper's memory out of the card for 68% of the run (at the least it held 14.3 of 16.8 GB)",
+          "reserve_gb": 17.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 1469,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         },
         "24": {
-          "status": "done",
-          "seconds": 703,
+          "seconds": 279,
           "step_seconds": [
-            43,
-            261,
-            139,
-            259
+            98,
+            60,
+            61,
+            60
           ],
-          "vram_mb": 22867,
-          "shared_mb": 4599,
-          "ram_private_mb": 10707,
-          "ram_working_mb": 4532,
-          "others_mb": 8,
-          "error": null
+          "vram_mb": 22370,
+          "shared_mb": 5918,
+          "ram_private_mb": 7292,
+          "ram_working_mb": 6255,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": 9.5,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         },
         "32": {
-          "status": "done",
-          "seconds": 108,
+          "seconds": 138,
           "step_seconds": [
-            35,
-            25,
-            23,
-            24
+            40,
+            33,
+            33,
+            32
           ],
-          "vram_mb": 31320,
-          "shared_mb": 1894,
-          "ram_private_mb": 8073,
-          "ram_working_mb": 4784,
-          "others_mb": 85,
-          "error": null
+          "vram_mb": 31566,
+          "shared_mb": 5609,
+          "ram_private_mb": 8178,
+          "ram_working_mb": 7790,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "12": {
+          "seconds": 780,
+          "step_seconds": [
+            616,
+            44,
+            59,
+            60
+          ],
+          "vram_mb": 14490,
+          "shared_mb": 13458,
+          "ram_private_mb": 18617,
+          "ram_working_mb": 16106,
+          "others_mb": 664,
+          "error": "Windows moved the helper's memory out of the card for 30% of the run (at the least it held 15.5 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 3226,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
         }
       }
     },
@@ -548,6 +679,357 @@
           "ram_private_mb": 21483,
           "ram_working_mb": 18371,
           "others_mb": 291,
+          "error": null
+        }
+      }
+    },
+    {
+      "id": "sprite-moss",
+      "what": "Full-body sprite from the portrait, MOSS-Image Edit",
+      "makes": "Full-body sprites with MOSS-Image Edit",
+      "engine": "edit:moss",
+      "default": false,
+      "listed": true,
+      "runs": {
+        "12": {
+          "seconds": 52,
+          "step_seconds": [
+            50
+          ],
+          "vram_mb": 12516,
+          "shared_mb": 2291,
+          "ram_private_mb": 5914,
+          "ram_working_mb": 5328,
+          "others_mb": 696,
+          "error": "Windows moved the helper's memory out of the card for 100% of the run (at the least it held 15.5 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 1252,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "16": {
+          "seconds": 44,
+          "step_seconds": [
+            44
+          ],
+          "vram_mb": 15053,
+          "shared_mb": 2291,
+          "ram_private_mb": 5920,
+          "ram_working_mb": 3499,
+          "others_mb": 673,
+          "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "32": {
+          "seconds": 36,
+          "step_seconds": [
+            35
+          ],
+          "vram_mb": 17490,
+          "shared_mb": 275,
+          "ram_private_mb": 5907,
+          "ram_working_mb": 3428,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        }
+      }
+    },
+    {
+      "id": "3d-hunyuan21-moss",
+      "what": "3D model, Hunyuan3D 2.1, from MOSS-Image Edit's sprite",
+      "makes": "3D models with Hunyuan3D 2.1, from MOSS-Image Edit's sprite",
+      "engine": "3d:hunyuan21",
+      "default": false,
+      "listed": true,
+      "needs": [
+        "sprite-moss"
+      ],
+      "runs": {
+        "12": {
+          "seconds": 88,
+          "step_seconds": [
+            36,
+            50
+          ],
+          "vram_mb": 11817,
+          "shared_mb": 1624,
+          "ram_private_mb": 9321,
+          "ram_working_mb": 7508,
+          "others_mb": 696,
+          "error": "Windows moved the helper's memory out of the card for 75% of the run (at the least it held 16.5 of 20.8 GB)",
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 553,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "16": {
+          "seconds": 78,
+          "step_seconds": [
+            28,
+            50
+          ],
+          "vram_mb": 15221,
+          "shared_mb": 548,
+          "ram_private_mb": 9298,
+          "ram_working_mb": 7489,
+          "others_mb": 673,
+          "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "32": {
+          "seconds": 76,
+          "step_seconds": [
+            27,
+            49
+          ],
+          "vram_mb": 15222,
+          "shared_mb": 373,
+          "ram_private_mb": 9324,
+          "ram_working_mb": 7515,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        }
+      }
+    },
+    {
+      "id": "expressions-moss-zimage",
+      "what": "Four expressions, MOSS-Image Edit on a Z-Image Turbo portrait",
+      "makes": null,
+      "engine": "edit:moss",
+      "default": false,
+      "listed": false,
+      "runs": {
+        "16": {
+          "seconds": 228,
+          "step_seconds": [
+            68,
+            52,
+            52,
+            54
+          ],
+          "vram_mb": 13201,
+          "shared_mb": 4307,
+          "ram_private_mb": 6876,
+          "ram_working_mb": 6017,
+          "others_mb": 673,
+          "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "32": {
+          "seconds": 134,
+          "step_seconds": [
+            40,
+            31,
+            31,
+            31
+          ],
+          "vram_mb": 17643,
+          "shared_mb": 307,
+          "ram_private_mb": 6833,
+          "ram_working_mb": 4024,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        }
+      }
+    },
+    {
+      "id": "expressions-sensenova",
+      "what": "Four expressions, SenseNova U1.6 Edit",
+      "makes": "Expressions with SenseNova U1.6 Edit",
+      "engine": "edit:sensenova",
+      "default": false,
+      "listed": true,
+      "runs": {
+        "12": {
+          "seconds": 239,
+          "step_seconds": [
+            51,
+            48,
+            69,
+            69
+          ],
+          "vram_mb": 11823,
+          "shared_mb": 615,
+          "ram_private_mb": 6283,
+          "ram_working_mb": 4412,
+          "others_mb": 696,
+          "error": null,
+          "reserve_gb": 21.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 559,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "16": {
+          "seconds": 225,
+          "step_seconds": [
+            46,
+            38,
+            66,
+            74
+          ],
+          "vram_mb": 15176,
+          "shared_mb": 861,
+          "ram_private_mb": 6347,
+          "ram_working_mb": 4580,
+          "others_mb": 673,
+          "error": null,
+          "reserve_gb": 17.5,
+          "headroom_gb": 1.5,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "32": {
+          "seconds": 94,
+          "step_seconds": [
+            33,
+            20,
+            20,
+            20
+          ],
+          "vram_mb": 20899,
+          "shared_mb": 286,
+          "ram_private_mb": 6289,
+          "ram_working_mb": 4401,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": null,
+          "headroom_gb": null,
+          "status": "done",
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        },
+        "8": {
+          "seconds": 197,
+          "step_seconds": [
+            55,
+            46,
+            46,
+            46
+          ],
+          "vram_mb": 10154,
+          "shared_mb": 9667,
+          "ram_private_mb": 15048,
+          "ram_working_mb": 13424,
+          "others_mb": 664,
+          "error": null,
+          "reserve_gb": 25.5,
+          "headroom_gb": null,
+          "status": "done",
+          "over_mb": 2986,
+          "helper": false,
+          "card": "AMD Radeon AI PRO R9700",
+          "measured": "2026-12-07"
+        }
+      }
+    },
+    {
+      "id": "portrait-mage",
+      "what": "Portrait, Mage-Flow",
+      "makes": null,
+      "engine": "image:mage",
+      "default": false,
+      "listed": false,
+      "runs": {
+        "16": {
+          "status": "done",
+          "seconds": 20,
+          "step_seconds": [
+            19
+          ],
+          "vram_mb": 13205,
+          "shared_mb": 281,
+          "ram_private_mb": 7848,
+          "ram_working_mb": 2765,
+          "others_mb": 8,
+          "error": null
+        },
+        "32": {
+          "status": "done",
+          "seconds": 24,
+          "step_seconds": [
+            23
+          ],
+          "vram_mb": 12993,
+          "shared_mb": 293,
+          "ram_private_mb": 4971,
+          "ram_working_mb": 3558,
+          "others_mb": 8,
+          "error": null
+        }
+      }
+    },
+    {
+      "id": "expressions-mage",
+      "what": "Four expressions, Mage-Flow-Edit",
+      "makes": null,
+      "engine": "edit:mage",
+      "default": false,
+      "listed": false,
+      "runs": {
+        "16": {
+          "status": "done",
+          "seconds": 163,
+          "step_seconds": [
+            46,
+            37,
+            41,
+            38
+          ],
+          "vram_mb": 15850,
+          "shared_mb": 665,
+          "ram_private_mb": 7886,
+          "ram_working_mb": 2498,
+          "others_mb": 8,
+          "error": null
+        },
+        "32": {
+          "status": "done",
+          "seconds": 159,
+          "step_seconds": [
+            46,
+            38,
+            37,
+            38
+          ],
+          "vram_mb": 15634,
+          "shared_mb": 273,
+          "ram_private_mb": 5176,
+          "ram_working_mb": 3857,
+          "others_mb": 85,
           "error": null
         }
       }

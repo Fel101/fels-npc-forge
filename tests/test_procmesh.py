@@ -1,6 +1,5 @@
 """The mesh kernel recipes are built with (npcgen/procmesh.py): closed outward-facing surfaces, exact normals, and a valid GLB."""
 import io
-import json
 import math
 import struct
 

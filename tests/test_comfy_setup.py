@@ -49,13 +49,20 @@ def test_each_part_has_a_licence_entry_and_says_what_it_makes():
 
 
 def test_the_tiers_need_what_the_measurements_allow():
-    assert comfy_setup.tier_parts("16") == ["image:zimage", "edit:qwen2511", "3d:hunyuan21"]
-    assert comfy_setup.tier_parts("24") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21"]
+    """The 2026-12-07 measurements, on a PC with 32 GB of RAM (what an unknown PC counts as): below the full card a part is
+    ticked only within the RAM a default may use beside the card, and MOSS-Image wherever the size starts with it."""
+    assert comfy_setup.tier_parts("8") == ["moss"]                      # MOSS-Image draws and edits there (1.3.2)
+    assert comfy_setup.tier_parts("12") == ["3d:hunyuan21", "moss"]     # 3D from MOSS-Image Edit's sprite
+    assert comfy_setup.tier_parts("16") == ["image:zimage", "edit:qwen2511", "3d:hunyuan21", "moss"]
+    assert comfy_setup.tier_parts("24") == ["image:qwen2512", "edit:qwen2511", "3d:hunyuan21", "moss"]
     assert comfy_setup.tier_parts("32") == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21", "3d:pixal3d",
                                             "3d:trellis2"]
-    assert comfy_setup.tier_parts("8") == ["moss"]                      # MOSS-Image draws and edits there (1.3.2)
-    optional = ("moss", "image:sensenova", "image:ming", "3d:idol")         # not measured, or not what the tier starts with
-    assert not any(part in comfy_setup.tier_parts(t) for part in optional for t in ("16", "24", "32"))
+    assert comfy_setup.tier_parts("12", 64 * 1024) == ["image:zimage", "image:qwen2512", "edit:qwen2511", "3d:hunyuan21", "moss"]
+    assert comfy_setup.tier_parts("16", 16 * 1024) == ["moss"]
+    assert comfy_setup.tier_parts("32", 64 * 1024) == comfy_setup.tier_parts("32")   # the full card: as it always was
+    optional = ("image:sensenova", "image:ming", "3d:idol")         # no size starts with these (SenseNova is measured)
+    assert not any(part in comfy_setup.tier_parts(t) for part in optional for t, _ in hardware.TIERS)
+    assert "moss" not in comfy_setup.tier_parts("32")
     assert comfy_setup.tier_parts(None) == comfy_setup.tier_parts("none") == []
 
 
@@ -266,7 +273,7 @@ def test_a_running_comfyui_on_this_computer_says_where_its_files_go_and_which_ca
     assert zimage["download_bytes"] == sum(len(world.data[f]) for f in ZIMAGE)
     text_encoder = next(f for f in zimage["files"] if f["folder"] == "text_encoders")
     assert text_encoder["where"] == str(world.comfy.root / "models" / "text_encoders")  # the folder of its own name, not the older clip
-    assert zimage["licence"]["status"] == "yes" and zimage["tiers"] == ["16", "24", "32"]
+    assert zimage["licence"]["status"] == "yes" and zimage["tiers"] == ["16", "32"]     # 12 GB beside a 24 GB card
 
 
 def test_a_comfyui_on_another_computer_gets_nothing():
@@ -589,7 +596,7 @@ def test_the_api_lists_the_parts_and_installs_only_after_a_yes(world, forge):
     base, app = forge(world.client.base)
     code, status = call(base, "GET", "/api/comfy-setup")
     assert code == 200 and status["comfy"]["how"] == "running" and status["tier"] == "16"
-    assert status["tiers"]["16"] == ["image:zimage", "edit:qwen2511", "3d:hunyuan21"]
+    assert status["tiers"]["16"] == ["image:zimage", "edit:qwen2511", "3d:hunyuan21", "moss"]
     assert call(base, "POST", "/api/comfy-setup/install", {"parts": ["image:zimage"]})[0] == 400
     assert call(base, "POST", "/api/comfy-setup/install", {"parts": "image:zimage", "yes": True})[0] == 400
     assert call(base, "POST", "/api/comfy-setup/install", {"parts": ["nothing"], "yes": True})[0] == 400

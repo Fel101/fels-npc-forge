@@ -255,9 +255,9 @@ def test_a_clip_copied_onto_the_librarys_own_rig_turns_every_bone_as_the_library
     for name in ("Walk_Loop", "Sitting_Enter", "Idle_TalkingPhone_Loop"):
         clip = real_library.clip(name)
         local, hips = lib.retarget(target, real_library, clip)
-        world = _world(target, local)
+        posed = _world(target, local)
         for bone, (src, _tip) in lib.MAP.items():
-            assert _same_turn(world[bone], clip["rot"][src]), (name, bone)
+            assert _same_turn(posed[bone], clip["rot"][src]), (name, bone)
         moved = clip["pos"]["pelvis"] - real_library.rest_pos["pelvis"]
         assert np.allclose(lib.qrot(target.rest["pelvis"][None], hips), moved, atol=1e-4), name
 
@@ -267,8 +267,8 @@ def test_the_forearm_roll_moves_to_the_hand_and_twist_bone_without_moving_the_ha
     assert target.medium
     clip = real_library.clip("Idle_TalkingPhone_Loop")
     local, _hips = lib.retarget(target, real_library, clip)
-    world = _world(target, local)
+    posed = _world(target, local)
     for s in "lr":
-        assert _same_turn(world[f"hand_{s}"], clip["rot"][f"hand_{s}"])
+        assert _same_turn(posed[f"hand_{s}"], clip["rot"][f"hand_{s}"])
         roll = lib.twist(local[f"lowerarm_{s}"], np.array([0, 1.0, 0]))
         assert np.allclose(np.abs(roll[:, 3]), 1, atol=1e-6)            # the forearm itself only bends

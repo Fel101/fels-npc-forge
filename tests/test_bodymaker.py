@@ -1,7 +1,6 @@
 """npcgen/bodymaker.py: a designed body as a character's 3D model. The request and the recipe, what is looked at before a body is used, what replacing a model
 removes, the job step (cancelled, failing, done), the routes; and one real build, which skips where the Body Designer, Blender or the animation library is not there."""
 import copy
-import hashlib
 import importlib
 import json
 import pathlib

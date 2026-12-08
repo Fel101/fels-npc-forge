@@ -34,7 +34,7 @@ from PIL import Image
 
 from . import gpu, headdetail
 from .comfy import ComfyError
-from .paint3d import Glb, _vertex_normals, rasterize, textured_primitives, view_fit
+from .paint3d import Glb, rasterize, textured_primitives, view_fit
 
 LMSTUDIO_URL = "http://127.0.0.1:1234"
 VISION_MODELS = ("qwen/qwen3.6-35b-a3b", "qwen/qwen3.8-27b")   # measured, best first ("vision_model" in config.json overrides)

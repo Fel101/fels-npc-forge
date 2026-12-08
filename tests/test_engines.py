@@ -5,6 +5,7 @@ Nothing here needs a GPU. A stand-in for ComfyUI answers the calls the guarded r
 picture is refused, and when it falls back to the built-in engine."""
 import copy
 import io
+import itertools
 import threading
 import types
 
@@ -35,26 +36,32 @@ MOSS_FILES = sorted(set(engines.required_files(engines.t2i_graph(DEFAULT_MODELS,
 
 
 class FakeComfy:
-    """ComfyUI with a 32 GB card and plenty of RAM unless told otherwise. `ram_during` is the free RAM (GB) it reports while a
-    picture runs; `files` is what its model folders hold (everything by default)."""
+    """ComfyUI with a 32 GB card and plenty of RAM unless told otherwise (all in GB). `ram_during` and `vram_during` are the free
+    RAM and VRAM it reports while a picture runs, which takes `polls` reads of its history (2 s each); `ram_total` is the PC's
+    RAM, unknown by default; `files` is what its model folders hold (everything by default)."""
     models = DEFAULT_MODELS
+    _ids = itertools.count()
 
-    def __init__(self, ram_free=50, vram_free=31, ram_during=None, files=None, finish=True):
-        self.base = f"fake://{id(self)}"
+    def __init__(self, ram_free=50, vram_free=31, ram_during=None, files=None, finish=True, card=32, ram_total=None,
+                 vram_during=6, polls=1):
+        self.base = f"fake://{next(self._ids)}"          # (not id(self): a new one may get a collected one's id, and its engine)
         self.ram_free, self.vram_free, self.ram_during, self.files, self.finish = ram_free, vram_free, ram_during, files, finish
+        self.card, self.ram_total, self.vram_during, self.polls, self.waited = card, ram_total, vram_during, polls, 0
         self.events, self.graphs, self.running = [], [], None
 
     # what the guarded runner uses
     def get_json(self, path, timeout=30):
         if path == "/system_stats":
             ram = self.ram_during if (self.running and self.ram_during is not None) else self.ram_free
-            vram_free = 6 if self.running else self.vram_free
-            return {"system": {"ram_free": ram * GB}, "devices": [{"vram_total": 32 * GB, "vram_free": vram_free * GB}]}
+            vram_free = self.vram_during if self.running else self.vram_free
+            system = {"ram_free": int(ram * GB), **({"ram_total": self.ram_total * GB} if self.ram_total else {})}
+            return {"system": system, "devices": [{"vram_total": self.card * GB, "vram_free": int(vram_free * GB)}]}
         if path == "/queue":
             return {"queue_running": [], "queue_pending": []}
         if path.startswith("/history/"):
             pid = path.rsplit("/", 1)[1]
-            if not self.finish:
+            self.waited += 1
+            if not self.finish or self.waited < self.polls:
                 return {}
             self.running = None
             return {pid: {"status": {"completed": True, "status_str": "success"},
@@ -70,7 +77,7 @@ class FakeComfy:
     def submit(self, graph):
         self.events.append("submit")
         self.graphs.append(graph)
-        self.running = f"p{len(self.graphs)}"
+        self.running, self.waited = f"p{len(self.graphs)}", 0
         return self.running
 
     def fetch_image(self, filename, subfolder="", image_type="temp"):
@@ -432,8 +439,11 @@ def test_the_same_big_engine_is_unloaded_when_ram_runs_low_between_pictures():
     comfy = FakeComfy()
     edit(comfy)
     comfy.ram_free = engines.KEEP_LOADED_FREE_RAM_MB // 1024 - 1
+    edit(comfy)                                    # unloaded, then started again: a 32 GB card needs about 12 GB of RAM beside it
+    assert comfy.events == ["free", "submit", "free", "submit"]
+    comfy.ram_free = 11                                                       # below what any card it finished on needed
     _, meta = edit(comfy)
-    assert comfy.events == ["free", "submit", "free", "moss"] and "not enough free memory" in meta["engine_note"]
+    assert comfy.events[-2:] == ["free", "moss"] and "not enough free memory" in meta["engine_note"]
     assert comfy.graphs[-1]["2"]["class_type"] == "CLIPLoader"               # the built-in engine drew it instead
 
 
@@ -467,6 +477,56 @@ def test_a_stalled_picture_is_stopped():
     comfy = FakeComfy(finish=False)
     _, meta = draw(comfy, "qwen2512")
     assert "took more than" in meta["engine_note"] and comfy.events[-1] == "moss"
+
+
+@pytest.mark.parametrize("ram_gb, guard", [(16, (3072, 6144)), (32, (3932, 7864)), (64, (7864, 15728)), (128, (8000, 16000)),
+                                           (None, (8000, 16000))])
+def test_the_ram_guard_scales_with_the_pcs_ram(ram_gb, guard):
+    """A fixed 8 GB stopped Z-Image Turbo every time on the 32 GB laptop (2026-12-06): a picture is stopped below 12% of the
+    PC's RAM, between 3 and 8 GB, and a big engine stays loaded above twice that (the owner's choice 4a, 2026-12-07)."""
+    assert engines.ram_guard(ram_gb and ram_gb * 1024) == guard
+
+
+def test_a_picture_on_a_32_gb_pc_runs_down_to_that_pcs_own_guard_and_the_stop_says_both_figures():
+    comfy = FakeComfy(ram_total=32, ram_free=20, ram_during=5)             # 5 GB free: below the old 8 GB, above 3.8 GB
+    _, meta = edit(comfy)
+    assert "engine_note" not in meta and comfy.events == ["free", "submit"]
+    comfy = FakeComfy(ram_total=32, ram_free=20, ram_during=3, finish=False)
+    _, meta = edit(comfy)
+    assert "short of memory (3.0 GB of RAM free, below the 3.8 GB it keeps free)" in meta["engine_note"]
+
+
+def test_sensenova_on_a_16_gb_card_starts_with_the_ram_beside_it_and_runs_on_with_the_card_full():
+    """SenseNova asked for 19 GB of free VRAM, so Forge refused it on any card below about 20 GB; it ran on 8, 12 and 16 GB
+    cards at about a minute a picture, with the PC's RAM beside the card (2026-12-07). The owner's rule: a slow engine stays a
+    choice. On a card size it was measured on, a full card is ComfyUI streaming from RAM, not a crawl."""
+    comfy = FakeComfy(card=16, ram_total=32, ram_free=12, vram_free=15, vram_during=0.1, polls=40)   # full for 80 s
+    _, meta = edit(comfy, "sensenova")
+    assert meta == {"engine": "SenseNova U1.6 Edit"} and comfy.events == ["free", "submit"]
+    comfy = FakeComfy(card=8, ram_total=32, ram_free=20, vram_free=7)       # an 8 GB card: more RAM beside it
+    assert edit(comfy, "sensenova")[1] == {"engine": "SenseNova U1.6 Edit"}
+    with engines.strict():                                                    # too little RAM: refused, saying how much
+        with pytest.raises(engines.EngineError, match=r"not enough free memory \(8 GB RAM and 15 GB VRAM free; about 10 GB RAM "
+                                                      r"and 14 GB VRAM needed\)"):
+            edit(FakeComfy(card=16, ram_total=32, ram_free=8, vram_free=15), "sensenova")
+
+
+def test_the_crawl_check_still_stops_an_engine_on_a_card_size_it_was_not_measured_on():
+    comfy = FakeComfy(card=24, vram_free=23, vram_during=0.1, polls=40)    # SenseNova was not run on 24 GB
+    _, meta = edit(comfy, "sensenova")
+    assert "stayed full and the picture crawled" in meta["engine_note"]
+    comfy = FakeComfy(vram_during=0.1, polls=40)                             # nor Qwen-Image 2.1 on anything
+    _, meta = draw(comfy, "qwen21")
+    assert "stayed full and the picture crawled" in meta["engine_note"]
+
+
+def test_a_picture_may_take_twice_the_longest_measured_on_that_card():
+    """Qwen-Image-Edit's first picture on a 12 GB card took 616 s, read from disk while RAM was short: there the limit is
+    1232 s, not the usual 420 s."""
+    comfy = FakeComfy(card=12, ram_total=64, ram_free=30, vram_free=11, polls=300)        # 600 s
+    assert edit(comfy)[1] == {"engine": "Qwen-Image-Edit 2511 + Lightning"}
+    comfy = FakeComfy(polls=300)                                                          # the same 600 s on the full card
+    assert "took more than 420 s" in edit(comfy)[1]["engine_note"]
 
 
 def _only_moss():

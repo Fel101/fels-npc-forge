@@ -337,11 +337,16 @@ class Comfy:
             total = int(devices[0].get("vram_total") or 0) // 2 ** 20 if devices[0].get("type") != "cpu" else 0
         except (TypeError, ValueError):
             total = 0
+        try:
+            ram = int(stats.get("system", {}).get("ram_total") or 0) // 2 ** 20
+        except (TypeError, ValueError):
+            ram = 0
         return {
             "online": True,
             "version": stats.get("system", {}).get("comfyui_version"),
             "gpu": devices[0].get("name"),
             "vram_total_mb": total or None,                 # the card ComfyUI draws on (None: on the CPU, or not said)
+            "ram_total_mb": ram or None,                    # the RAM of the PC ComfyUI runs on (npcgen/hardware.py RAM_SHARE)
             "missing": missing,
         }
 

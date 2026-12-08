@@ -2,6 +2,60 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.4.0 (2026-12-08)
+
+Pictures on 12 and 16 GB cards, measured again with the PC's RAM in mind.
+
+### What changed for you
+
+- **A 12 GB size.** Cards of about 12 GB had the 8 GB size's models. They now have their own: MOSS-Image for portraits
+  and edits, and full-body sprites with MOSS-Image Edit and 3D models with Hunyuan3D 2.1 made from them (about 52 s a
+  sprite and 88 s a model), which 8 GB cards don't get. **Set up ComfyUI** ticks 20.7 GB of files for it.
+- **Expressions with MOSS-Image Edit on 12 to 24 GB cards.** About 33 to 50 s an edit there, against Qwen-Image-Edit
+  2511's 60 to 65 s, with half the RAM, and the face stays. The full 32 GB card keeps Qwen-Image-Edit. A model you chose
+  stays chosen; Your PC's **Use these models** switches.
+- **Your PC counts the RAM.** On a smaller card ComfyUI keeps what doesn't fit in the PC's RAM and streams it across, so
+  Your PC now reads the PC's RAM too. Below 32 GB, a size starts with a model only when it uses at most a third of the RAM
+  beside the card, and Your PC lists the others with the RAM they need. With 64 GB of RAM, 12 to 24 GB cards start with
+  Qwen-Image 2512 for portraits; with 16 GB, they start with MOSS-Image. **Set up ComfyUI** ticks the same way and leaves
+  the rest for you to tick.
+- **A slow model stays your choice.** SenseNova U1.6 was refused on any card below about 20 GB, though it runs on 8 to
+  16 GB cards at about a minute a picture. A big model now starts when the free RAM and card memory together match a card
+  size it was measured on (SenseNova on a 16 GB card: about 10 GB of free RAM). On such a card a full card no longer
+  counts as a crawl, and a picture may take twice the longest one measured there. A refused picture says what was free
+  and how much it needs.
+- **The RAM guard scales with the PC.** A picture stopped when less than 8 GB of RAM was free, which stopped Z-Image Turbo
+  every time on a 32 GB laptop. It now stops below 12% of the PC's RAM, between 3 and 8 GB (3.8 GB on a 32 GB PC), and the
+  message says how much was free and what the limit was.
+- **The hardware notes** ([hardware.md](docs/hardware.md)) have the new measurements: every size from 8 to 32 GB, the RAM
+  each model needs beside the card, and how it was measured. The setup guide's table
+  ([comfyui-setup.md](docs/comfyui-setup.md)) has the new sizes and downloads.
+- **Idol's notes** ([model-import.md](docs/model-import.md)) have a section of their own, with the two settings it has
+  (the picture it starts from and its detail) and a run timed on 2026-12-07: 90 s on a 32 GB card. They had sat inside
+  Trellis2's section, so Trellis2's settings and times read as Idol's.
+- **Sprites with MOSS-Image Edit stand in an A-pose.** MOSS-Image Edit read the usual pose words as arms up, and raised
+  them in every sprite it drew. It now gets wording it reads as arms down and apart (six of six in the check), and is told
+  to keep the character's age and the card's distinguishing features, which it often dropped (an elf lost her pointed
+  ears until they were named).
+- **Closing NPC Forge during a job frees the card.** A job still running when NPC Forge closed left ComfyUI's models on
+  the card, so the next program to use the GPU found it full. NPC Forge now unloads them whenever it made anything since
+  the last unload.
+- **A cancelled request is not a server error.** On Windows, a page that stopped waiting for an answer printed two
+  tracebacks in NPC Forge's window. It is now ignored, like the other ways a connection can end.
+
+### For other programs
+
+API 54, unchanged. `GET /api/health` adds `ram_total_mb`, the RAM of the PC ComfyUI runs on. Its `your_pc` adds `ram_mb`,
+`ram_room_mb`, `more_ram` (what needs more RAM beside the card than a starting model may use, each with `ram_gb`),
+`start_ram_gb`, and `ram_gb` on each `slow` item; `your_pc.tier` can be `"12"`. A request that names no engine on a 12 to
+24 GB card gets `moss` for `edit_model`. `GET /api/comfy-setup`'s `tiers` has `"12"` and follows the RAM, which it returns
+as `ram_mb`. A picture refused for memory still fails with code `low_memory`; its message names the free RAM and the
+limit. `scripts/measure_gpu.py` has four new jobs (`sprite-moss`, `3d-hunyuan21-moss`, `expressions-moss-zimage`,
+`expressions-sensenova`), `--no-helper`, and `--table <runs> <table> --keep`.
+
+For contributors: CI runs Ruff (`ruff check .`, the rules in `ruff.toml`: syntax errors, undefined names, unused imports
+and variables, as in Voice Lab), and the code passes it. CONTRIBUTING.md has the command.
+
 ## 1.3.3 (2026-12-06)
 
 Small fixes from a third test on the NVIDIA laptop (RTX 5070, 8 GB).

@@ -11,7 +11,6 @@ import pytest
 from PIL import Image, ImageDraw
 
 from npcgen import cleanup3d, config, engines, hairmask, head3d, headdetail, headpaint, roll, service, sheet, three_d
-from npcgen.comfy import ComfyError
 from npcgen.jobs import Jobs, mark_assets_stale
 from npcgen.library import Library
 

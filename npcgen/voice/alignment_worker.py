@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import sys
-import wave
 
 def tokens(text):
     return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.casefold().replace('’', "'"), re.UNICODE)
@@ -70,7 +69,6 @@ def run(request):
     from pocketsphinx import Decoder, get_model_path
     pcm = Path(request['pcm']).read_bytes()
     speech = np.frombuffer(pcm, '<i2').astype(np.float32) / 32768
-    seconds = len(speech) / 16000
     expected = [canonical(w) for w in tokens(request['text'])]
     model_path = Path(request['whisper_model'])
     receipt = {'backend': 'faster-whisper+pocketsphinx', 'device': 'cpu', 'compute_type': 'int8',

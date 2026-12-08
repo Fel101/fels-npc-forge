@@ -301,7 +301,7 @@ def test_character_mouth_frames_render_fallback_and_invalidate_only_scene_video(
     character_rig.save(lib,npc_id,'portrait',{})
     import base64
     character_rig.upload(lib,npc_id,'portrait',{'name':'open','image':base64.b64encode(_png('red')).decode()})
-    rig=lib.get(npc_id)['voice_rigs']['portrait']
+    lib.get(npc_id)['voice_rigs']['portrait']
     character_rig.save(lib,npc_id,'portrait',{'amplitude_open':'open'})
     scene=scenes.create(raw); timeline=compile_timeline(scene,lib,scenes)
     assert timeline['beats'][0]['voice']['visual_method']=='amplitude_frames'

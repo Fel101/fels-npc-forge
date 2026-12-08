@@ -17,7 +17,7 @@ from npcgen.library import Library
 from npcgen.scenes import Scenes, compile_timeline
 from npcgen import scene_render
 from npcgen.scene_export import make_zip
-from npcgen.voice import alignment, audio, lip_preview, pack, record
+from npcgen.voice import alignment, lip_preview, pack, record
 
 
 def main():

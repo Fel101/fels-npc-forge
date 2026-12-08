@@ -18,6 +18,14 @@ VIEWS = {
 # stronger one measured 0.65 (a real A-pose, hands clear of the hips) on the same character and engine, 2026-11-30.
 A_POSE = ("in a wide A-pose: both arms held straight and raised about 45 degrees away from the body, "
           "so the hands are well clear of the hips and a clear triangular gap shows between each arm and the waist")
+# MOSS-Image Edit reads "raised" as up: its sprites held their arms out level or over the head, with the legs spread wide,
+# 6 of 6 (2026-12-07). "Angled down", with the legs said too, drew a real A-pose on all six (the figure 0.51 to 0.67 as wide
+# as it was tall, against 0.64 to 0.82); the model sheet's "angled about 30 degrees" had always come out as one on MOSS.
+# Its sprites also dropped the age: a 78-year-old came out about 35 on four of five tries, with either pose. Keeping the
+# age as well kept her 78 on all four.
+MOSS_A_POSE = ("in a wide A-pose: both arms held straight and angled down about 45 degrees away from the body, so the hands "
+               "are well clear of the hips and a clear triangular gap shows between each arm and the waist, the legs straight "
+               "and the feet about hip-width apart")
 PINKISH = ("pink", "magenta", "purple", "violet", "fuchsia", "rose", "lilac", "mauve", "lavender")
 GREENISH = ("green", "teal", "lime", "mint", "olive", "emerald", "turquoise")
 BLUEISH = ("blue", "navy", "cobalt", "indigo", "cyan", "azure")
@@ -416,16 +424,26 @@ def complete_outfit(npc):
     return f"{outfit}, with {carried}" if carried else outfit
 
 
-def sprite_edit(npc, style, key="magenta", view="front"):
-    """Edit prompt that turns the portrait into a matching full-body sprite.
+def sprite_edit(npc, style, key="magenta", view="front", engine=None):
+    """Edit prompt that turns the portrait into a matching full-body sprite. `engine`: the edit engine that draws it
+    (engines.draws), for MOSS-Image Edit's own wording of the pose.
 
     A head-and-shoulders portrait shows nothing below the chest, so the outfit is stated again: without it the model
     invents the skirt length and the shoes (a shopkeeper whose outfit said brown boots came out in sandals).
     """
     outfit = complete_outfit(npc)
     below = f" The complete outfit, everything below the shoulders included, is: {outfit}." if outfit else ""
+    moss = engine == "moss"
+    keep = keep_phrase(npc.get("freeform"))
+    if moss and not npc.get("freeform"):
+        # MOSS-Image Edit lets go of what the keep phrase does not name: the age, and Mirabel Northcott's elf ears, which came
+        # back once her "long pointed ears and delicate features" were named (2026-12-07). So it names the age and the
+        # card's distinguishing features.
+        features = ((npc.get("appearance") or {}).get("distinguishing") or "").strip().rstrip(".;, ")
+        named = f"age, hair, skin tone, {features}" if features else "age, hair, skin tone"
+        keep = keep.replace("Keep the face, hair, skin tone and", f"Keep the face, {named} and")
     pos = (f'Show the same {_who(npc)} in a full-body standing view, head to toe including shoes, {VIEWS[view]}, '
-           f'{A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep_phrase(npc.get("freeform"))}, '
+           f'{MOSS_A_POSE if moss else A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep}, '
            f'and keep the exact same {style["edit_name"]} art style, line style and color palette.{below}')
     return {"positive": pos, "negative": _edit_negative(style)}
 
@@ -458,6 +476,11 @@ def portrait_from_photo(npc, style, setting=None, key=None):
     return {"positive": pos, "negative": _edit_negative(style, setting)}
 
 
+def _edit_engine(options):
+    from . import engines                     # (engines does not import this module: no cycle)
+    return engines.draws("edit", options.get("edit_model"))
+
+
 def preview(npc, style, setting, expressions, options):
     """Every prompt the generator would send for this NPC (shown in the UI so nothing is hidden)."""
     key = pick_key(npc, style)
@@ -466,7 +489,7 @@ def preview(npc, style, setting, expressions, options):
     photo = (npc.get("assets") or {}).get("source_photo")
     out = {
         "portrait": portrait_from_photo(npc, style, setting, bg_key) if photo else portrait(npc, style, setting, bg_key),
-        "sprite_match": sprite_edit(npc, style, key, view),
+        "sprite_match": sprite_edit(npc, style, key, view, _edit_engine(options)),
         "sprite_independent": sprite(npc, style, setting, key, view),
     }
     sample = next((e for e in expressions if e["id"] == "happy"), expressions[0])
