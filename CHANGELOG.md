@@ -2,7 +2,7 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## 1.4.0 (2026-12-07)
+## 1.4.0 (2026-12-08)
 
 Pictures on 12 and 16 GB cards, measured again with the PC's RAM in mind.
 
