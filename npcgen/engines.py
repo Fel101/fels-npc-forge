@@ -32,11 +32,14 @@ PC (32 GB card, 62 GB RAM). Left loaded between pictures while other things ran,
 froze (twice). So a big engine runs the careful way:
   - ComfyUI is told to unload everything whenever the weights change (MOSS-Image to Qwen, Qwen 2.1 to Qwen 2511, Qwen back to
     MOSS-Image...), and a big picture does not start until enough RAM and VRAM are free;
-  - the same big engine drawing picture after picture (a walk cycle is 14 of them) stays loaded, but only while at least
-    KEEP_LOADED_FREE_RAM_MB of RAM stays free; below that it is unloaded and the full start check runs again;
+  - the same big engine drawing picture after picture (a walk cycle is 14 of them) stays loaded, but only while enough RAM stays
+    free (ram_guard: twice the abort level); below that it is unloaded and the full start check runs again;
   - while a picture runs, a watchdog reads the free RAM, the VRAM and the time every 2 s: on the first sign of trouble the
     picture is interrupted, ComfyUI unloads everything, and that picture is drawn with MOSS-Image instead (with a note saying why)
     when the "engine_fallback" option is on; with it off (the default) the picture fails and says why;
+  - on a card the engine was measured on (npcgen/hardware.py), a full card is ComfyUI streaming from the PC's RAM, not a crawl,
+    and a picture may take twice the longest one measured there: a slow engine is the user's choice, and it finishes
+    (the owner, 2026-12-07). Running out of RAM is what froze the PC; slowness never did, so the RAM guard always stands;
   - when the job queue has stayed empty for gpu "unload_idle_seconds" (2 minutes), ComfyUI is told to unload (Jobs calls
     release());
   - local graphs acquire the suite GPU lock before checking the card and loading weights.
@@ -56,10 +59,30 @@ from .comfy import (Cancelled, ComfyError, MING_STEPS, SENSENOVA_STEPS, beat, ed
 START_FREE_RAM_MB = 36000       # a Qwen picture needs about 30 GB of RAM: it does not start with less than this free ...
 START_FREE_VRAM_MB = 29000      # ... and the 32 GB card must be mostly free (an LLM or TTS left on it forces a dangerous spill)
 KEEP_LOADED_FREE_RAM_MB = 16000  # the same big engine stays loaded for its next picture only while this much RAM is still free
-ABORT_FREE_RAM_MB = 8000        # a running picture is cancelled if the free RAM falls below this
+ABORT_FREE_RAM_MB = 8000        # a running picture is cancelled if the free RAM falls below this ...
+ABORT_RAM_SHARE = 0.12          # ... or below this share of the PC's RAM, when that is less (ram_guard) ...
+ABORT_FLOOR_MB = 3072           # ... but never below this
 VRAM_FULL = 0.985               # VRAM this full for VRAM_FULL_SECONDS in a row = spilling into system memory = a crawl
 VRAM_FULL_SECONDS = 30
 MAX_SECONDS = 420               # a picture takes well under a minute (Qwen 2.1: about 100 s); this is only the stall limit
+MEASURE_MAX_SECONDS = 4 * 3600  # scripts/measure_gpu.py (NPCGEN_MEASURE=1) times a slow picture to its end: a card that borrows
+                                # the PC's RAM is slow, not broken (the owner, 2026-12-07: SenseNova ran on the 8 GB laptop)
+
+
+def _measuring():
+    return os.environ.get("NPCGEN_MEASURE") == "1"
+
+
+def ram_guard(total_mb):
+    """(stop a picture below, keep a big engine loaded above) MB of free RAM on a PC with `total_mb` of RAM. A fixed 8 GB
+    stopped Z-Image Turbo every time on the 32 GB laptop (2026-12-06): the guard is 8 GB or 12% of the RAM, whichever is
+    smaller, never below 3 GB (the owner's choice 4a, 2026-12-07): 3.8 GB on a 32 GB PC, 7.7 GB on a 64 GB one. "Free" is what
+    Windows calls available, which counts its cache. Unknown RAM keeps the fixed levels."""
+    if not total_mb:
+        return ABORT_FREE_RAM_MB, KEEP_LOADED_FREE_RAM_MB
+    abort = max(ABORT_FLOOR_MB, min(ABORT_FREE_RAM_MB, int(total_mb * ABORT_RAM_SHARE)))
+    return abort, min(KEEP_LOADED_FREE_RAM_MB, 2 * abort)
+
 MAX_BIG_MEGAPIXELS = 2.0        # the sizes the big engines were measured at; larger requests are drawn at this and scaled up.
                                 # Raised from 1.1 on 2026-11-30: High quality asks 1.57 MP (sprite) and 2.36 MP (portrait), and at
                                 # 1.1 both were drawn smaller and upscaled, which is where the "soft" full-body pictures came from.
@@ -241,12 +264,13 @@ def qwen21_edit(refs, prompt, negative, seed, steps, size=None, megapixels=1.0):
 BUILT_IN = "moss"           # the engine with no "build": drawn by t2i_graph / edit_graph, and what a fallback draws with
 RENAMED = {"mage": BUILT_IN}  # Mage-Flow was the built-in engine before 1.2: a config.json, page or script that names it gets MOSS-Image
 IMAGE_ENGINES = {
-    "moss": {"label": "MOSS-Image (built in)", "note": "Apache-2.0. About 30 s on a 32 GB card, and the one that runs on an 8 GB "
-             "card (about 40 s there). Draws from plain language: the prompts here were written for Mage-Flow, so check a few pictures "
-             "after switching."},
+    "moss": {"label": "MOSS-Image (built in)", "note": "Apache-2.0. About 30 to 50 s a portrait on any card from 8 GB up, and what "
+             "8 and 12 GB cards start with. Draws from plain language: the prompts here were written for Mage-Flow, so check a few "
+             "pictures after switching."},
     "zimage": {"label": "Z-Image Turbo", "build": zimage_t2i, "steps": 8, "weights": "zimage",
                "min_free_ram_mb": 32000, "min_free_vram_mb": 21000,
-               "note": "The fastest (about 16 s), natural, varied faces. Needs about 21 GB of free VRAM. Pulls hard toward famous "
+               "note": "The fastest (about 16 s on a 32 GB card, about 40 s on 12 to 16 GB with up to 17 GB of RAM beside the "
+                       "card), natural, varied faces. Pulls hard toward famous "
                        "characters: a long-haired pirate captain came out as Jack Sparrow (and as a man) in 17 of 17 tries, so "
                        "check its pictures."},
     "qwen21": {"label": "Qwen Image 2.1", "build": qwen21_t2i, "steps": 25, "weights": "qwen21",
@@ -255,24 +279,26 @@ IMAGE_ENGINES = {
                        "only (see NOTICE.md)."},
     "qwen2512": {"label": "Qwen-Image 2512 + Lightning", "build": qwen2512_t2i, "steps": 4, "weights": "qwen2512",
                  "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB,
-                 "note": "Filmic and natural, about 30 s. Needs about 29 GB of free VRAM."},
+                 "note": "Filmic and natural, about 30 s on a 32 GB card and about 40 s on 12 to 24 GB, with up to 18 GB of RAM "
+                         "beside the card."},
     "sensenova": {"label": "SenseNova U1.6", "build": sensenova_t2i, "steps": SENSENOVA_STEPS, "weights": "sensenova",
                   "min_free_ram_mb": 27000, "min_free_vram_mb": 19000,
-                  "note": "Apache-2.0. Draws, reads its own picture and corrects it (up to 5 passes of 8 steps), about 30 s. "
-                          "Needs about 18 GB of VRAM. It was trained at about 4 megapixels, so a small canvas is off-distribution: "
-                          "check its portraits."},
+                  "note": "Apache-2.0. Draws, reads its own picture and corrects it (up to 5 passes of 8 steps): about 25 s on "
+                          "a 32 GB card, about a minute on 8 to 16 GB with 6 to 15 GB of RAM beside the card. It was trained at "
+                          "about 4 megapixels, so a small canvas is off-distribution: check its portraits."},
     "ming": {"label": "Ming Image 0.2 Design", "build": ming_t2i, "steps": MING_STEPS, "weights": "ming",
              "min_free_ram_mb": 30000, "min_free_vram_mb": 30500,
              "note": "MIT. A design model (posters, layouts, lettering), 12 steps, about 30 s. The heaviest here: its text "
                      "encoder alone is 18 GB, so it needs about 30 GB of free VRAM."},
 }
 EDIT_ENGINES = {
-    "moss": {"label": "MOSS-Image Edit (built in)", "note": "Apache-2.0. The edit LoRA at cfg 4.0: about 35 s an edit on a 32 GB card; "
-             "on an 8 GB card it runs, at about 70 s an edit. Keep the instruction to what should change: the LoRA was trained on that "
-             "phrasing."},
+    "moss": {"label": "MOSS-Image Edit (built in)", "note": "Apache-2.0. The edit LoRA at cfg 4.0: about 35 s an edit on 24 and 32 GB "
+             "cards, 40 to 50 s on 12 to 16 GB and 70 s on 8 GB, and what cards below 32 GB start with for expressions. Keep the "
+             "instruction to what should change: the LoRA was trained on that phrasing."},
     "qwen2511": {"label": "Qwen-Image-Edit 2511 + Lightning", "build": qwen2511_edit, "steps": 4, "weights": "qwen2511",
                  "min_free_ram_mb": START_FREE_RAM_MB, "min_free_vram_mb": START_FREE_VRAM_MB, "max_refs": 3,
-                 "note": "Real whole bodies and natural poses, about 35 s a picture. Needs about 29 GB of free VRAM. In a walk it "
+                 "note": "Real whole bodies and natural poses, about 35 s a picture on a 32 GB card and about a minute on 16 and "
+                         "24 GB, with up to 13 GB of RAM beside the card. In a walk it "
                          "keeps the character identical in every frame but barely moves the legs (Mage-Flow-Edit walks more but "
                          "drifts): check the clip."},
     "qwen21_edit": {"label": "Qwen Image 2.1 Edit", "build": qwen21_edit, "steps": 25, "weights": "qwen21",
@@ -281,13 +307,22 @@ EDIT_ENGINES = {
                             "Research licence: non-commercial use only (see NOTICE.md)."},
     "sensenova": {"label": "SenseNova U1.6 Edit", "build": sensenova_edit, "steps": SENSENOVA_STEPS, "weights": "sensenova",
                   "min_free_ram_mb": 27000, "min_free_vram_mb": 19000, "max_refs": 3,
-                  "note": "Apache-2.0. The same self-correction loop on the reference picture, about 30 s. Needs about 18 GB of "
-                          "VRAM. The reference is read at the canvas it is drawn on, so a small canvas loses detail."},
+                  "note": "Apache-2.0. The same self-correction loop on the reference picture: about 25 s on a 32 GB card, about "
+                          "a minute on 8 to 16 GB with 6 to 15 GB of RAM beside the card. The reference is read at the canvas it is "
+                          "drawn on, so a small canvas loses detail."},
     "ming": {"label": "Ming Image 0.2 Design Edit", "build": ming_edit, "steps": MING_STEPS, "weights": "ming",
              "min_free_ram_mb": 30000, "min_free_vram_mb": 30500, "max_refs": 3,
              "note": "MIT. Edits against up to three references (the model itself takes eight), 12 steps, about 30 s. Needs about "
                      "30 GB of free VRAM: the heaviest engine."},
 }
+
+
+def draws(kind, engine_id):
+    """The engine that draws for this id: a big engine with its own graph, else the built-in one (an unknown or missing id,
+    and "mage", are drawn by it)."""
+    engine_id = RENAMED.get(engine_id, engine_id)
+    spec = (IMAGE_ENGINES if kind == "image" else EDIT_ENGINES).get(engine_id)
+    return engine_id if spec and "build" in spec else BUILT_IN
 
 
 def choices():
@@ -365,7 +400,9 @@ def walk_engine(comfy, chosen, edit_model):
         card = _stats(comfy)[1]
     except Exception:                                    # ComfyUI could not say: the job's own edit model draws it
         return edit_model
-    return WALK_ENGINE if card >= start_needs(spec)[1] else edit_model
+    # (a walk is 20 drawings: "auto" picks SenseNova only where it runs at its usual speed, its own 18 GB figure; a smaller
+    # card may still pick it, and it finishes there slowly)
+    return WALK_ENGINE if card >= spec["min_free_vram_mb"] else edit_model
 
 
 def availability(comfy):
@@ -403,6 +440,15 @@ def _stats(comfy):
     dev = d["devices"][0]
     return ((dev["vram_total"] - dev["vram_free"]) // 2 ** 20, dev["vram_total"] // 2 ** 20,
             d["system"]["ram_free"] // 2 ** 20, dev["vram_free"] // 2 ** 20)
+
+
+def _pc(comfy):
+    """(the RAM of the PC ComfyUI runs on, its card) in MB; 0 where ComfyUI does not say."""
+    try:
+        d = comfy.get_json("/system_stats", timeout=8)
+        return int(d.get("system", {}).get("ram_total") or 0) // 2 ** 20, int(d["devices"][0]["vram_total"]) // 2 ** 20
+    except Exception:
+        return 0, 0
 
 
 def _wait_idle(comfy, seconds=60):
@@ -451,19 +497,42 @@ def _run_big(comfy, spec, graph, cancel):
         return _run_big_locked(comfy, spec, graph, cancel)
 
 
+def _engine_key(spec):
+    """"image:zimage" for an engine's spec (the id data/hardware.json measures it under), or None."""
+    return next((f"{kind}:{key}" for kind, table in (("image", IMAGE_ENGINES), ("edit", EDIT_ENGINES))
+                 for key, value in table.items() if value is spec), None)
+
+
+def start_options(spec):
+    """[(free RAM MB, free VRAM MB), ...]: a big engine starts when any one of them is free. Measured on each card size it
+    finished on (npcgen/hardware.py start_options, docs/hardware.md: a smaller card needs more RAM beside it), else the engine's
+    own figures."""
+    if _measuring():                                    # scripts/measure_gpu.py: what to ask for is what it measures
+        return [(0, 0)]
+    key = _engine_key(spec)
+    return (hardware.start_options(key) if key else []) or [(spec["min_free_ram_mb"], spec["min_free_vram_mb"])]
+
+
 def start_needs(spec):
-    """(free RAM MB, free VRAM MB) before a big engine starts: measured on the smallest card it ran on (npcgen/hardware.py,
-    docs/hardware.md), else the engine's own figures."""
-    if os.environ.get("NPCGEN_MEASURE") == "1":         # scripts/measure_gpu.py: what to ask for is what it measures
-        return 0, 0
-    kind, engine_id = next(((kind, key) for kind, table in (("image", IMAGE_ENGINES), ("edit", EDIT_ENGINES))
-                            for key, value in table.items() if value is spec), (None, None))
-    measured = hardware.start_needs(f"{kind}:{engine_id}") if kind else None
-    return measured or (spec["min_free_ram_mb"], spec["min_free_vram_mb"])
+    """(free RAM MB, free VRAM MB) for the smallest card the engine finished on (start_options' first)."""
+    return start_options(spec)[0]
+
+
+def _short_of(options, free_ram, free_vram):
+    """The start option to name when none is free: the biggest card this one has room for (so RAM is what is short), else
+    the smallest card's."""
+    fitting = [option for option in options if free_vram >= option[1]]
+    return fitting[-1] if fitting else options[0]
 
 
 def _run_big_locked(comfy, spec, graph, cancel):
-    need_ram, need_vram = start_needs(spec)
+    options = start_options(spec)
+    ready = lambda ram, vram: any(ram >= need_ram and vram >= need_vram for need_ram, need_vram in options)  # noqa: E731
+    pc_ram, card = _pc(comfy)
+    abort_mb, keep_mb = ram_guard(pc_ram)
+    key = _engine_key(spec)
+    measured_here = bool(key and card and hardware.measured_on(key, card))
+    limit = MEASURE_MAX_SECONDS if _measuring() else hardware.picture_limit(key, card, MAX_SECONDS) if key else MAX_SECONDS
     here = _endpoint(comfy)
     prepare = getattr(comfy, "prepare_picture", None)
     if prepare is not None:
@@ -473,7 +542,7 @@ def _run_big_locked(comfy, spec, graph, cancel):
             free_ram = _stats(comfy)[2]
         except Exception:
             free_ram = 0
-        if free_ram < KEEP_LOADED_FREE_RAM_MB:
+        if free_ram < keep_mb:
             _unload(comfy)
     else:
         _unload(comfy)                                    # other weights (or unknown ones) in memory: start from an empty GPU
@@ -487,19 +556,21 @@ def _run_big_locked(comfy, spec, graph, cancel):
                 _, _, free_ram, free_vram = _stats(comfy)
             except Exception:
                 free_ram = free_vram = 0
-            if (free_ram >= need_ram and free_vram >= need_vram) or _clock() > deadline:
+            if ready(free_ram, free_vram) or _clock() > deadline:
                 break
             from . import suite_gpu
             note = ("Waiting for free GPU memory. Ask Voice Lab to free the GPU."
-                    if free_vram < need_vram and not gpu.GATE.strict and suite_gpu.can_ask_voice_lab()
+                    if free_vram < options[0][1] and not gpu.GATE.strict and suite_gpu.can_ask_voice_lab()
                     else "Waiting for free memory")
             beat(cancel, note)
             _sleep(2)
         beat(cancel, None)
-        if free_ram < need_ram or free_vram < need_vram:
+        if not ready(free_ram, free_vram):
+            need_ram, need_vram = _short_of(options, free_ram, free_vram)
             raise EngineError(f"not enough free memory ({free_ram // 1024} GB RAM and {free_vram // 1024} GB VRAM free; about "
                               f"{need_ram // 1024} GB RAM and {need_vram // 1024} GB VRAM needed). Close other programs that use "
-                              "the GPU (LM Studio, TTS) or pick MOSS-Image.", transient=True, code="low_memory")
+                              "the GPU or RAM (LM Studio, TTS, a browser with many tabs) or pick MOSS-Image.", transient=True,
+                              code="low_memory")
     _LOADED[here] = None                                  # unknown until this picture has finished cleanly
     try:
         try:
@@ -524,14 +595,16 @@ def _run_big_locked(comfy, spec, graph, cancel):
                     raise EngineError("ComfyUI stopped answering while making the picture.") from None
                 continue
             full_since = (full_since if full_since is not None else _clock()) if vram > vram_total * VRAM_FULL else None
-            if free < ABORT_FREE_RAM_MB:
-                raise EngineError(f"the PC ran short of memory ({free // 1024} GB of RAM free) after {elapsed:.0f} s, so the "
-                                  "picture was stopped before it could freeze the PC.", transient=True, code="low_memory")
-            if full_since is not None and _clock() - full_since > VRAM_FULL_SECONDS:
+            if free < abort_mb:
+                raise EngineError(f"the PC ran short of memory ({free / 1024:.1f} GB of RAM free, below the "
+                                  f"{abort_mb / 1024:.1f} GB it keeps free) after {elapsed:.0f} s, so the picture was stopped "
+                                  "before it could freeze the PC.", transient=True, code="low_memory")
+            if (full_since is not None and _clock() - full_since > VRAM_FULL_SECONDS and not _measuring()
+                    and not measured_here):
                 raise EngineError("the GPU memory stayed full and the picture crawled, so it was stopped.", transient=True,
                                   code="low_memory")
-            if elapsed > MAX_SECONDS:
-                raise EngineError(f"the picture took more than {MAX_SECONDS} s, so it was stopped.")
+            if elapsed > limit:
+                raise EngineError(f"the picture took more than {limit} s, so it was stopped.")
             entry = comfy.get_json(f"/history/{prompt_id}", timeout=15).get(prompt_id)
             if entry and entry.get("status", {}).get("completed") is not None:
                 if entry["status"].get("status_str") != "success":

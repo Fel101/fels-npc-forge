@@ -372,7 +372,7 @@ def test_a_walk_that_slides_is_flagged_even_when_every_frame_fits(world, data):
     lib, npc_id, make = world
     fake, animator, job = make([])
     animator.make_direction(job, {}, lib.get(npc_id), data, "walk", "right", 100)
-    npc = lib.get(npc_id)
+    lib.get(npc_id)
     contact = puppet_and_cut("contact_a", size=tuple(config.DEFAULTS["quality"]["draft"]["anim"]))[0]
     for i in range(4):
         lib.write_asset(npc_id, f"animations/walk/raw/right_{i}.png", png(on_magenta(contact)))

@@ -171,7 +171,7 @@ def _widen(image, head_uv, head_tri, old_uv):
 def head_layout(model_glb, report=None, *, cancel=None):
     """The GLB with the head given a fine texture of its own (see the module notes). Needs xatlas (pip install xatlas)."""
     try:
-        import xatlas
+        import xatlas  # noqa: F401  (only to say it is missing before any work starts)
     except ImportError:
         raise HeadDetailError("The sharper face needs the xatlas package: run  pip install -r requirements.txt") from None
     glb = Glb(model_glb)

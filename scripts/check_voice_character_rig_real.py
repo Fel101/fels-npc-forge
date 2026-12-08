@@ -104,7 +104,7 @@ def main():
         archive=make_zip(scenes.get(scene['id']),scenes,'Copied NPC mouth artwork; two-frame bridge; checked model timing estimates.')
         (root/'scene-package.zip').write_bytes(archive)
         maker=scene_render.FrameMaker(scene,timeline,lib);maker.frame(0).save(root/'scene-rest.png');maker.frame(5).save(root/'scene-speaking.png')
-        changed=character_rig.save(lib,report['actors'][0]['npc_id'],'portrait',{'enabled':False})
+        character_rig.save(lib,report['actors'][0]['npc_id'],'portrait',{'enabled':False})
         updated=compile_timeline(scene,lib,scenes)
         assert updated['fingerprint']!=timeline['fingerprint'] and all(b.get('voice') for b in updated['beats'])
         character_rig.restore(lib,report['actors'][0]['npc_id'],'portrait',report['actors'][0]['rig_version'])

@@ -3,7 +3,6 @@ Setup over an older copy (update.py --after-setup), the uninstaller's helper and
 used here; building and installing Setup.exe is checked by the release workflow (scripts/check_setup_update.ps1)."""
 import hashlib
 import importlib.util
-import io
 import json
 import re
 import subprocess

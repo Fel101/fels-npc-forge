@@ -202,6 +202,35 @@ def test_the_sprite_edit_restates_the_outfit_because_the_portrait_hides_everythi
     assert prompts.complete_outfit({**npc, "appearance": {**npc["appearance"], "accessory": ""}}).endswith("worn brown boots")
 
 
+def test_moss_image_edit_gets_a_pose_it_reads_as_an_a_pose_and_keeps_the_age(data):
+    """MOSS-Image Edit read "raised about 45 degrees" as arms up, 6 sprites of 6, and drew a 78-year-old about 35 on four of
+    five tries (2026-12-07). The other engines keep the wording measured on them."""
+    npc = roll.roll_npc(data, "western", seed=2)
+    style = data["styles"]["photoreal"]
+    moss = prompts.sprite_edit(npc, style, "magenta", "front", "moss")["positive"]
+    other = prompts.sprite_edit(npc, style, "magenta", "front", "qwen2511")["positive"]
+    assert prompts.MOSS_A_POSE in moss and "raised" not in moss and "Keep the face, age, hair" in moss
+    assert prompts.A_POSE in other and "age, hair" not in other
+    assert other == prompts.sprite_edit(npc, style, "magenta", "front")["positive"]
+    robot = roll.roll_npc(data, "modern", freeform="a tiny robot chef with a copper teapot head", seed=1)
+    assert "age" not in prompts.keep_phrase(True) and prompts.keep_phrase(True) in prompts.sprite_edit(robot, style, engine="moss")["positive"]
+    shown = lambda options: prompts.preview(npc, style, data["settings"][npc["setting"]], data["expressions"], options)["sprite_match"]["positive"]  # noqa: E731
+    assert shown({"edit_model": "moss"}) == shown({}) == shown({"edit_model": "mage"}) == moss     # what will draw it
+    assert shown({"edit_model": "qwen2511"}) == other
+
+
+def test_moss_image_edit_keeps_the_distinguishing_features_it_is_told_to(data):
+    """Mirabel Northcott's elf ears were gone from her MOSS sprite until the keep phrase named them (2026-12-07)."""
+    npc = roll.roll_npc(data, "western", seed=2)
+    style = data["styles"]["photoreal"]
+    npc["appearance"]["distinguishing"] = "long pointed ears and delicate features."
+    moss = prompts.sprite_edit(npc, style, "magenta", "front", "moss")["positive"]
+    assert "Keep the face, age, hair, skin tone, long pointed ears and delicate features and clothing exactly the same" in moss
+    assert "long pointed ears" not in prompts.sprite_edit(npc, style, "magenta", "front", "qwen2511")["positive"].split("Keep")[1]
+    npc["appearance"]["distinguishing"] = " "
+    assert "Keep the face, age, hair, skin tone and clothing exactly the same" in prompts.sprite_edit(npc, style, engine="moss")["positive"]
+
+
 def test_a_freeform_character_is_not_dressed_by_the_sprite_edit(data):
     npc = roll.roll_npc(data, "modern", freeform="a tiny robot chef with a copper teapot head", seed=1)
     assert prompts.complete_outfit(npc) == ""

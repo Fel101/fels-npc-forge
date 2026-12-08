@@ -106,7 +106,7 @@ def generate(npc):
     lines = {
         "greeting": [f"Hello. I'm {name}, the {occupation}. What brings you here?", f"Good to meet you. How can this {occupation} help?"] ,
         "idle": [f"When work is done, I like {hobby}.", f"I keep thinking about my goal: {goal}."] ,
-        "trade": [f"Tell me what you need; I'll see what a {occupation} can do.", f"Let's make this worthwhile. What are you looking for?"],
+        "trade": [f"Tell me what you need; I'll see what a {occupation} can do.", "Let's make this worthwhile. What are you looking for?"],
         # the tables write goals as "-ing" phrases ("opening a saloon"), a typed one may be "restore the old observatory":
         # "My aim is to opening a saloon" read wrong on paper and sounded wrong once the lines were voiced
         "quest": ([f"My aim is {goal}. If you can help, I won't forget it.",

@@ -368,7 +368,7 @@ def health(q, body):
     comfy = app.comfy
     status = comfy.health(timeout=HEALTH_PROBE_SECONDS)
     if status.get("online"):
-        hardware.remember(status.get("vram_total_mb"), status.get("gpu"))
+        hardware.remember(status.get("vram_total_mb"), status.get("gpu"), status.get("ram_total_mb"))
     status["your_pc"] = hardware.your_pc()                          # the tier of ComfyUI's card, for the Models card's Your PC box
     if status.get("online"):
         status["engines_missing"] = engines.availability(comfy)       # {engine id: [missing files]}, for the Models card
@@ -405,7 +405,7 @@ def config(q, body):
     if hardware.your_pc()["total_mb"] is None:         # the first page load: read the card once, for the tier's engines
         reading = app.comfy.health()
         if reading.get("online"):
-            hardware.remember(reading.get("vram_total_mb"), reading.get("gpu"))
+            hardware.remember(reading.get("vram_total_mb"), reading.get("gpu"), reading.get("ram_total_mb"))
     data = roll.load_data()
     settings = {}
     for sid, s in data["settings"].items():
@@ -2602,7 +2602,8 @@ def comfy_setup_status(q, body):
     app = current_app()
     if q.get("progress") == ["1"]:
         return {"install": app.comfy_setup.snapshot()}
-    return comfy_setup.status(app.comfy, _setup_place(app), app.comfy.models, hardware.your_pc()["tier"], app.comfy_setup)
+    pc = hardware.your_pc()
+    return comfy_setup.status(app.comfy, _setup_place(app), app.comfy.models, pc["tier"], app.comfy_setup, pc["ram_mb"])
 
 
 @route("POST", "/api/comfy-setup/folder")
@@ -2901,8 +2902,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(e)}, 502)
         except KeyError as e:
             self._send_json({"error": f"Not found: {e.args[0] if e.args else e}"}, 404)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except ConnectionError:                                 # the browser went away (a broken pipe, a reset, or on Windows
+            pass                                                # an abort, WinError 10053): nobody is left to answer
         except Exception as e:                                  # a bug: report it to the UI and the console
             traceback.print_exc()
             self._send_json({"error": f"Server error: {type(e).__name__}: {e}"}, 500)

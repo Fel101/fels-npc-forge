@@ -1,7 +1,5 @@
 """Voice descriptions, authored audio and queued Voice Lab previews."""
-import copy
 import io
-import threading
 import time
 import wave
 

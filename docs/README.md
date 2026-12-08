@@ -8,7 +8,8 @@ can make, the quick start and how it works with the other apps of Fel's Studio.
 - [Requirements, starting and updating](requirements.md): Python, ComfyUI and the model files, starting the page and the
   command line, and updates with undo.
 - [Set up ComfyUI](comfyui-setup.md): the dialog that finds ComfyUI and installs your card's model files after a yes.
-- [What your PC can make](hardware.md): the 8, 16, 24 and 32 GB sizes, measured, and the One model at a time switch.
+- [What your PC can make](hardware.md): the 8, 12, 16, 24 and 32 GB sizes, measured, the RAM beside the card, and the One
+  model at a time switch.
 - [Troubleshooting](troubleshooting.md): a page newer than the server, an older copy running, ComfyUI not answering.
 - [Responsible use](responsible-use.md): fictional characters, consent for voices and photos, licence badges, AI labels.
 

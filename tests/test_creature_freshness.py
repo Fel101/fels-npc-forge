@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from npcgen import creaturemaker, creatures, creaturepack
-from npcgen.comfy import ComfyError
 from test_creature_shape import FakeProcess
 
 

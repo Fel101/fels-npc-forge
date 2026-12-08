@@ -59,11 +59,13 @@ before each commit. Once the step meets its completion criteria and the full sui
 Run these before you open a pull request:
 
 ```bash
-python -m pytest                                 # about 2,000 tests; run the files you touched while you work
+python -m pytest                                 # about 2,500 tests; run the files you touched while you work
 node --test scripts/check_scene_studio.mjs scripts/check_scene_history.mjs scripts/check_scene_director.mjs scripts/check_scene_motion.mjs scripts/check_voice_workspace.mjs
+python -m pip install ruff==0.15.20              # once
+ruff check .                                     # the rules in ruff.toml: syntax errors, undefined names, unused imports and variables
 ```
 
-CI runs both on Windows and Linux, with Python 3.10 and 3.12, for every push and pull request.
+CI runs the tests on Windows and Linux, with Python 3.10 and 3.12, and Ruff once, for every push and pull request.
 
 The full Python suite takes about 20 minutes. While you work, run just the files you touched, for example
 `python -m pytest tests/test_roll.py`.

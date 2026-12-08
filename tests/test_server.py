@@ -1066,7 +1066,7 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
     assert api("POST", path, headers={"Content-Type": "text/plain"}, raw_body=data)[0] == 415             # (only our own page's kind of request)
     status, refused = api("POST", path, {})                                                              # (a JSON body is not a file)
     assert status == 400 and ".glb file itself" in refused["error"]
-    assert api("POST", f"/api/npcs/nobody-000000/model-upload", headers=kind, raw_body=data)[0] == 404
+    assert api("POST", "/api/npcs/nobody-000000/model-upload", headers=kind, raw_body=data)[0] == 404
 
     status, made = api("POST", path, headers=kind, raw_body=data)
     assert status == 200 and made["assets"]["model_3d"]["engine"] == "Uploaded: Kessa final.glb" and made["upload"]["faces"] == 300
@@ -1092,6 +1092,20 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
     status, big = api("POST", path, headers=kind, raw_body=data)
     assert status == 413 and "too large" in big["error"]
     api("DELETE", f"/api/npcs/{npc_id}")
+
+
+def test_a_browser_that_went_away_is_not_a_server_error(api, monkeypatch, capsys):
+    """Windows raises ConnectionAbortedError (WinError 10053) when a browser cancels a request. It is a ConnectionError
+    like a broken pipe or a reset, so nothing is answered and no traceback is printed (Qwen4's review, 2026-12-06)."""
+    import server
+
+    def gone():
+        raise ConnectionAbortedError(10053, "An established connection was aborted by the software in your host machine")
+
+    monkeypatch.setattr(server.hardware, "your_pc", gone)
+    with pytest.raises((urllib.error.URLError, ConnectionError)):
+        api("GET", "/api/health")
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_the_earlier_versions_of_a_picture_are_listed_restored_and_deleted_through_the_routes(api):

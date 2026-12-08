@@ -3,7 +3,7 @@
 import { $, api, btn, h, safe, toast } from './core.js';
 import { statusBadge } from './licences-view.js';
 
-const TIERS = [['8', 'About 8 GB'], ['16', 'About 16 GB'], ['24', 'About 24 GB'], ['32', '32 GB']];
+const TIERS = [['8', 'About 8 GB'], ['12', 'About 12 GB'], ['16', 'About 16 GB'], ['24', 'About 24 GB'], ['32', '32 GB']];
 const sizeWords = tiers => tiers.map(t => (t === '32' ? '32 GB' : `about ${t} GB`)).join(', ');
 const size = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round((bytes || 0) / 1e6))} MB`);
 const time = seconds => (seconds < 90 ? `${Math.max(1, Math.round(seconds))} s` : seconds < 5400 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`);
@@ -157,7 +157,8 @@ function tierSection(s) {
           onchange: () => pick(tier) }),
         h('span', {}, label, s.tier === tier ? ' (this PC)' : '')))),
     h('p', { class: 'hint' }, s.tier ? 'Picking a size ticks what it can make (docs/hardware.md has the measurements). Tick or untick anything below.'
-      : 'Start ComfyUI to see which size this PC has, or pick it here. Picking a size ticks what it can make.'));
+      : 'Start ComfyUI to see which size this PC has, or pick it here. Picking a size ticks what it can make.'),
+    h('p', { class: 'hint' }, `Below 32 GB, ComfyUI keeps what does not fit on the card in the PC's RAM. A size ticks only what needs at most a third of ${s.ram_mb ? `this PC's ${Math.round(s.ram_mb / 1024)} GB` : 'a usual 32 GB'} of RAM beside the card. The rest still runs there: tick it if you want it.`));
 }
 
 function partCard(p) {

@@ -113,6 +113,34 @@ def test_a_job_started_soon_after_the_last_one_finds_the_gpu_still_loaded(tmp_pa
     assert released == ["engine", "comfy"]             # closing leaves nothing of NPC Forge's on the card
 
 
+def test_closing_while_a_job_runs_still_leaves_nothing_on_the_card(tmp_path, monkeypatch):
+    released, started = [], threading.Event()
+
+    def step(self, job, step):
+        started.set()
+        job.cancel.wait(5)                                 # a ComfyUI step that ends when the job is cancelled
+
+    monkeypatch.setattr("npcgen.jobs.engines.release", lambda comfy: released.append("engine"))
+    monkeypatch.setattr("npcgen.jobs.gpu.release_comfy", lambda comfy: released.append("comfy"))
+    monkeypatch.setattr(Jobs, "_run_step", step)
+    jobs = Jobs({"gpu": {"unload_idle_seconds": 30}}, DummyComfy(), Library(tmp_path / "library"),
+                state_path=_two_failed_jobs(tmp_path))
+    jobs.retry("job-recovery")
+    assert started.wait(5)
+    jobs.close()                                           # the stop signal is queued while the job still runs
+    assert released == ["engine", "comfy"]
+
+
+def test_closing_without_running_a_job_unloads_nothing(tmp_path, monkeypatch):
+    released = []
+    monkeypatch.setattr("npcgen.jobs.engines.release", lambda comfy: released.append("engine"))
+    monkeypatch.setattr("npcgen.jobs.gpu.release_comfy", lambda comfy: released.append("comfy"))
+    jobs = Jobs({"gpu": {"unload_idle_seconds": 30}}, DummyComfy(), Library(tmp_path / "library"),
+                state_path=_two_failed_jobs(tmp_path))
+    jobs.close()
+    assert released == []                                  # ComfyUI's models may be someone else's: only NPC Forge's own work is unloaded
+
+
 def test_the_gpu_is_unloaded_once_the_queue_has_stayed_empty(tmp_path, monkeypatch):
     finished, released = [], []
     monkeypatch.setattr("npcgen.jobs.engines.release", lambda comfy: None)

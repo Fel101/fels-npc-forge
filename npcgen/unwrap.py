@@ -78,7 +78,7 @@ def corner_normals(pos, tri, angle=SMOOTH_ANGLE):
 
 def _unwrap(pos, nrm, tri, cancel=None):
     """xatlas layout of one part: (original vertex per new vertex, triangles, uvs in 0..1 of a square)."""
-    import xatlas
+    import xatlas  # noqa: F401  (a missing xatlas fails here, before the work)
     used = np.unique(tri)
     local = np.full(len(pos), -1)
     local[used] = np.arange(len(used))

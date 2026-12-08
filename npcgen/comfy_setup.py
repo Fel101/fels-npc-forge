@@ -63,7 +63,8 @@ PARTS = (
     {"id": "moss", "what": "MOSS-Image, the built-in engine: draws and edits",
      "licence": "image:moss",
      "note": "The prompts were first tuned on Mage-Flow, the built-in engine before it: check a few pictures."},
-    # Not measured for the tiers (docs/hardware.md), so no size picks these for you: each is there to install when you want it.
+    # No size starts with these (docs/hardware.md), so none ticks them: each is there to install when you want it. SenseNova
+    # is measured (Your PC lists it, slowly on the smaller cards) and draws walk cycles on cards of 18 GB or more.
     {"id": "image:sensenova", "what": "Pictures and edits with SenseNova U1.6", "licence": "image:sensenova"},
     {"id": "image:ming", "what": "Pictures and edits with Ming Image 0.2 Design", "licence": "image:ming",
      "note": "Its text encoder alone is 18 GB: it needs about 30 GB of free VRAM."},
@@ -134,25 +135,39 @@ def part_files(part_id, models=None):
     return engines.engine_files((engines.IMAGE_ENGINES if kind == "image" else engines.EDIT_ENGINES)[key])
 
 
-def tier_parts(tier):
-    """The parts a tier needs: the engines of every measured pipeline that runs on a card of that size, slowly or not.
-    MOSS-Image only where the tier starts with it (8 GB): a bigger card starts with others, and its 13.3 GB is there to tick."""
+OPTIONAL = ("image:sensenova", "image:ming", "3d:idol")
+
+
+def tier_parts(tier, pc_ram_mb=None):
+    """The parts a tier ticks: the engines of every measured pipeline that runs on a card of that size, slowly or not. Below
+    the full card, only where it ran there with the card really that size and within the RAM a default may use beside it on
+    this PC (hardware.ram_room): Z-Image Turbo and the Qwen models used 12 to 18 GB beside a 12 GB card, so a 32 GB PC gets
+    them unticked, to tick. MOSS-Image wherever the tier starts with it (its expressions below 32 GB, everything on 8 and
+    12 GB), and only there: the full card starts with others, and its 13.3 GB is there to tick. Never the OPTIONAL ones."""
     rows = hardware.load().get("pipelines") or []
     if not tier:
         return []
-    starts = set(hardware.tier_summary(tier).get("defaults", {}).values())
-    wanted = {_part_of(row.get("engine")) for row in rows if row.get("listed") and hardware.fit(row, tier, rows)
-              and (_part_of(row.get("engine")) != "moss" or "moss" in starts)}
-    return [p["id"] for p in PARTS if p["id"] in wanted]
+    starts = set(hardware.tier_summary(tier, pc_ram_mb=pc_ram_mb).get("defaults", {}).values())
+    full = tier == hardware.TIERS[0][0]
+
+    def ticks(row):
+        part_id = _part_of(row.get("engine"))
+        if part_id == "moss":
+            return "moss" in starts
+        return full or (hardware.filled(row, tier) and hardware.ram_mb(row, tier) <= hardware.ram_room(pc_ram_mb))
+
+    wanted = {_part_of(row.get("engine")) for row in rows if row.get("listed") and hardware.fit(row, tier, rows) and ticks(row)}
+    return [p["id"] for p in PARTS if p["id"] in wanted and p["id"] not in OPTIONAL]
 
 
 def _part_of(engine):
-    """The part a measured engine is installed with: MOSS-Image's pictures and edits are the one part "moss"."""
-    return "moss" if engine in ("image:moss", "edit:moss") else engine
+    """The part a measured engine is installed with: MOSS-Image's pictures and edits are the one part "moss", and SenseNova's
+    are "image:sensenova"."""
+    return {"image:moss": "moss", "edit:moss": "moss", "edit:sensenova": "image:sensenova"}.get(engine, engine)
 
 
-def _tiers_of(part_id):
-    return [tier for tier, _ in reversed(hardware.TIERS) if part_id in tier_parts(tier)]
+def _tiers_of(part_id, pc_ram_mb=None):
+    return [tier for tier, _ in reversed(hardware.TIERS) if part_id in tier_parts(tier, pc_ram_mb)]
 
 
 # ---- where ComfyUI is -------------------------------------------------------------------------------------------------------------
@@ -221,8 +236,13 @@ def locate(comfy, chosen=None):
             vram = int(device.get("vram_total") or 0) // 2 ** 20 if device.get("type") != "cpu" else 0
         except (TypeError, ValueError):
             vram = 0
+        try:
+            ram = int((stats.get("system") or {}).get("ram_total") or 0) // 2 ** 20
+        except (TypeError, ValueError):
+            ram = 0
         place = {"how": "running", "url": url, "version": (stats.get("system") or {}).get("comfyui_version"), "base": None,
-                 "local": _loopback(url), "folders": {}, "custom_nodes": [], "problem": None, "vram_mb": vram or None}
+                 "local": _loopback(url), "folders": {}, "custom_nodes": [], "problem": None, "vram_mb": vram or None,
+                 "ram_mb": ram or None}
         if not place["local"]:
             place["problem"] = (f"ComfyUI runs on another computer ({url}), so NPC Forge cannot put files there. Set it up on that "
                                 "computer: docs/comfyui-setup.md lists the files and where each comes from.")
@@ -354,12 +374,13 @@ def pack_state(place, comfy, key):
     return {**row, "state": "ready" if _node_info(comfy, pack["node"]) is not None else "missing"}
 
 
-def status(comfy, place, models=None, tier=None, installer=None):
-    """What the Setup dialog shows: where ComfyUI is, the tiers and what each part needs and has. `tier`: the card's, when
-    ComfyUI is not running to say (the last one read)."""
+def status(comfy, place, models=None, tier=None, installer=None, ram_mb=None):
+    """What the Setup dialog shows: where ComfyUI is, the tiers and what each part needs and has. `tier` and `ram_mb`: the
+    card's and the PC's RAM, when ComfyUI is not running to say (the last ones read)."""
     rows, catalogue = [], licences.load()
     if place.get("vram_mb"):
         tier = hardware.tier_for(place["vram_mb"])
+    ram_mb = place.get("ram_mb") or ram_mb
     tier = tier if tier in dict(hardware.TIERS) else None
     for p in PARTS:
         files = [file_state(place, folder, name) for folder, name in _safe_files(p["id"], models)]
@@ -372,14 +393,14 @@ def status(comfy, place, models=None, tier=None, installer=None):
             and all(n["state"] in ("ready", "restart", "missing", "older") for n in nodes)
         ready = all(f["state"] in ("ready", "other") for f in files) and all(n["state"] == "ready" for n in nodes) \
             and all(k["state"] == "ready" for k in packs)
-        rows.append({"id": p["id"], "what": p["what"], "note": p.get("note"), "tiers": _tiers_of(p["id"]), "files": files,
+        rows.append({"id": p["id"], "what": p["what"], "note": p.get("note"), "tiers": _tiers_of(p["id"], ram_mb), "files": files,
                      "nodes": nodes, "packs": packs, "download_bytes": download, "ready": ready, "installable": installable,
                      "licence": model and {"selector": p["licence"], "name": model["name"], "licence": model["licence"],
                                            "short": model["short"], "status": licences.effective(model["id"])}})
     root = _models_root(place)
     return {"comfy": {key: place.get(key) for key in ("how", "url", "version", "base", "local", "problem", "chosen")},
             "models_folder": root, "free_bytes": root and _free(root),
-            "tier": tier, "tiers": {t: tier_parts(t) for t, _ in reversed(hardware.TIERS)},
+            "tier": tier, "tiers": {t: tier_parts(t, ram_mb) for t, _ in reversed(hardware.TIERS)}, "ram_mb": ram_mb,
             "parts": rows, "checked": manifest().get("checked"), "get_comfyui": GET_COMFYUI,
             "install": installer.snapshot() if installer else None}
 

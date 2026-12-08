@@ -6,17 +6,18 @@ model sheet and every animation frame (up to three reference pictures at once).
 
 | Image | Edit | Notes, measured on a 32 GB card |
 |---|---|---|
-| MOSS-Image (built in) | MOSS-Image Edit (built in) | About 30 s a portrait and 35 s an edit on a 32 GB card, where ComfyUI holds about 13 GB of VRAM for a portrait and 17 GB for edits. It is what an 8 GB card starts with: about 40 s a portrait and 70 s an edit there ([hardware.md](hardware.md)). It draws at cfg 2.5 (the edit LoRA at 4.0), so it does use negative prompts. Apache-2.0. The prompts were first tuned on Mage-Flow, the built-in engine before 1.2, so check a few pictures. |
+| MOSS-Image (built in) | MOSS-Image Edit (built in) | About 30 s a portrait and 35 s an edit on a 32 GB card, where ComfyUI holds about 13 GB of VRAM for a portrait and 17 GB for edits. It is what 8 and 12 GB cards start with (about 40 to 50 s a portrait and 50 to 70 s an edit there), and 16 and 24 GB cards use its edits for expressions (about 33 to 40 s an edit) ([hardware.md](hardware.md)). It draws at cfg 2.5 (the edit LoRA at 4.0), so it does use negative prompts. Apache-2.0. The prompts were first tuned on Mage-Flow, the built-in engine before 1.2, so check a few pictures. |
 | Z-Image Turbo | | About 16 s, natural varied faces, but pulls hard toward famous characters (below). |
 | Qwen Image 2.1 | Qwen Image 2.1 Edit | About 30 s a portrait; the edit is slow (about 100 s a picture). **Non-commercial licence** (NOTICE.md). |
 | Qwen-Image 2512 + Lightning (default) | Qwen-Image-Edit 2511 + Lightning (default) | About 30 s; the edit gives real whole bodies and natural poses (in a walk it keeps the character identical but moves the legs little: check the clip). Apache-2.0. |
-| SenseNova U1.6 | SenseNova U1.6 Edit | Draws, reads its own picture and corrects it, up to five passes of eight steps: about 30 s and about 18 GB of VRAM. It was trained at about 4 megapixels, so check its smaller pictures. Apache-2.0. |
+| SenseNova U1.6 | SenseNova U1.6 Edit | Draws, reads its own picture and corrects it, up to five passes of eight steps: about 25 s a picture on a 32 GB card, where it holds about 20 GB of VRAM. On 8 to 16 GB cards it takes about a minute, with 6 GB (12 and 16 GB cards) to 15 GB (8 GB) of RAM beside the card ([hardware.md](hardware.md)). It was trained at about 4 megapixels, so check its smaller pictures. Apache-2.0. |
 | Ming Image 0.2 Design | Ming Image 0.2 Design Edit | A design model (posters, layouts, lettering) that draws ordinary pictures too, 12 steps, about 30 s. The heaviest here: about 30 GB of free VRAM. MIT. |
 
 The big engines are about 20 GB plus an 8-9 GB text encoder, and left loaded they once froze this PC. So they run the careful
-way: ComfyUI unloads everything whenever the weights change, a big picture waits for enough free RAM and VRAM before it starts,
-the same engine stays loaded between pictures only while 16 GB of RAM stay free, a watchdog stops a picture that runs the PC
-short of memory or stalls, and the models are unloaded when the queue is empty. A picture a big engine cannot make fails, and the job says why
+way: ComfyUI unloads everything whenever the weights change, a big picture waits for enough free RAM and VRAM before it starts
+(on a smaller card, more RAM: [hardware.md](hardware.md#a-slow-engine-stays-your-choice)), the same engine stays loaded between
+pictures only while enough RAM stays free, a watchdog stops a picture that runs the PC short of RAM (below 12% of it, 3 to 8 GB)
+or stalls, and the models are unloaded when the queue is empty. A picture a big engine cannot make fails, and the job says why
 (try it again when the GPU is free); with **Let MOSS-Image draw when the chosen model cannot** switched on (`engine_fallback`, off by default) it is drawn
 with MOSS-Image instead, and the job and the picture say so. SenseNova and Ming leave their templates' prompt enhancer off, so the
 wording NPC Forge builds reaches them as written.

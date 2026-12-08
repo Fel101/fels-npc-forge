@@ -388,6 +388,7 @@ class Jobs:
         self.watch_every = _setting(conf, "watch_seconds", 5) or 5.0           # how often the watchdog looks
         self.current = None             # (job, step) the worker is running, for the watchdog
         self._epoch = 0                 # raised when the watchdog gives up on a stuck worker: that thread then leaves everything alone
+        self._gpu_used = False          # a job ran since the last unload (kept here, not in the worker, so a replacement worker knows)
         self._restore()
         self.thread = threading.Thread(target=self._worker, daemon=True, name="npc-worker")
         self.thread.start()
@@ -836,10 +837,14 @@ class Jobs:
                 unload_at = None
                 continue
             if job is None:
-                if unload_at is not None:
-                    self._unload_idle()                     # shutting down: leave nothing of NPC Forge's on the card
+                # Shutting down: leave nothing of NPC Forge's on the card. Whether a job ran is what counts, not unload_at:
+                # close() puts this in the queue while a job may still be running, so the queue is not empty when that job
+                # ends and unload_at is never set (closing during a job left ComfyUI's models loaded, found 2026-12-07).
+                if self._gpu_used:
+                    self._unload_idle()
                 return
             unload_at = None
+            self._gpu_used = True
             try:
                 self._run_job(job)
             except Exception as exc:                        # never let the worker thread die
@@ -859,6 +864,7 @@ class Jobs:
     def _unload_idle(self):
         engines.release(self.comfy)                         # a big engine left loaded would sit on 30 GB
         gpu.release_comfy(self.comfy)                       # one model at a time: nothing of ComfyUI's stays on the card between jobs
+        self._gpu_used = False
 
     def _run_job(self, job):
         epoch = getattr(threading.current_thread(), "epoch", self._epoch)       # (set by _worker; a test may call this on its own)
@@ -1184,7 +1190,7 @@ class Jobs:
             portrait_meta = lib.get(job.npc_id)["assets"].get("portrait")
             mode = resolve_sprite_mode(opt.get("sprite_mode", "auto"), npc.get("freeform", False), bool(portrait_meta))
             if mode == "match":
-                pr = prompts.sprite_edit(npc, style, key, view)
+                pr = prompts.sprite_edit(npc, style, key, view, engines.draws("edit", opt.get("edit_model")))
                 png, used = engines.edit(comfy, opt.get("edit_model"), self._reference(job, portrait_meta), pr["positive"], seed,
                                          quality["steps"], cfg["edit_cfg"], size=(w, h), negative=pr["negative"], cancel=job.cancel)
             else:

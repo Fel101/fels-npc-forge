@@ -161,32 +161,39 @@ async function refreshGpuLight() {
 }
 
 /** Your PC (npcgen/hardware.py, docs/hardware.md): the tier of the card ComfyUI draws on, what it makes and the engines it
- * starts with. A new page starts with them; "Use these models" sets them on a page that chose others. */
+ * starts with. A new page starts with them; "Use these models" sets them on a page that chose others. On a smaller card
+ * ComfyUI keeps what does not fit in the PC's RAM, so what needs more RAM than a default may use is listed with it. */
 function yourPcBox() {
   const pc = S.health?.your_pc;
   if (!pc) return null;
   const o = S.recipe.options, eng = S.cfg.engines || {};
   const label = (kind, id) => ((eng[kind] || []).find(e => e.id === id)?.label || id).replace(/\s*\(.*\)$/, '');
-  const card = [pc.device?.replace(/^cuda:\d+\s*/, '').replace(/\s*:\s*\w+$/, ''), pc.total_mb ? `${Math.round(pc.total_mb / 1024)} GB` : null]
-    .filter(Boolean).join(', ');
-  const tierWords = { 8: 'about 8 GB', 16: 'about 16 GB', 24: 'about 24 GB', 32: '32 GB' };
+  const gb = mb => Math.round(mb / 1024);
+  const card = [pc.device?.replace(/^cuda:\d+\s*/, '').replace(/\s*:\s*\w+$/, ''), pc.total_mb ? `${gb(pc.total_mb)} GB` : null,
+    pc.ram_mb ? `${gb(pc.ram_mb)} GB of RAM` : null].filter(Boolean).join(', ');
+  const tierWords = { 8: '8 GB', 12: '12 GB', 16: '16 GB', 24: '24 GB', 32: '32 GB' };
   const headline = !pc.tier ? 'Start ComfyUI to see which pictures this PC can make. Everything listed below works without it.'
-    : pc.tier === 'none' && pc.small_card ? `${card || 'This graphics card'}: smaller than the cards pictures were measured on (8, 16, 24 and 32 GB), so NPC Forge picks no picture model for it. Everything listed below works. To try pictures anyway, choose an image model below and put it in with Set up ComfyUI: it may be slow, or run out of memory.`
+    : pc.tier === 'none' && pc.small_card ? `${card || 'This graphics card'}: smaller than the cards pictures were measured on (8, 12, 16, 24 and 32 GB), so NPC Forge picks no picture model for it. Everything listed below works. To try pictures anyway, choose an image model below and put it in with Set up ComfyUI: it may be slow, or run out of memory.`
     : pc.tier === 'none' ? `${card || 'This PC'}: no graphics card ComfyUI can draw on. Pictures need one of about 8 GB or more. Everything listed below works without one.`
-    : `${card}: the ${tierWords[pc.tier]} tier.`;
+    : `${card}: NPC Forge's ${tierWords[pc.tier]} size.`;
   const chosen = pc.defaults || {};
   const names = [chosen.image_model && label('image', chosen.image_model), chosen.edit_model && label('edit', chosen.edit_model)].filter(Boolean);
   const differs = Object.entries(chosen).some(([key, value]) => o[key] !== value);
+  const moreRam = pc.more_ram || [];
+  const share = pc.ram_mb ? `a third of its ${gb(pc.ram_mb)} GB` : 'a third of a usual 32 GB';
+  const ramNote = moreRam.length ? h('p', { class: 'hint' }, `These run on this card, but use more of the PC's RAM beside it than NPC Forge starts a model with (${share}): ${moreRam.map(item => `${item.what}, about ${item.ram_gb} GB`).join('; ')}. Pick one if you want it: close other programs first.`) : null;
   const use = differs ? btn('Use these models', '', () => { Object.assign(o, chosen); saveRecipe(); rerenderSettings(); toast(`Pictures now use ${names.join(' and ')}.`, 'ok'); }, { cls: 'small' }) : null;
   return h('section', { class: 'your-pc', 'aria-labelledby': 'yourPcTitle' },
     h('h5', { id: 'yourPcTitle' }, 'Your PC'),
     h('p', {}, headline),
     h('details', {}, h('summary', {}, 'What it makes'), h('ul', {}, (pc.makes || []).map(item => h('li', {}, item)),
-      (pc.slow || []).map(item => h('li', {}, `${item.what}, slowly: about ${item.times} times as long as on a 32 GB card`))),
-      pc.tier === '16' || pc.tier === '24' ? h('p', { class: 'hint' }, 'Measured on a 32 GB card made to look smaller, so a real card of that size may do better. docs/hardware.md has the table.')
-        : pc.tier === '8' ? h('p', { class: 'hint' }, 'Measured on a real 8 GB card (an NVIDIA RTX 5070 Laptop GPU). docs/hardware.md has the table.') : null),
+      (pc.slow || []).map(item => h('li', {}, `${item.what}, slowly: about ${item.times} times as long as on a 32 GB card${item.ram_gb ? `, with about ${item.ram_gb} GB of RAM beside the card` : ''}`))),
+      ramNote,
+      ['12', '16', '24'].includes(pc.tier) ? h('p', { class: 'hint' }, 'Measured on a 32 GB card made to look smaller, so a real card of that size may be a little faster or slower. docs/hardware.md has the table.')
+        : pc.tier === '8' ? h('p', { class: 'hint' }, "MOSS-Image measured on a real 8 GB card (an NVIDIA RTX 5070 Laptop GPU), the others on a 32 GB card made to look smaller. docs/hardware.md has the table.") : null),
     names.length ? h('p', {}, `Best models for it: ${names.join(' and ')}. `, differs ? use : h('span', { class: 'hint' }, 'In use.')) : null,
     chosen.image_model === 'zimage' ? h('p', { class: 'hint' }, 'Z-Image Turbo pulls toward famous characters: check that its pictures look like yours.') : null,
+    pc.start_ram_gb ? h('p', { class: 'hint' }, `On a card this size they use about ${pc.start_ram_gb} GB of the PC's RAM beside it: close other programs (a chat model, a browser with many tabs) while pictures are made.`) : null,
     pc.needs_switch === true ? h('p', { class: 'hint' }, `${pc.need_engine ? label(...pc.need_engine.split(':')) : 'A picture'} needs ${pc.whole_card ? 'the whole card' : `about ${Math.round(pc.need_mb / 1024)} GB of this card`} to run at its usual speed: keep One model at a time on if Voice Lab or a chat model run beside NPC Forge.`)
       : pc.needs_switch === false ? h('p', { class: 'hint' }, 'This card has room for a voice and a chat model beside the pictures: One model at a time can be off.') : null,
     h('p', {}, setupButton(), ' ', h('span', { class: 'hint' }, 'Puts in the ComfyUI model files each size of card needs.')));

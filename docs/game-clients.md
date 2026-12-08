@@ -14,7 +14,7 @@ A PC that has not the Qwen files, or wants the lighter built-in engine back, nam
 { "options": { "image_model": "moss", "edit_model": "moss", "engine_fallback": true } }
 ```
 
-A client that names no engine, such as a companion app asking for one portrait with `{"options": {"quality": "standard"}}`, now gets Qwen: about 30 s, and it needs about 36 GB of free RAM and 29 GB of free VRAM to start, so with another model on the GPU it can fail where the lighter built-in engine would have drawn. Such a client can name `"image_model": "moss", "engine_fallback": true` itself.
+A client that names no engine, such as a companion app asking for one portrait with `{"options": {"quality": "standard"}}`, gets the engines Your PC picks for the card ([hardware.md](hardware.md)). On a 32 GB card that is Qwen: about 30 s, and it needs about 12 GB of free RAM and 30 GB of free VRAM to start (a smaller card needs less VRAM and more RAM), so with another model on the GPU it can fail where the lighter built-in engine would have drawn. Such a client can name `"image_model": "moss", "engine_fallback": true` itself.
 
 - **A misspelt or wrong engine is refused**, not replaced: `image_model: "qwen25122"` is a 400 that lists the engines there are (`moss`, `zimage`, `qwen21`, `qwen2512`, `sensenova`, `ming`), and so is naming an
   edit engine (`qwen2511`) as the image engine. It used to become the built-in engine without a word.

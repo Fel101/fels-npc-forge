@@ -173,7 +173,7 @@ def forge_status(forge, args):
     config = forge.request("GET", "/api/config")
     jobs = forge.request("GET", "/api/jobs")
     active = [j for j in jobs if j.get("status") in ("queued", "running")]
-    features = {k: v for k, v in health.items() if k not in ("online", "version", "gpu", "missing", "engines_missing", "voice", "gpu_rule", "fels", "your_pc", "vram_total_mb")}
+    features = {k: v for k, v in health.items() if k not in ("online", "version", "gpu", "missing", "engines_missing", "voice", "gpu_rule", "fels", "your_pc", "vram_total_mb", "ram_total_mb")}
     return {"version": config.get("version"), "url": forge.url, "comfyui_online": health.get("online"), "comfyui_version": health.get("version"),
             "gpu": health.get("gpu"), "your_pc": health.get("your_pc"), "missing_for_pictures": health.get("missing"), "engines_missing": health.get("engines_missing"),
             "features": features, "queue": {"waiting_or_running": len(active), "jobs": len(jobs)},

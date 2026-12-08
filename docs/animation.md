@@ -337,7 +337,7 @@ missed their pose, and the stride contrast was 0.99 ([the gallery](gallery.md#a-
 The cut-out walk (`walk_cutout`, `npcgen/cutout_walk.py`) asks the AI for one drawing, the character in mid-step, and
 makes every frame from it:
 
-1. **The step drawing.** SenseNova U1.6 Edit draws it when ComfyUI has it and the card has the 19 GB it needs to start;
+1. **The step drawing.** SenseNova U1.6 Edit draws it when ComfyUI has it and the card has the 19 GB it needs to run at its usual speed;
    otherwise the job's edit model does (`--walk-model` picks another). It goes through the same seed search, retries and
    pose checks as a frame of the AI walk.
 2. **The joints.** SDPose finds the hips, knees, ankles, shoulders, elbows, wrists, heels and toes.
@@ -615,8 +615,9 @@ drawn down to mid-thigh as her side view in that run has it.
 ## Not yet verified
 
 - The cut-out walk in the styles the seven characters above don't cover, such as anime, comic ink, watercolor and manga.
-- The cut-out walk with its step drawn by Qwen or Ming, as it is on a card without the 19 GB SenseNova needs. Their
-  drawings were only cut from their saved joints and SAM masks (the fifteen above), not drawn through a job.
+- The cut-out walk with its step drawn by Qwen or Ming, as it is on a card without the 19 GB SenseNova needs to run at
+  its usual speed (it can still be picked there, at about a minute a drawing). Their drawings were only cut from their
+  saved joints and SAM masks (the fifteen above), not drawn through a job.
 - SenseNova's AI walk in the styles of rounds 1 to 5. The table of which styles keep the puppet was measured with
   Mage-Flow, and SenseNova now draws walks by default where it is set up.
 
