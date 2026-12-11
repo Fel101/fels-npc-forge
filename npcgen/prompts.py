@@ -13,19 +13,19 @@ VIEWS = {
     "three_quarter": "three-quarter view, slightly turned",
     "side": "side profile view",
 }
-# The pose the full-body sprite asks for. A plain "standing" came out with the arms at the sides (the figure was
-# about 0.27 as wide as it was tall), and the sheet's gentler 30-degree wording only reached 0.31 on SenseNova; this
-# stronger one measured 0.65 (a real A-pose, hands clear of the hips) on the same character and engine, 2026-11-30.
-A_POSE = ("in a wide A-pose: both arms held straight and raised about 45 degrees away from the body, "
-          "so the hands are well clear of the hips and a clear triangular gap shows between each arm and the waist")
-# MOSS-Image Edit reads "raised" as up: its sprites held their arms out level or over the head, with the legs spread wide,
-# 6 of 6 (2026-12-07). "Angled down", with the legs said too, drew a real A-pose on all six (the figure 0.51 to 0.67 as wide
-# as it was tall, against 0.64 to 0.82); the model sheet's "angled about 30 degrees" had always come out as one on MOSS.
-# Its sprites also dropped the age: a 78-year-old came out about 35 on four of five tries, with either pose. Keeping the
-# age as well kept her 78 on all four.
-MOSS_A_POSE = ("in a wide A-pose: both arms held straight and angled down about 45 degrees away from the body, so the hands "
-               "are well clear of the hips and a clear triangular gap shows between each arm and the waist, the legs straight "
-               "and the feet about hip-width apart")
+# The pose the full-body sprite asks for, on every engine. A plain "standing" came out with the arms at the sides (the
+# figure about 0.27 as wide as it was tall), and the sheet's gentler 30-degree wording only reached 0.31 on SenseNova. The
+# wording after that, "raised about 45 degrees", measured 0.65 there (2026-11-30), but a width says nothing about where the
+# hands are: every engine read "raised" as up. MOSS-Image Edit held the arms out level or over the head on 6 of 6, with the
+# legs spread wide (2026-12-07), and MOSS-Image's own sprite on 9 of 14. Qwen-Image 2512, Qwen-Image-Edit 2511 and
+# SenseNova U1.6 (from words and from the portrait) did the same on 23 of 25 sprites of five 16-bit characters: hands at
+# shoulder height or over the head, some cut off by the frame's edge; the other two held a tankard, or a sword and shield,
+# in front of them (2026-12-08). "Angled down", with the legs said too, put no arm at shoulder height on any of them: 6 of 6,
+# 14 of 14 and 25 of 25 (a carried bow or sword can still touch the edge). MOSS-Image Edit's sprites also dropped the age:
+# sprite_edit names it for that engine.
+A_POSE = ("in a wide A-pose: both arms held straight and angled down about 45 degrees away from the body, so the hands "
+          "are well clear of the hips and a clear triangular gap shows between each arm and the waist, the legs straight "
+          "and the feet about hip-width apart")
 PINKISH = ("pink", "magenta", "purple", "violet", "fuchsia", "rose", "lilac", "mauve", "lavender")
 GREENISH = ("green", "teal", "lime", "mint", "olive", "emerald", "turquoise")
 BLUEISH = ("blue", "navy", "cobalt", "indigo", "cyan", "azure")
@@ -426,7 +426,7 @@ def complete_outfit(npc):
 
 def sprite_edit(npc, style, key="magenta", view="front", engine=None):
     """Edit prompt that turns the portrait into a matching full-body sprite. `engine`: the edit engine that draws it
-    (engines.draws), for MOSS-Image Edit's own wording of the pose.
+    (engines.draws), for MOSS-Image Edit's own keep phrase.
 
     A head-and-shoulders portrait shows nothing below the chest, so the outfit is stated again: without it the model
     invents the skirt length and the shoes (a shopkeeper whose outfit said brown boots came out in sandals).
@@ -443,7 +443,7 @@ def sprite_edit(npc, style, key="magenta", view="front", engine=None):
         named = f"age, hair, skin tone, {features}" if features else "age, hair, skin tone"
         keep = keep.replace("Keep the face, hair, skin tone and", f"Keep the face, {named} and")
     pos = (f'Show the same {_who(npc)} in a full-body standing view, head to toe including shoes, {VIEWS[view]}, '
-           f'{MOSS_A_POSE if moss else A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep}, '
+           f'{A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep}, '
            f'and keep the exact same {style["edit_name"]} art style, line style and color palette.{below}')
     return {"positive": pos, "negative": _edit_negative(style)}
 

@@ -81,11 +81,13 @@ and what the character carries. On the shopkeeper's own portrait, three seeds ea
 The skirt length only partly followed ("ankle-length" came out at mid-calf on one seed), so treat the outfit text as a strong
 hint, not a guarantee, and re-roll the sprite if the lower body matters.
 
-Since 2026-11-30 the sprite edit asks for a wide A-pose of its own (arms raised about 45 degrees, hands well clear of the
-hips), so a sheet no longer starts from a sprite whose arms hang at its sides: before that a plain standing sprite came out
-about 0.27 as wide as it was tall, and the gentler 30-degree wording of Experiment 4 only reached 0.31 on SenseNova, while the
-stronger one measured 0.65 on the same character and engine. Every view still repeats the sprite's silhouette, so the sheet's
-own pose wording has the last word.
+Since 2026-11-30 the sprite edit asks for a wide A-pose of its own, so a sheet no longer starts from a sprite whose arms
+hang at its sides: before that a plain standing sprite came out about 0.27 as wide as it was tall, and the gentler 30-degree
+wording of Experiment 4 only reached 0.31 on SenseNova. The first wording, arms "raised about 45 degrees", measured 0.65
+there, but every engine read "raised" as up: arms level or over the head on 23 of 25 sprites across Qwen-Image 2512,
+Qwen-Image-Edit 2511 and SenseNova U1.6, and on MOSS-Image too. Since 2026-12-08 it asks for the arms angled down about 45
+degrees, with the legs straight and the feet hip-width apart, which put no arm at shoulder height on any of them. Every view
+still repeats the sprite's silhouette, so the sheet's own pose wording has the last word.
 
 ## Alignment and the report
 

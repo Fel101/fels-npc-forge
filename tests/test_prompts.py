@@ -202,21 +202,35 @@ def test_the_sprite_edit_restates_the_outfit_because_the_portrait_hides_everythi
     assert prompts.complete_outfit({**npc, "appearance": {**npc["appearance"], "accessory": ""}}).endswith("worn brown boots")
 
 
-def test_moss_image_edit_gets_a_pose_it_reads_as_an_a_pose_and_keeps_the_age(data):
-    """MOSS-Image Edit read "raised about 45 degrees" as arms up, 6 sprites of 6, and drew a 78-year-old about 35 on four of
-    five tries (2026-12-07). The other engines keep the wording measured on them."""
+def test_moss_image_edit_keeps_the_age(data):
+    """MOSS-Image Edit drew a 78-year-old about 35 on four of five tries (2026-12-07): its keep phrase names the age. The other
+    engines keep the usual one."""
     npc = roll.roll_npc(data, "western", seed=2)
     style = data["styles"]["photoreal"]
     moss = prompts.sprite_edit(npc, style, "magenta", "front", "moss")["positive"]
     other = prompts.sprite_edit(npc, style, "magenta", "front", "qwen2511")["positive"]
-    assert prompts.MOSS_A_POSE in moss and "raised" not in moss and "Keep the face, age, hair" in moss
-    assert prompts.A_POSE in other and "age, hair" not in other
+    assert "Keep the face, age, hair" in moss
+    assert "age, hair" not in other
     assert other == prompts.sprite_edit(npc, style, "magenta", "front")["positive"]
     robot = roll.roll_npc(data, "modern", freeform="a tiny robot chef with a copper teapot head", seed=1)
     assert "age" not in prompts.keep_phrase(True) and prompts.keep_phrase(True) in prompts.sprite_edit(robot, style, engine="moss")["positive"]
     shown = lambda options: prompts.preview(npc, style, data["settings"][npc["setting"]], data["expressions"], options)["sprite_match"]["positive"]  # noqa: E731
     assert shown({"edit_model": "moss"}) == shown({}) == shown({"edit_model": "mage"}) == moss     # what will draw it
     assert shown({"edit_model": "qwen2511"}) == other
+
+
+def test_every_sprite_asks_for_the_arms_angled_down(data):
+    """Every engine read "raised about 45 degrees" as arms up: MOSS-Image Edit on 6 of 6, MOSS-Image on 9 of 14 (Wynne
+    Ironwood's 8 GB laptop sprite among them), and Qwen-Image 2512, Qwen-Image-Edit 2511 and SenseNova U1.6 on 23 of 25.
+    "Angled down" put no arm at shoulder height on any of them (2026-12-07 and 08)."""
+    npc = roll.roll_npc(data, "western", seed=2)
+    style, setting = data["styles"]["photoreal"], data["settings"]["western"]
+    assert "angled down" in prompts.A_POSE and "raised" not in prompts.A_POSE
+    for engine in (None, "moss", "qwen2511", "sensenova"):
+        assert prompts.A_POSE in prompts.sprite_edit(npc, style, "magenta", "front", engine)["positive"]
+    assert prompts.A_POSE in prompts.sprite(npc, style, setting, "magenta", "front")["positive"]
+    shown = prompts.preview(npc, style, setting, data["expressions"], {"image_model": "qwen2512", "edit_model": "qwen2511"})
+    assert prompts.A_POSE in shown["sprite_independent"]["positive"] and prompts.A_POSE in shown["sprite_match"]["positive"]
 
 
 def test_moss_image_edit_keeps_the_distinguishing_features_it_is_told_to(data):
