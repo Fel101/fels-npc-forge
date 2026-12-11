@@ -43,6 +43,10 @@ assert.equal(walk.animationRequest(anim, ['walk'], defs, smallClips).body, undef
 assert.deepEqual(walk.walkChoice({ gait: 'run', cutout_frames: 20 }, defs[1]), { gait: 'normal', frames: 24 });
 assert.deepEqual(walk.walkChoice({ gait: 'brisk', cutout_frames: '32' }, defs[1]), { gait: 'brisk', frames: 32 });
 assert.equal(walk.gaitName('old'), 'Old (slow, bent knees)');
+// a stored clip finds its definition by the clip it is: the small body's small_walk is the walk (a new-seed redraw)
+assert.equal(walk.clipDefinition(defs, 'small_walk', { clip: 'walk', body: 'small' }).kind, 'generated');
+assert.equal(walk.clipDefinition(defs, 'walk_cutout', { kind: 'rigged' }).id, 'walk_cutout');
+assert.equal(walk.clipDefinition(defs, 'walk_cutout', undefined).id, 'walk_cutout');
 assert.equal(walk.gaitName('sneak'), 'Sneak');
 
 // the figure starts in the middle and moves one frame's share of the loop's distance a frame: rightwards facing right, leftwards

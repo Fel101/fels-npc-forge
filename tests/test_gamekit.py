@@ -214,6 +214,34 @@ def test_items_with_no_picture_to_cut_an_icon_from_leave_the_rest_of_the_kit(tmp
     assert set(kit["parts"]) == {"field", "battle", "busts"}
     assert any(m.startswith("No icon could be made") and "no main picture yet" in m for m in kit["missing"])
 
+def test_faces_that_cannot_be_cut_out_leave_the_rest_of_the_kit(tmp_path):
+    lib, npc = hero(tmp_path)
+    noisy = Image.fromarray(np.random.default_rng(1).integers(0, 255, (512, 512, 3), dtype=np.uint8), "RGB").convert("RGBA")
+    lib.write_asset(npc["id"], "portrait.png", _png(noisy))
+    lib.write_asset(npc["id"], "expressions/happy.png", _png(noisy))
+    kit = json.loads(gamekit.build(lib, lib.get(npc["id"]), MY_GAME)["kit.json"])
+    assert set(kit["parts"]) == {"field", "battle"}
+    assert any(m.startswith("No bust could be made") and "could not be cut out" in m for m in kit["missing"])
+
+
+def test_an_rpg_maker_kit_names_what_the_palette_had_no_colour_for_as_a_godot_kit_does(tmp_path):
+    lib, npc = hero(tmp_path, small=False)
+    pixelkit.PaletteStore(lib.root).save("Greens", ["#0b2a12", "#1f5a2a", "#3f9a4a", "#9be08a"], "test")
+    godot = gamekit.resolve(MY_GAME, lib.root, roll.load_data())
+    godot = {**godot, "palette": "Greens", "field": {**godot["field"], "body": "normal"}, "busts": None, "icons": None}
+    rpg = {**gamekit.resolve("RPG Maker MZ", lib.root, roll.load_data()), "palette": "Greens", "busts": None}
+
+    def colour_notes(profile):
+        files = gamekit.build(lib, npc, profile)
+        notes = json.loads(files["kit.json"])["notes"]
+        return files, {n.split(":")[0] for n in notes if " of the figure, " in n}
+
+    _, parts = colour_notes(godot)
+    assert parts == {"Field", "Battle"}
+    files, parts = colour_notes(rpg)
+    assert parts == {"Field", "Battle"}                                     # the packed sheets keep their reports
+    assert "characters/kael-dorn_walk_palette.json" in files and "sv_actors/kael-dorn_attack_palette.json" in files
+
 def test_engines_other_than_the_profiles_are_noted_and_the_backup_is_not(tmp_path):
     lib, npc = hero(tmp_path, small=False)
     profile = {**MY_GAME, "field": {**MY_GAME["field"], "body": "normal"}}

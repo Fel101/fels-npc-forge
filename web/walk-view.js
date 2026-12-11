@@ -9,6 +9,8 @@ export const gaitName = id => GAIT_NAMES[id] || String(id).charAt(0).toUpperCase
 export const isRigged = (defs, id) => defs.find(clip => clip.id === id)?.kind === 'rigged';
 export const SIDES = ['left', 'right'];
 /** Whether these clips are asked for on the small body: it is ticked, and it makes every one of them. */
+/** A stored clip's definition in /api/config: the small body's small_walk is the walk (its record says so in `clip`). */
+export const clipDefinition = (defs, id, meta) => defs.find(c => c.id === (meta?.clip || id));
 export const smallBody = (anim, clips, smallClips) => anim.body === 'small' && !!smallClips?.length && clips.every(id => smallClips.includes(id));
 const PREVIEW = 150;               // the figure's size on the strip, in pixels
 const STRIP = 440;                 // the strip's width before it is on the page

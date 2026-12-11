@@ -12,7 +12,7 @@ import { createCreatureController } from './creatures-view.js';
 import { commercialBadge, licenceNote, openLicences, optionTag } from './licences-view.js';
 import { openComfySetup } from './comfy-setup.js';
 import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
-import { SIDES, animationRequest, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
+import { SIDES, animationRequest, clipDefinition, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
 import { createGameKit } from './game-kit-view.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
@@ -1832,7 +1832,7 @@ function exportControls(npc, clipId, meta) {
 
 function clipBlock(npc, id, meta) {
   const rep = meta.report || {}, flags = rep.flags || [];
-  const definition = S.cfg.animations.clips.find(clip => clip.id === id);
+  const definition = clipDefinition(S.cfg.animations.clips, id, meta);
   const experimental = !!(meta.experimental || definition?.experimental);
   const qualityNote = meta.quality_note || definition?.quality_note || '';
   const badges = [], rigged = meta.kind === 'rigged';
@@ -1876,7 +1876,7 @@ function animationsCard(npc, a) {
 
 async function regenClip(id) {
   const existing = S.draft.assets?.animations?.[id], n = S.recipe.anim, defs = S.cfg.animations.clips;
-  const kind = defs.find(c => c.id === id)?.kind;
+  const kind = clipDefinition(defs, id, existing)?.kind;             // small_walk is the walk: a new seed, like the walk
   const anim = existing && existing.files
     ? (kind === 'rigged'                                              // the same gait and frames, a new step drawing
       ? animationRequest({ ...n, dirs: existing.order, gait: existing.gait || n.gait, cutout_frames: existing.frames }, [id], defs)

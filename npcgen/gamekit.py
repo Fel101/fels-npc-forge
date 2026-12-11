@@ -487,7 +487,13 @@ def _busts_part(kit):
         files = export.build_busts(kit.lib, kit.npc, {**options, **look})
         return {"files": files}, [d for n, d in files.items() if n.endswith(".png") and "_bust_" in n]
 
-    files = kit.limited(make)["files"]
+    try:
+        files = kit.limited(make)["files"]
+    except ValueError as error:
+        if not str(error).startswith("No bust could be made"):
+            raise
+        kit.missing.append(str(error))                   # no face could be cut out: the other parts are kept
+        return
     record = json.loads(files[f"{kit.stem}_busts.json"])
     for face, why in record["skipped"].items():
         kit.missing.append(f"No {face} dialog face: {why}")
@@ -576,6 +582,7 @@ def _rpg_field(kit):
         return {"built": built, "files": built[stored][0]}, _pngs([built[stored][0]])
 
     files, atlas = kit.limited(make)["built"][stored]
+    _keep_palette_reports(kit, "characters", files)
     rows = _cells(files[f"{kit.stem}_{stored}.png"], w, h)
     picks = _pick(meta["frames"], (0, 1, 2))
     sheet = Image.new("RGBA", (3 * w, 4 * h), (0, 0, 0, 0))
@@ -597,6 +604,14 @@ def _rpg_field(kit):
     kit.preview.append(("Field (RPG Maker character sheet)", [
         {"name": d, "image": image, "cells": [[c * w, r * h] for c in RM_WALK_PLAY], "w": w, "h": h, "fps": meta["fps"], "loop": True}
         for r, d in enumerate(DIRS)]))
+
+
+def _keep_palette_reports(kit, folder, files):
+    """An RPG Maker sheet is packed from the clips' exports: keep their palette reports beside it, so what the palette
+    had no colour for is named in kit.json as it is for a Godot kit."""
+    for name, data in files.items():
+        if name.endswith("_palette.json"):
+            kit.files[f"{folder}/{name}"] = data
 
 
 def _rpg_faces(kit, files, record, w, h):
@@ -647,6 +662,7 @@ def _rpg_battler(kit):
     frames = {}
     for clip_id, stored, meta, sides, label in present:
         files, atlas = built[stored]
+        _keep_palette_reports(kit, "sv_actors", files)
         rows = _cells(files[f"{kit.stem}_{stored}.png"], w, h)
         frames[clip_id] = {d: rows[i] for i, d in enumerate(sides)}
         for d, side in list(frames[clip_id].items()):
@@ -689,6 +705,7 @@ def _rpg_battler(kit):
 
 
 # ---- the build ------------------------------------------------------------------------------------------------------------
+PART_OF_FOLDER = {"characters": "field", "sv_actors": "battle", "faces": "busts"}     # RPG Maker's folders, named as the parts
 def build(lib, npc, profile, data=None, store=None, items=None, name=None, res_path=None):
     """{filename: bytes}: one character's kit in a game profile (a profile object or a profile's name). `store` and `items`
     (item records from npcgen/itemstore.py) add item icons. Raises ValueError in words when the profile cannot be used
@@ -727,7 +744,7 @@ def _build(lib, npc, profile, data=None, store=None, items=None, name=None, res_
     seen = set()
     for name_, data_ in list(kit.files.items()):                   # what the palette had no colour for, once per part and colour
         if name_.endswith("_palette.json"):
-            part = name_.split("/")[0]
+            part = PART_OF_FOLDER.get(name_.split("/")[0], name_.split("/")[0])
             for warning in json.loads(data_)["report"]["warnings"]:
                 key = (part, warning.split(" of the figure, ", 1)[-1].split(" (", 1)[0])
                 if key not in seen:
