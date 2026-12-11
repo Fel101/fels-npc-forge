@@ -81,6 +81,16 @@ The pixel game kit, step by step.
 - **Draw one view again, keeping the rest.** `--redraw-views front_relaxed` (`animations.redraw`) draws the named
   reference views again with a new seed, and with `--edit-model sensenova` by the backup engine, while each clip keeps
   the directions `--dirs` does not make. A frame count that would not match them is refused before the GPU runs.
+- **Full-body sprites stand in an A-pose on every engine, with the arms angled down.** The sprite asked for arms "raised
+  about 45 degrees", and every engine read that as up: arms held level or over the head, some with a hand cut off by the
+  frame's edge. 1.4.0 fixed it for MOSS-Image Edit only. A check on five 16-bit characters found the same on Qwen-Image
+  2512, Qwen-Image-Edit 2511 and SenseNova U1.6, from words and from the portrait (23 of 25 sprites), and on MOSS-Image's
+  own sprite (9 of 14, an elf alchemist on the 8 GB laptop test among them). Every sprite now asks for the arms angled
+  down, with the legs straight: no arm at shoulder height on any of those 39. This matters most for the walk and the model
+  sheet, which start from the sprite. A bow or sword the character carries can still touch the edge.
+- **Set up ComfyUI names its exception.** A size ticks only what needs at most a third of the PC's RAM beside the card,
+  but when nothing does (an 8 GB card), it ticks MOSS-Image anyway. The dialog now says so, and that it then uses more:
+  close other programs while it draws.
 
 ## 1.4.0 (2026-12-08)
 

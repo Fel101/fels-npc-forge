@@ -158,7 +158,7 @@ function tierSection(s) {
         h('span', {}, label, s.tier === tier ? ' (this PC)' : '')))),
     h('p', { class: 'hint' }, s.tier ? 'Picking a size ticks what it can make (docs/hardware.md has the measurements). Tick or untick anything below.'
       : 'Start ComfyUI to see which size this PC has, or pick it here. Picking a size ticks what it can make.'),
-    h('p', { class: 'hint' }, `Below 32 GB, ComfyUI keeps what does not fit on the card in the PC's RAM. A size ticks only what needs at most a third of ${s.ram_mb ? `this PC's ${Math.round(s.ram_mb / 1024)} GB` : 'a usual 32 GB'} of RAM beside the card. The rest still runs there: tick it if you want it.`));
+    h('p', { class: 'hint' }, `Below 32 GB, ComfyUI keeps what does not fit on the card in the PC's RAM. A size ticks only what needs at most a third of ${s.ram_mb ? `this PC's ${Math.round(s.ram_mb / 1024)} GB` : 'a usual 32 GB'} of RAM beside the card. When nothing does, it ticks MOSS-Image anyway, which then uses more: close other programs while it draws. The rest still runs there: tick it if you want it.`));
 }
 
 function partCard(p) {

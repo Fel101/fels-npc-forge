@@ -639,6 +639,14 @@ def test_portrait_sprite_and_expression_use_the_chosen_engines(world):
     assert asked[-1] == ("edit", "qwen21_edit", 1) and assets["expressions"]["happy"]["engine"] == "qwen21_edit"
 
 
+def test_a_sprite_drawn_from_words_asks_for_the_arms_angled_down_on_any_engine(world):
+    from npcgen import prompts
+    run, asked, _ = world
+    for engine in ("moss", "zimage", "qwen2512"):
+        _, assets = run("sprite", image_model=engine, sprite_mode="independent", transparent_sprite=False)
+        assert asked[-1] == ("image", engine) and prompts.A_POSE in assets["sprite"]["prompt"]
+
+
 def test_a_job_saved_before_engines_existed_still_runs_on_the_built_in_engine(world):
     run, asked, _ = world
     run("portrait", image_model=None)                                    # the option is simply absent in an old job record
