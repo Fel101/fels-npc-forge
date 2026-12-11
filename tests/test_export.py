@@ -1,11 +1,12 @@
 import io
 import json
+import types
 
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from npcgen import engines, export, media
+from npcgen import cli, engines, export, media, pixelkit, roll
 from npcgen.library import Library
 
 DIRS = ("down", "left", "right", "up")
@@ -262,3 +263,174 @@ def test_the_hero_sheet_refuses_a_cut_out_walk_and_says_which_presets_take_it(tm
     with pytest.raises(ValueError, match=r"needs 4 frames in each of down, left, right, up, and the cut-out walk has side views "
                                          r"only \(left, right\) with 12 frames: export it with the Generic atlas, Godot, Unity or Aseprite"):
         export.build(lib, npc, "walk_cutout", "grid4")
+
+
+# ---- a game's own palette (the pixel game kit, step 2) ------------------------------------------------------------------
+GAME = ["#1a1c2c", "#2f5d3a", "#a8432f", "#2f4a7a", "#c68a63", "#f2d3b3", "#ffffff"]
+
+
+def _pixels(png_bytes):
+    a = np.asarray(Image.open(io.BytesIO(png_bytes)).convert("RGBA"))
+    return a, {"#%02x%02x%02x" % tuple(int(v) for v in c) for c in a[a[..., 3] > 0][:, :3]}
+
+
+def test_an_export_in_a_games_palette_uses_only_its_colours_and_says_how_it_went(world):
+    lib, npc = world
+    files = export.build(lib, npc, "walk", "godot", {"frame": 32, "palette": GAME, "outline": True, "max_colors": 5})
+    assert set(files) >= {"maya-okafor_walk_down.png", "maya-okafor_walk_palette.json", "maya-okafor.tres"}
+    for name in (n for n in files if n.endswith(".png")):
+        a, used = _pixels(files[name])
+        assert used <= set(GAME) and set(np.unique(a[..., 3]).tolist()) <= {0, 255}          # the game's check would pass
+    record = json.loads(files["maya-okafor_walk_palette.json"])
+    assert record["palette"]["colors"] == GAME and record["report"]["check"]["in_palette"]
+    assert len(record["report"]["colors_used"]) <= 5 and record["report"]["outline"] == "#1a1c2c"
+    atlas = json.loads(files["maya-okafor_walk.json"])
+    assert atlas["pixelated"] and atlas["palette"] == {"name": "custom", "colors": record["report"]["colors_used"],
+                                                       "outline": "#1a1c2c"}
+
+
+def test_a_saved_palette_is_used_by_name_and_also_turns_pixelating_on(tmp_path):
+    lib, npc = _walk_npc(tmp_path, style="photoreal")                       # not pixel art: no palette by default
+    pixelkit.PaletteStore(lib.root).save("Game", GAME)
+    plain = export.build(lib, npc, "walk", "atlas", {"frame": 64})
+    assert "maya-okafor_walk_palette.json" not in plain and not json.loads(plain["maya-okafor_walk.json"])["pixelated"]
+    files = export.build(lib, npc, "walk", "atlas", {"frame": 64, "palette": "game"})
+    assert _pixels(files["maya-okafor_walk.png"])[1] <= set(GAME)
+    assert json.loads(files["maya-okafor_walk_palette.json"])["report"]["palette"] == "Game"
+
+
+def test_palette_options_that_cannot_work_are_refused_in_words(world):
+    lib, npc = world
+    with pytest.raises(ValueError, match="No saved palette called 'nes'"):
+        export.build(lib, npc, "walk", "atlas", {"palette": "nes"})
+    with pytest.raises(ValueError, match="leave pixelating on"):
+        export.build(lib, npc, "walk", "atlas", {"palette": GAME, "pixelate": False})
+    with pytest.raises(ValueError, match="An outline colour needs a palette"):
+        export.build(lib, npc, "walk", "atlas", {"outline": True, "outline_color": "#1a1c2c"})
+    with pytest.raises(ValueError, match="A colour limit needs a palette"):
+        export.build(lib, npc, "walk", "atlas", {"max_colors": 8})
+    with pytest.raises(ValueError, match="#123456 is not in the palette"):
+        export.build(lib, npc, "walk", "atlas", {"palette": GAME, "outline": True, "outline_color": "#123456"})
+
+
+# ---- frames that aren't square (the pixel game kit, step 3) --------------------------------------------------------------
+def _rows(png_bytes, w, h, i=0):
+    """(top, bottom) opaque rows of frame i of a strip."""
+    a = np.asarray(Image.open(io.BytesIO(png_bytes)).convert("RGBA"))[:h, i * w:(i + 1) * w, 3]
+    ys = np.nonzero(a.max(1) >= 128)[0]
+    return int(ys.min()), int(ys.max())
+
+
+def test_a_width_by_height_frame_fits_the_figure_with_its_feet_one_row_up(world):
+    """A 16-bit game's field sprites are 16x24: every manifest says 16x24, and the figure stands 22 px tall with a row spare
+    under the feet and over the head, for an outline."""
+    lib, npc = world
+    files = export.build(lib, npc, "walk", "godot", {"frame": "16x24"})
+    strip = files["maya-okafor_walk_down.png"]
+    assert Image.open(io.BytesIO(strip)).size == (4 * 16, 24)
+    assert _rows(strip, 16, 24)[1] == 22                              # the feet's last row: the frame's bottom row is spare
+    tres = files["maya-okafor.tres"].decode()
+    assert "region = Rect2(16, 0, 16, 24)" in tres and "region = Rect2(48, 0, 16, 24)" in tres and ", 16, 16)" not in tres
+    atlas = json.loads(files["maya-okafor_walk.json"])
+    assert atlas["frame"] == [16, 24] and atlas["anchor"] == [8, 23] and atlas["pixelated"]
+    assert atlas["animations"]["walk_up"]["rects"][1] == [16, 0, 16, 24]
+    assert atlas["figure"] == {"figure_height": 22.0, "scale": 0.05, "feet_gap": 1, "fitted": False,
+                               "cut_off": {"down": 0.0, "left": 0.0, "right": 0.0, "up": 0.0}, "warnings": []}
+    unity = json.loads(export.build(lib, npc, "walk", "unity", {"frame": "64x96"})["maya-okafor_walk.json"])
+    assert unity["frameSize"] == {"width": 64, "height": 96} and unity["textureSize"] == {"width": 256, "height": 384}
+    first = unity["sprites"][0]
+    assert first["rect"] == {"x": 0, "y": 288, "width": 64, "height": 96} and first["pivot"] == {"x": 0.5, "y": 1 - 95 / 96}
+    aseprite = json.loads(export.build(lib, npc, "walk", "aseprite", {"frame": [64, 96]})["maya-okafor_walk.json"])
+    assert aseprite["frames"]["frame_0005"]["frame"] == {"x": 64, "y": 96, "w": 64, "h": 96}
+    assert aseprite["meta"]["size"] == {"w": 256, "h": 384}
+    page = export.build(lib, npc, "walk", "atlas", {"frame": "16x24"})["preview.html"].decode()
+    assert '"frame": [16, 24]' in page and "Math.max(DATA.frame[0], DATA.frame[1])" in page
+
+
+def test_one_number_keeps_the_framing_exports_always_had(world):
+    lib, npc = world
+    atlas = json.loads(export.build(lib, npc, "walk", "atlas", {"frame": 128})["maya-okafor_walk.json"])
+    assert atlas["frame"] == [128, 128] and atlas["anchor"] == [64, 120] and "figure" not in atlas
+    assert export.frame_size("128", 256) == (128, 128, False) and export.frame_size(None, 256) == (256, 256, False)
+    assert export.frame_size("16 x 24", 256) == (16, 24, True) and export.frame_size("16×24", 256) == (16, 24, True)
+
+
+def test_the_figure_height_and_the_gap_under_the_feet_can_be_set(world):
+    lib, npc = world
+    files = export.build(lib, npc, "walk", "godot", {"frame": "16x24", "figure_height": 19, "feet_gap": 2, "palette": GAME,
+                                                     "outline": True})
+    atlas = json.loads(files["maya-okafor_walk.json"])
+    assert atlas["anchor"] == [8, 22] and atlas["figure"]["figure_height"] == 19 and atlas["figure"]["feet_gap"] == 2
+    top, bottom = _rows(files["maya-okafor_walk_down.png"], 16, 24)
+    assert bottom == 22 and top >= 1                                 # the outline under the feet on row 22, rows 23 empty
+    assert json.loads(export.build(lib, npc, "walk", "atlas", {"frame": 96, "figure_height": 80})["maya-okafor_walk.json"])[
+        "frame"] == [96, 96]                                         # one number with a figure height: fitted, square
+
+
+def _with_a_wide_attack(lib, npc):
+    """An attack clip whose sword reaches far to the right of the figure: at the walk's scale it cannot fit 16 px wide."""
+    files = {"down": []}
+    for i in range(2):
+        im = Image.open(io.BytesIO(frame_png(0))).convert("RGBA")
+        ImageDraw.Draw(im).rectangle([300, 200, 500, 215], fill=(200, 200, 210, 255))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        rel = f"animations/attack/down_{i}.png"
+        lib.write_asset(npc["id"], rel, buf.getvalue())
+        files["down"].append(rel)
+    meta = {"kind": "generated", "label": "Attack", "fps": 8, "loop": False, "frames": 2, "canvas": 512, "order": ["down"],
+            "files": files}
+    lib.update(npc["id"], lambda n: n["assets"]["animations"].update(attack=meta))
+    return lib.get(npc["id"])
+
+
+def test_a_figure_cut_off_at_the_frame_is_reported_and_fit_shrinks_it_for_the_whole_kit(world):
+    """The walk and the attack at one figure height are the same size; the attack's sword is cut off, and says so. Fitting
+    shrinks it until nothing is cut off, and that figure height (or the layout of both clips' boxes) sizes the kit."""
+    lib, npc = world
+    npc = _with_a_wide_attack(lib, npc)
+    walk = json.loads(export.build(lib, npc, "walk", "atlas", {"frame": "16x24"})["maya-okafor_walk.json"])["figure"]
+    attack = json.loads(export.build(lib, npc, "attack", "atlas", {"frame": "16x24"})["maya-okafor_attack.json"])["figure"]
+    assert walk["scale"] == attack["scale"] == 0.05                  # the same size walking and fighting
+    assert attack["cut_off"]["down"] > 0.02 and attack["warnings"] == [
+        f"{attack['cut_off']['down']:.1%} of the down view is outside the 16x24 frame: lower the figure height, or fit the figure "
+        "to the frame"]
+    fitted = json.loads(export.build(lib, npc, "attack", "atlas", {"frame": "16x24", "fit": True})["maya-okafor_attack.json"])["figure"]
+    assert fitted["fitted"] and fitted["cut_off"] == {"down": 0.0} and fitted["warnings"] == []
+    assert fitted["figure_height"] < 22 and fitted["scale"] == round(7 / (501 - 256), 6)    # the sword ends at 501: 7 px from the middle
+    again = json.loads(export.build(lib, npc, "walk", "atlas", {"frame": "16x24", "figure_height": fitted["figure_height"]})[
+        "maya-okafor_walk.json"])["figure"]
+    assert abs(again["scale"] - fitted["scale"]) < 1e-5              # the walk exported to match
+    boxes = [export.figure_box(Image.open(lib.resolve(npc["id"], rel))) for clip in ("walk", "attack")
+             for d, rels in npc["assets"]["animations"][clip]["files"].items() for rel in rels]
+    assert round(export.layout(16, 24, boxes, fit=True)["scale"], 6) == fitted["scale"]
+
+
+def test_a_cut_out_walk_travels_at_the_fitted_scale(tmp_path):
+    lib, npc = _cutout_npc(tmp_path)
+    atlas = json.loads(export.build(lib, npc, "walk_cutout", "godot", {"frame": "32x48"})["maya-okafor_walk_cutout.json"])
+    assert atlas["motion"]["distance_per_loop"] == round(313.2 * 46 / 440, 3) and atlas["motion"]["baseline"] == 47
+
+
+def test_frame_sizes_that_cannot_work_are_refused_in_words(world):
+    lib, npc = world
+    for bad in ("16x", "4x24", "16x2000", "big", "16x24x2"):
+        with pytest.raises(ValueError, match="A frame size is a number of pixels, or width x height such as 16x24"):
+            export.build(lib, npc, "walk", "atlas", {"frame": bad})
+    with pytest.raises(ValueError, match="The figure height must be 4 to 23 pixels in a 16x24 frame with 1 under the feet"):
+        export.build(lib, npc, "walk", "atlas", {"frame": "16x24", "figure_height": 30})
+    with pytest.raises(ValueError, match="The space under the feet must be 0 to 20 pixels"):
+        export.build(lib, npc, "walk", "atlas", {"frame": "16x24", "feet_gap": 21})
+
+
+def test_the_command_line_exports_a_width_by_height_frame_and_says_the_figure_height(world, tmp_path, capsys):
+    lib, npc = world
+    app = types.SimpleNamespace(lib=lib)
+    data = roll.load_data()
+    a = cli.build_parser(data).parse_args(["export", npc["id"], "--preset", "godot", "--frame", "16x24", "--feet-gap", "2",
+                                           "--out", str(tmp_path / "out")])
+    assert cli.cmd_export(a, data, app) == 0
+    assert "Figure 21 px tall in each 16x24 frame, feet 2 px above the bottom" in capsys.readouterr().out
+    assert Image.open(tmp_path / "out" / "maya-okafor_walk_down.png").size == (64, 24)
+    with pytest.raises(SystemExit, match="A frame size is"):
+        cli.cmd_export(cli.build_parser(data).parse_args(["export", npc["id"], "--frame", "wide", "--out", str(tmp_path)]), data, app)

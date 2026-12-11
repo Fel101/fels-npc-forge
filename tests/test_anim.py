@@ -123,8 +123,8 @@ def test_animation_prompts_use_the_clips_verb_and_pose(data):
     assert "toward the camera" in front and "#00FF00" in front
     walk = anim.frame_prompt(data["animations"], "walk", "right", 1, 4, style, "magenta")["positive"]        # the fallback for flat-shaded styles
     assert "walking in a side view facing right" in walk and "legs close together as one foot passes the other" in walk
-    attack = anim.frame_prompt(data["animations"], "attack", "right", 2, 4, style, "magenta")["positive"]
-    assert "attacking in a side view facing right" in attack and "arm fully extended in a punch" in attack
+    attack = anim.frame_prompt(data["animations"], "attack", "right", 2, 4, style, "magenta")["positive"]     # unarmed unless told
+    assert "in a side view facing right, attacking, the punch landing" in attack and "straight forward at shoulder height" in attack
 
 
 def test_the_animation_request_is_validated(data):
@@ -161,7 +161,7 @@ def test_the_planner_adds_the_sprite_views_frames_and_assembly_in_order(data):
     request = service.clean_assets({"animations": {"clips": ["walk", "idle"], "dirs": ["down", "left", "right", "up"]}}, data)
     steps = Jobs.plan({"assets": {}}, request)
     assert [(s["kind"], s["key"]) for s in steps] == [
-        ("sprite", None), ("view", "right"), ("view", "up"),
+        ("sprite", None), ("view", "front_relaxed"), ("view", "right"), ("view", "up"),
         ("anim", "walk:down"), ("anim", "walk:right"), ("anim", "walk:up"), ("assemble", "walk"), ("assemble", "idle")]
     assert "needed for animation" in steps[0]["label"]
     have_sprite = Jobs.plan({"assets": {"sprite": {}}}, request)

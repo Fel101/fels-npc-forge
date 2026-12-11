@@ -55,6 +55,23 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 55.** The pixel game kit. `GET /api/npcs/{npc}/kit.zip?profile=<name>` writes one character's kit in a game
+  profile: `field/`, `battle/`, `busts/` and `icons/` (with `items=a,b,c` or `all`), a `kit.json` (sizes, anchors, frame
+  rates, palette, engines, and what is `missing` and what to look at, `notes`), a Godot SpriteFrames per part and
+  `preview.html` at 4x; the `RPG Maker MZ` profile writes `characters/$<name>.png`, `faces/<name>.png` and
+  `sv_actors/<name>.png` instead. `GET /api/npcs/{npc}/kit` is the same kit as the page's Game kit card shows it:
+  `kit.json`'s record and each animation's frames, its pictures as data URLs. `GET`, `POST` and `DELETE
+  /api/game-profiles` list, save and delete the profiles
+  (built in: `16-bit, 32x48` and `RPG Maker MZ`). The parts are routes of their own too: `GET /api/npcs/{npc}/busts.zip`
+  (dialog busts) and `GET /api/items/icons.zip` (icons from items' main pictures). `GET`, `POST` and `DELETE
+  /api/palettes` keep a game's palettes; an export's `palette=<name>` (or `palette_colors`), `max_colors`, `outline=1`
+  and `outline_color` map every pixel to it and add a `_palette.json` report. An export's `frame` takes width x height
+  (`16x24`) with `figure_height`, `feet_gap` and `fit=1`. `/api/generate`'s `animations` take `body: "small"` (a
+  big-headed body for field sprites, stored as `small_<clip>`), `weapon` for the battle poses (`attack`, `hurt`, `cast`,
+  `death`, `guard`, and `battle_idle` from ready views), and `redraw`: views to draw again though they exist (with a new
+  seed, and the request's `edit_model`: the backup engine), which also keeps each clip's directions the request does
+  not make (400 when their frame count differs). A clip lists `experimental_directions`, and an idle says what its
+  front was made from (`front`: `relaxed`, `small` or `sprite`).
 - **API 54.** The cut-out walk, clip `walk_cutout`: a side-view walk cut from one drawing of the character in mid-step
   and moved like a paper puppet, so every frame is the same character. `/api/generate` takes it like any clip, with
   `animations.gait` (`normal`, `old` or `brisk`) and `animations.frames` (12, 16, 24 or 32; 24 when the frame count asked
@@ -92,7 +109,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   `GET /api/health?identity=1` to read just that object without waiting for the ComfyUI and tool checks.
 
 
-173 routes.
+183 routes.
 
 
 ## Server, settings and the queue
@@ -188,6 +205,9 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `GET` | `/api/npcs/{npc}/files/{path}` | Npc file. |
 | `GET` | `/api/export.zip` | Export zip. |
 | `GET` | `/api/npcs/{npc}/export/{clip}/{preset}.zip` | A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page). |
+| `GET` | `/api/npcs/{npc}/busts.zip` | Dialog busts (head and shoulders) from the portrait and each expression as a ZIP: one PNG each, a sheet, a JSON record, a Godot SpriteFrames (an animation per expression) and a preview page. |
+| `GET` | `/api/npcs/{npc}/kit.zip` | One character's pixel game kit in a game profile, as a ZIP: field/ (the walk and idle in the profile's directions), battle/ (the battle poses), busts/ (dialog faces), icons/ (from items' main pictures), kit.json (sizes, anchors, frame rates, palette, engines and provenance, and what is missing and what to look at), a Godot SpriteFrames per part and preview.html at 4x; for RPG Maker MZ, a $character sheet, a face sheet and a side-view battler instead. |
+| `GET` | `/api/npcs/{npc}/kit` | The pixel game kit as the page shows it before the download: the same kit as kit.zip, made the same way (a few seconds), as {"kit": kit.json's record (parts, missing, notes, provenance), "preview": {scale, parts: [{title, anims: [{name, image, w, h, fps, cells}]}]}, "images": {image: a data: URL}}. |
 | `POST` | `/api/npcs/{npc}/animations/{clip}/redraw` | Draw a cut-out walk again from its saved pieces, with another gait or frame count: body {"gait": "old", "frames": 32} (either may be left out). |
 | `GET` | `/api/npcs/{npc}/sheet.zip` | A finished model sheet as a ZIP: one PNG per view, the stitched sheet and a JSON record. |
 | `POST` | `/api/generate` | Queue pictures, animations, 3D and voice for a character: body {npc_id, assets, options}. |
@@ -202,6 +222,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 | Method | Path | What it does |
 |---|---|---|
+| `GET` | `/api/items/icons.zip` | Game icons from items' main pictures as a ZIP: one PNG each, a sheet and a JSON record. |
 | `GET` | `/api/items` | List items. |
 | `POST` | `/api/items` | Create item. |
 | `GET` | `/api/items/{item}` | Get item. |
@@ -223,6 +244,17 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/items/{item}/make` | Queue the steps an item needs: body {"request": {"make", "finish", "redo"}, "options": {...}} (npcgen/items.py). |
 | `GET` | `/api/items/{item}/files/{path}` | Item file. |
 | `GET` | `/api/items/{item}/export.zip` | One item as a ZIP: its record, pictures and 3D model. |
+
+## The pixel game kit
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/api/palettes` | The game palettes saved in this library, for the export's palette option: [{name, colors (hex), source, saved}]. |
+| `POST` | `/api/palettes` | Save a game's palette by name: body {"name", and "text" (a .hex, .gpl or .pal file's text, or pasted hex codes) or "data_base64" (a .png or .gif palette picture), and "source" (where it came from, shown in the list)}. |
+| `DELETE` | `/api/palettes` | Delete a saved palette: ?name=MyGame |
+| `GET` | `/api/game-profiles` | The game profiles for the pixel game kit, the built-in ones first: {"profiles": [{name, builtin, saved, profile}], "targets"}. |
+| `POST` | `/api/game-profiles` | Save a game's profile by name: body {"name", "target" (godot, png or rpgmaker), "palette" (a saved palette's name), "max_colors", "outline", "outline_color", "field" {frame, body (normal or small), clips, directions, figure_height, feet_gap, fit}, "battle" {frame, clips, directions, figure_height, feet_gap, fit}, "busts" {size, mirror, head_widths, expressions}, "icons" {size, columns}, "engines" {portrait, edit, backup, items}}; a part set to null is left out. |
+| `DELETE` | `/api/game-profiles` | Delete a saved game profile: ?name=MyGame (a built-in one cannot be deleted). |
 
 ## 3D import
 

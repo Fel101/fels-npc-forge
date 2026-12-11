@@ -13,19 +13,19 @@ VIEWS = {
     "three_quarter": "three-quarter view, slightly turned",
     "side": "side profile view",
 }
-# The pose the full-body sprite asks for. A plain "standing" came out with the arms at the sides (the figure was
-# about 0.27 as wide as it was tall), and the sheet's gentler 30-degree wording only reached 0.31 on SenseNova; this
-# stronger one measured 0.65 (a real A-pose, hands clear of the hips) on the same character and engine, 2026-11-30.
-A_POSE = ("in a wide A-pose: both arms held straight and raised about 45 degrees away from the body, "
-          "so the hands are well clear of the hips and a clear triangular gap shows between each arm and the waist")
-# MOSS-Image Edit reads "raised" as up: its sprites held their arms out level or over the head, with the legs spread wide,
-# 6 of 6 (2026-12-07). "Angled down", with the legs said too, drew a real A-pose on all six (the figure 0.51 to 0.67 as wide
-# as it was tall, against 0.64 to 0.82); the model sheet's "angled about 30 degrees" had always come out as one on MOSS.
-# Its sprites also dropped the age: a 78-year-old came out about 35 on four of five tries, with either pose. Keeping the
-# age as well kept her 78 on all four.
-MOSS_A_POSE = ("in a wide A-pose: both arms held straight and angled down about 45 degrees away from the body, so the hands "
-               "are well clear of the hips and a clear triangular gap shows between each arm and the waist, the legs straight "
-               "and the feet about hip-width apart")
+# The pose the full-body sprite asks for, on every engine. A plain "standing" came out with the arms at the sides (the
+# figure about 0.27 as wide as it was tall), and the sheet's gentler 30-degree wording only reached 0.31 on SenseNova. The
+# wording after that, "raised about 45 degrees", measured 0.65 there (2026-11-30), but a width says nothing about where the
+# hands are: every engine read "raised" as up. MOSS-Image Edit held the arms out level or over the head on 6 of 6, with the
+# legs spread wide (2026-12-07), and MOSS-Image's own sprite on 9 of 14. Qwen-Image 2512, Qwen-Image-Edit 2511 and
+# SenseNova U1.6 (from words and from the portrait) did the same on 23 of 25 sprites of five 16-bit characters: hands at
+# shoulder height or over the head, some cut off by the frame's edge; the other two held a tankard, or a sword and shield,
+# in front of them (2026-12-08). "Angled down", with the legs said too, put no arm at shoulder height on any of them: 6 of 6,
+# 14 of 14 and 25 of 25 (a carried bow or sword can still touch the edge). MOSS-Image Edit's sprites also dropped the age:
+# sprite_edit names it for that engine.
+A_POSE = ("in a wide A-pose: both arms held straight and angled down about 45 degrees away from the body, so the hands "
+          "are well clear of the hips and a clear triangular gap shows between each arm and the waist, the legs straight "
+          "and the feet about hip-width apart")
 PINKISH = ("pink", "magenta", "purple", "violet", "fuchsia", "rose", "lilac", "mauve", "lavender")
 GREENISH = ("green", "teal", "lime", "mint", "olive", "emerald", "turquoise")
 BLUEISH = ("blue", "navy", "cobalt", "indigo", "cyan", "azure")
@@ -414,19 +414,22 @@ def sprite(npc, style, setting=None, key="magenta", view="front"):
             ", ".join(p for p in ("cut-off feet, ground shadow", style.get("sprite_negative")) if p))}
 
 
-def complete_outfit(npc):
-    """The whole outfit and what the character carries, in the character's own words ('' for freeform characters)."""
+def complete_outfit(npc, framing=None):
+    """The whole outfit and what the character carries, in the character's own words ('' for freeform characters).
+    With a portrait's framing other than "full", only what that portrait shows of the outfit (upper_body)."""
     a = npc["appearance"]
     outfit = (a.get("outfit") or "").strip()
     if npc.get("freeform") or not outfit:
         return ""
+    if framing not in (None, "full"):
+        outfit = upper_body(outfit)
     carried = (a.get("accessory") or "").strip()
     return f"{outfit}, with {carried}" if carried else outfit
 
 
 def sprite_edit(npc, style, key="magenta", view="front", engine=None):
     """Edit prompt that turns the portrait into a matching full-body sprite. `engine`: the edit engine that draws it
-    (engines.draws), for MOSS-Image Edit's own wording of the pose.
+    (engines.draws), for MOSS-Image Edit's own keep phrase.
 
     A head-and-shoulders portrait shows nothing below the chest, so the outfit is stated again: without it the model
     invents the skirt length and the shoes (a shopkeeper whose outfit said brown boots came out in sandals).
@@ -443,7 +446,7 @@ def sprite_edit(npc, style, key="magenta", view="front", engine=None):
         named = f"age, hair, skin tone, {features}" if features else "age, hair, skin tone"
         keep = keep.replace("Keep the face, hair, skin tone and", f"Keep the face, {named} and")
     pos = (f'Show the same {_who(npc)} in a full-body standing view, head to toe including shoes, {VIEWS[view]}, '
-           f'{MOSS_A_POSE if moss else A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep}, '
+           f'{A_POSE}, on {KEY_PHRASES[key]} with no floor and no shadow. {keep}, '
            f'and keep the exact same {style["edit_name"]} art style, line style and color palette.{below}')
     return {"positive": pos, "negative": _edit_negative(style)}
 
@@ -455,23 +458,30 @@ def expression_edit(phrase, style):
     return {"positive": pos, "negative": _edit_negative(style)}
 
 
-def portrait_from_photo(npc, style, setting=None, key=None):
+def portrait_from_photo(npc, style, setting=None, key=None, framing="bust"):
     """Edit prompt that restyles an uploaded photo into the chosen setting/style while keeping the person's real
     likeness -- the opposite emphasis from sprite_edit/expression_edit, which keep the art style and change a pose
     or expression. Here identity is what's kept; the art style, outfit and scene are what change. Unlike those two,
     this also weaves in the setting's context: they only ever touch an *already* correctly-styled portrait, but a
     photo has no setting context on it yet, so this is the one edit prompt that has to establish it from scratch.
+
+    Framed like portrait(): only the part of the outfit the framing shows, and the framing's end sentence. Naming boots
+    and trousers here drew whole bodies with a small face (an owner's two heroes from one photo, Qwen-Image-Edit 2511,
+    2026-12-10), as it had for text portraits before upper_body().
     """
+    framing = clean_framing(framing)
     bg = KEY_PHRASES[key] + ", no shadow" if key else style["backdrop"]
     context = (setting or {}).get("context")
     scene = f" Reimagine the scene as a {context}." if context else ""
-    outfit = complete_outfit(npc)
+    outfit = complete_outfit(npc, framing)
     dressed = f" Dress {_who(npc)} in {outfit}." if outfit else ""
     distinguishing = (npc["appearance"].get("distinguishing") or "").strip()
     marked = f" This {_who(npc)} has {distinguishing}." if distinguishing else ""
+    ends = FRAMING_ENDS.get(framing)
+    shown = FRAMINGS[framing].removesuffix(" of").lower()          # "head and shoulders portrait", "waist-up portrait"...
     pos = (f"Keep this exact {_who(npc)}'s face, facial features, identity, expression and skin tone exactly as in "
            f"the reference photo. Change everything else: redraw the whole image in {style['edit_name']} art style, "
-           f"as a head and shoulders portrait, looking at the camera.{scene}{dressed}{marked} "
+           f"as a {shown}, looking at the camera.{scene}{dressed}{marked}{' ' + ends if ends else ''} "
            f"Replace the background entirely with {bg}.")
     return {"positive": pos, "negative": _edit_negative(style, setting)}
 
@@ -486,9 +496,11 @@ def preview(npc, style, setting, expressions, options):
     key = pick_key(npc, style)
     view = options.get("sprite_view", "front")
     bg_key = key if options.get("transparent_portrait") else None
+    framing = options.get("portrait_framing") or "bust"
     photo = (npc.get("assets") or {}).get("source_photo")
     out = {
-        "portrait": portrait_from_photo(npc, style, setting, bg_key) if photo else portrait(npc, style, setting, bg_key),
+        "portrait": (portrait_from_photo(npc, style, setting, bg_key, framing) if photo
+                     else portrait(npc, style, setting, bg_key, framing)),
         "sprite_match": sprite_edit(npc, style, key, view, _edit_engine(options)),
         "sprite_independent": sprite(npc, style, setting, key, view),
     }

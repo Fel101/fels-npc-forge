@@ -61,11 +61,12 @@ app's identity at each address. To try a specific address first, add `--url http
 | `forge_status` | Is NPC Forge ready: its version, whether ComfyUI answers, which model files each feature lacks, the queue, the card's tier (what it makes, the engines it starts with) and who holds the GPU (One model at a time). |
 | `forge_options` | The settings, art styles, genders, age groups, expressions, qualities, engines and export formats it knows. |
 | `make_characters` | 1-50 characters from a setting (narrowed by gender, age group, occupation, heritage, hair) or from a description, and their pictures queued: portrait, sprite, expressions, model sheet, walk cycle, cut-out walk, 3D. |
-| `generate_assets` | More for characters that exist: another expression set, a model sheet, a walk cycle, a cut-out walk, a 3D model. |
+| `generate_assets` | More for characters that exist: another expression set, a model sheet, a walk cycle, a cut-out walk, a 3D model, or the small walk (a big-headed body for field sprites of 32 px or less, in a request of its own; export it as clip `small_walk`). |
 | `wait_for_jobs` | Waits for the named jobs (or the whole queue), up to 15 minutes a call; says why any failed, with NPC Forge's reason code. |
 | `list_characters` | The library: id, name, setting, occupation, age, what each has, and what its models allow for commercial use. |
 | `get_character` | One character's sheet (profile, personality, looks, bio, dialogue) and the address of every picture and model file. |
-| `export_characters` | Writes ZIPs to a folder: everything, the model sheet, a finished animation for Godot 4, Unity, Aseprite or a plain atlas, or dialogue as JSON, Ink or Yarn. |
+| `export_characters` | Writes ZIPs to a folder: everything, the model sheet, a finished animation for Godot 4, Unity, Aseprite or a plain atlas (at a square size, or width x height such as 16x24 with the figure fitted to the frame; optionally in a game palette saved in Forge, with a report of what it had no colour for), dialog busts from the portrait and expressions (with `mirror` for a flipped set), or dialogue as JSON, Ink or Yarn. |
+| `export_game_kit` | Writes each character's pixel game kit, one ZIP each, in a game profile (built in: "16-bit, 32x48" and "RPG Maker MZ", or one saved in Forge): the field sprites, battle poses, dialog busts and item icons it asks for, `kit.json` and a preview page at 4x, and says what each kit is missing. |
 | `export_card` | Writes a saved character as a CHARX or PNG card. Use `include_voice: false` to export without the voice. Sharing a person's recording requires confirmation in Forge. |
 | `make_item` | A game-ready 3D weapon, piece of armour, hat, shoes, bag or prop from a description (about 15-20 minutes). |
 | `redraw_walk` | Draws a cut-out walk again with another gait (normal, old, brisk) or frame count (12 to 32), from the pieces saved when it was made: 5 to 20 seconds, no GPU. |

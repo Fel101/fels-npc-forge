@@ -1,0 +1,25 @@
+{
+  "_note": "Built-in game profiles for the pixel game kit (npcgen/gamekit.py). A profile says once what a game needs: its palette (a saved palette's name, or null for Forge's own colours), the outline, and each part: field (the walk and idle, on the normal or the small body), battle (the battle poses), busts (dialog faces from the portrait and expressions) and icons (from items' main pictures). A part set to null is left out. A game's own profiles are saved in the library (.npcforge-game-profiles.json); a saved one cannot take a built-in's name.",
+  "profiles": {
+    "16-bit, 32x48": {
+      "target": "godot",
+      "palette": null,
+      "outline": true,
+      "field": {"frame": "32x48", "body": "normal", "clips": ["walk", "idle"], "directions": ["down", "left", "right", "up"]},
+      "battle": {"frame": "64x64", "fit": true, "clips": ["battle_idle", "attack", "hurt", "cast", "death", "guard"],
+                 "directions": ["left", "right"]},
+      "busts": {"size": "48x48"},
+      "icons": {"size": "32x32"}
+    },
+    "RPG Maker MZ": {
+      "target": "rpgmaker",
+      "palette": null,
+      "outline": true,
+      "field": {"frame": "48x48", "body": "normal", "clips": ["walk"], "directions": ["down", "left", "right", "up"]},
+      "battle": {"frame": "64x64", "fit": true, "clips": ["battle_idle", "attack", "hurt", "cast", "death", "guard"],
+                 "directions": ["left"]},
+      "busts": {"size": "144x144"},
+      "icons": {"size": "32x32", "columns": 16}
+    }
+  }
+}

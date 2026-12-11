@@ -80,6 +80,91 @@ apart. The cut-out walk (`walk_cutout`) draws one step and moves its pieces, so 
   stand on row `motion.baseline` (480). An export's JSON carries the same block at the exported size, with a Godot
   example in [animation-and-sheets.md](animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen).
 
+## Battle poses (experimental)
+
+```json
+{ "npc_id": "...", "assets": { "animations": { "clips": ["battle_idle", "attack", "hurt", "cast", "death", "guard"],
+                                               "dirs": ["up"], "weapon": "auto" } } }
+```
+
+- **Clips:** `battle_idle` (a ready stance that breathes), `attack`, `hurt`, `cast`, `death` (a fall) and `guard`, four
+  frames each. `up` is the character seen from behind, as in a rear-view battle; `left` and `right` for side-view
+  battles; `down` for a character facing the player.
+- **`weapon`** is what every battle pose holds, and the attack is worded for it: `auto` (the default) takes the weapon
+  the character's appearance names first, else `unarmed`; or `unarmed`, `blade`, `two_handed`, `staff` or `bow`.
+  The prompts call it by the appearance's own word ("the longsword"), because the side and back views often lose what
+  the sprite holds. `GET /api/config` lists the weapons under `animations.weapons`. Each direction's entry, and each
+  ready view's, records `weapon`, `weapon_word` and `weapon_guessed`.
+- **One scale for each direction.** A battle clip's entry has `figure_h` (330): the figure stands smaller on the
+  512 px canvas, leaving room for a raised weapon or a fall. An export with a figure height scales by it, so the hero is
+  the same size as in the walk.
+- **Experimental for each direction.** The clip's `experimental_directions` lists the directions not yet judged to read
+  correctly; `GET /api/config` says the same for each clip. The report flags frames cut off at the edge of their
+  drawing and neighbouring frames that repeat one pose.
+
+## The small body, for field sprites
+
+```json
+{ "npc_id": "...", "assets": { "animations": { "clips": ["walk", "idle"], "body": "small" } } }
+```
+
+- **A second body** for field sprites of 32 px or less: the character with a big head, about 2.5 heads tall, so the face
+  and hair still show at 16x24. It is drawn from the portrait (made first if there is none); the sprite is not needed.
+- **Clips:** `walk`, `run` and `idle` (`GET /api/config` lists them under `animations.small_body`). A battle pose or the
+  cut-out walk in the same request is a 400: they use the normal body. One body per request.
+- **Stored beside the normal body.** The views are `animation_views.small_down` (the front), `small_right` and
+  `small_up`; the clips are `animations.small_walk`, `small_run` and `small_idle` (with `"body": "small"` and `"clip"`).
+  Export one as any clip: `GET /api/npcs/{id}/export/small_walk/godot.zip?frame=16x24`. Asking for `"clips":
+  ["small_walk"]` draws it again, as `"body": "small"` does.
+- **Engines.** On `walk_model: "auto"` the walk engine draws only the walk's side, and `edit_model` its front and back
+  (each read where the other failed, [animation.md](animation.md#the-small-body-2026-12-10)); a named `walk_model` draws
+  every direction.
+- **Out of date** when the portrait changes, not the sprite. The walk and the idle were judged in every direction; the
+  run is experimental until judged (`experimental_directions`).
+
+## The pixel game kit (API 55)
+
+```
+GET /api/npcs/{id}/kit.zip?profile=MyGame&items=all
+```
+
+- **One character's kit in a game profile**: `field/`, `battle/`, `busts/` and `icons/` (from the items named in
+  `items`, or `all`), a Godot `SpriteFrames` per part, `kit.json` and `preview.html`. `profile` is a profile's name
+  (default `16-bit, 32x48`); a 400 names the ones there are. `name` sets the files' stem and `res_path` where the
+  `SpriteFrames` look for their pictures (default `res://<name>`, with a folder for each part).
+- **`kit.json`** has `profile` (the profile as used, its defaults filled in), `parts` (for each part: `frame`,
+  `figure_height`, `feet_gap`, `anchor`, and for the clips the `SpriteFrames`, each clip's directions, frames, frame
+  rate, loop, `experimental_directions` and the engines that drew each direction), `palette`, `missing` (what to make),
+  `notes` (what to look at), `provenance` and `files`. With the `RPG Maker MZ` profile the parts are
+  `characters/$<name>.png`, `faces/<name>.png` and `sv_actors/<name>.png`, and `parts.battle.motions` says where each
+  of the 18 side-view motions was cut from and which are stand-ins.
+- **Profiles.** `GET /api/game-profiles` lists them, the built-in ones first (`builtin`, and a saved one's `saved`
+  time). `POST /api/game-profiles` saves one: `name`, `target` (`godot`, `png` or `rpgmaker`), `palette` (a saved
+  palette's name), `max_colors`, `outline`, `outline_color`, `field` {`frame`, `body` (`normal` or `small`), `clips`,
+  `directions`, `figure_height`, `feet_gap`, `fit`}, `battle` {the same, without `body`}, `busts` {`size`, `mirror`,
+  `head_widths`, `expressions`}, `icons` {`size`, `columns`}, and `engines` {`portrait`, `edit`, `backup`, `items`};
+  a part set to `null` is left out. It answers with the profile as saved, or a 400 that says what cannot work.
+  `DELETE /api/game-profiles?name=MyGame` deletes one; a built-in one cannot be.
+- **Look before you download.** `GET /api/npcs/{id}/kit?profile=...&items=...` makes the same kit and answers with
+  `kit` (`kit.json`'s record), `preview` (`scale` and, for each part, its animations: `name`, `image`, `w`, `h`, `fps`
+  and the `cells` of each frame) and `images` (each `image` as a `data:` URL). The page's Game kit card plays it.
+  ([pixel-game-kit.md](pixel-game-kit.md) is the page's guide.)
+
+## Draw one view again, keeping the clip's other directions
+
+```json
+{ "npc_id": "...", "assets": { "animations": { "clips": ["idle"], "dirs": ["down"], "redraw": ["front_relaxed"] } },
+  "options": { "edit_model": "sensenova" } }
+```
+
+- **`redraw`** names reference views to draw again though they exist, with a new seed unless `options.seed` is given,
+  and with the request's `edit_model` (the backup engine, when the usual one drew a view wrong). Each must be a view the
+  request draws: a direction it makes other than `down` (the sprite), `front_relaxed`, or `ready_<direction>`; for the
+  small body `small_down`, `small_right` and `small_up` (or the direction alone). Anything else is a 400.
+- **The clip keeps its other directions.** With `redraw` (even `[]`), a clip keeps the directions the request does not
+  make, and its report lists them as `kept`; a right that is made again is mirrored to the left again. A frame count
+  other than the kept directions' is a 400 before the job starts.
+
 ## What the queue tells you
 
 `GET /api/jobs`:

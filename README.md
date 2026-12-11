@@ -35,6 +35,7 @@ See the [Library screenshots](docs/gallery.md#the-library) for a collection that
 | **Characters** | 20 settings (modern, fantasy, sci-fi, Old West, cyberpunk, pirates, steampunk, mythical creatures…), 632 occupations with outfits, a personality and a bio, editable field by field with locks |
 | **Pictures** | Portraits, expressions, a living portrait for chat apps, transparent full-body sprites and model sheets in 17 art styles, from pixel art to photorealistic |
 | **Animation** | 4-direction walk cycles, a smooth side-view [cut-out walk](docs/gallery.md#a-cut-out-walk) (12 to 32 frames from one drawing, with a normal, old or brisk gait) that says how far it travels so the feet don't slide, and experimental run, attack, hurt, cast and fall clips, exported for Godot 4, Unity, Aseprite or a plain atlas |
+| **Game kit** | A character's field sprites, battle poses, dialog faces and item icons at a game's own sizes and in its palette, in one export for Godot 4 or RPG Maker MZ ([pixel game kit](docs/pixel-game-kit.md)) |
 | **3D** | A 3D model from the model sheet (Trellis2, Pixal3D or Hunyuan3D in ComfyUI, or Idol, which makes its colour too), cleaned up and painted, with a skeleton and 85 animation clips (Blender) |
 | **Items** | Weapons, armour, hats, shoes, bags and props as game-ready 3D models, and procedural glasses fitted to a face |
 | **Dialogue and cards** | Dialogue packs as JSON, Ink or Yarn Spinner, cast packs, and character cards (PNG and CHARX) for chat apps |

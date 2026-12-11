@@ -21,6 +21,8 @@ can make, the quick start and how it works with the other apps of Fel's Studio.
 - [Models](models.md): which engine draws and which one edits, what each may be used for, and the GPU switch.
 - [Animation, export and model sheets](animation-and-sheets.md): walk cycles, the cut-out walk, the export presets and
   turnarounds.
+- [The pixel game kit](pixel-game-kit.md): a character's field sprites, battle poses, dialog faces and item icons at a
+  game's own sizes and in its palette, in one export (Godot 4 or RPG Maker MZ), with game profiles and palettes.
 - [Creatures](creatures.md): non-humanoid creatures for a game, in steps (Preview).
 
 ## 3D models

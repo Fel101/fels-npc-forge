@@ -8,6 +8,10 @@ export const GAIT_NAMES = { normal: 'Normal', old: 'Old (slow, bent knees)', bri
 export const gaitName = id => GAIT_NAMES[id] || String(id).charAt(0).toUpperCase() + String(id).slice(1);
 export const isRigged = (defs, id) => defs.find(clip => clip.id === id)?.kind === 'rigged';
 export const SIDES = ['left', 'right'];
+/** Whether these clips are asked for on the small body: it is ticked, and it makes every one of them. */
+/** A stored clip's definition in /api/config: the small body's small_walk is the walk (its record says so in `clip`). */
+export const clipDefinition = (defs, id, meta) => defs.find(c => c.id === (meta?.clip || id));
+export const smallBody = (anim, clips, smallClips) => anim.body === 'small' && !!smallClips?.length && clips.every(id => smallClips.includes(id));
 const PREVIEW = 150;               // the figure's size on the strip, in pixels
 const STRIP = 440;                 // the strip's width before it is on the page
 
@@ -18,9 +22,11 @@ export function walkChoice(anim, def) {
 }
 
 /** The animation request for these clips from the sidebar's settings. The cut-out walk takes its own gait and frame count
- *  (clip_frames, so the AI walk keeps its 4 or 8); asked for on its own it is asked for its side views only. */
-export function animationRequest(anim, clips, defs) {
+ *  (clip_frames, so the AI walk keeps its 4 or 8); asked for on its own it is asked for its side views only. With the small
+ *  body ticked, and only clips the small body makes (`smallClips`), the request is for the small body (npcgen/anim.py). */
+export function animationRequest(anim, clips, defs, smallClips) {
   const req = { clips, dirs: anim.dirs, frames: anim.frames, candidates: anim.candidates, mirror_left: anim.mirror_left };
+  if (smallBody(anim, clips, smallClips)) req.body = 'small';
   const rigged = clips.filter(id => isRigged(defs, id));
   if (!rigged.length) return req;
   if (rigged.length === clips.length) {

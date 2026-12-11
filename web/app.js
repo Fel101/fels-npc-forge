@@ -12,13 +12,14 @@ import { createCreatureController } from './creatures-view.js';
 import { commercialBadge, licenceNote, openLicences, optionTag } from './licences-view.js';
 import { openComfySetup } from './comfy-setup.js';
 import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
-import { SIDES, animationRequest, gaitName, isRigged, walkChoice, walkControls, walkStrip } from './walk-view.js';
+import { SIDES, animationRequest, clipDefinition, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
+import { createGameKit } from './game-kit-view.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
 // Keep in sync with API_VERSION in server.py (a test checks this).
-const REQUIRED_API = 54;
+const REQUIRED_API = 55;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
@@ -330,7 +331,10 @@ function renderSidebar() {
 
     card('Batch', h('div', { class: 'row' },
       h('div', { style: { width: '84px' } }, h('input', { type: 'number', min: 1, max: 50, value: r.count, 'aria-label': 'How many NPCs', oninput: e => { r.count = Math.max(1, Math.min(50, +e.target.value || 1)); saveRecipe(); } })),
-      btn('Generate batch', 'zap', safe(generateBatch), { cls: 'grow', title: 'Roll new NPCs and generate everything ticked above for each' }))),
+      btn('Generate batch', 'zap', safe(generateBatch), { cls: 'grow', title: 'Roll new NPCs and generate everything ticked above for each' })),
+      // (an owner who chose a photo pressed this for five tries and got five strangers, 2026-12-10)
+      (S.pendingPhoto || S.draft?.assets?.source_photo) && h('p', { class: 'hint' },
+        'A batch rolls new characters and does not use your photo. To draw from your photo, press Generate.')),
 
     h('div', { class: 'sidebar-foot' },
       h('div', { class: 'sticky-actions' },
@@ -904,7 +908,8 @@ function renderGallery() {
   voice.classList.toggle('wide', !!npc.voice?.takes?.length && npc.voice?.review === 'pending');
   box.replaceChildren(...[planWarning,              // replaceChildren would print a null as the text "null": drop the missing ones
     h('div', { class: 'asset-grid' },
-      sheetCard(npc, a, busy), model3dCard(npc, a, busy), expressionsCard(npc, a, busy), livingCard(npc, a, busy), voice, animationsCard(npc, a))].filter(Boolean));
+      sheetCard(npc, a, busy), model3dCard(npc, a, busy), expressionsCard(npc, a, busy), livingCard(npc, a, busy), voice, animationsCard(npc, a),
+      gameKit.card(npc))].filter(Boolean));
   onVoiceChanged();
   refreshDialogueCard();
 }
@@ -1764,6 +1769,8 @@ function animOptions() {
   const cutout = c.clips.find(x => x.kind === 'rigged' && n.clips.includes(x.id));     // the cut-out walk (web/walk-view.js)
   const drawn = n.clips.some(id => !isRigged(c.clips, id));                              // a clip drawn frame by frame, the AI walk among them
   const dirs = animationRequest(n, n.clips, c.clips).dirs, choice = cutout && walkChoice(n, cutout);
+  const smallClips = c.small_body?.clips || [], smallOk = !!smallClips.length && n.clips.every(id => smallClips.includes(id));
+  const clipNames = smallClips.map(id => c.clips.find(x => x.id === id)?.label.replace(/\s*\([^)]*\)$/, '').toLowerCase() || id);
   return h('div', { class: 'stack sub' },
     h('div', { class: 'chips' }, c.clips.map(x => h('button', { type: 'button', class: 'chip' + (n.clips.includes(x.id) ? ' on' : ''),
       title: x.quality_note || (x.experimental ? 'Experimental: review each generated clip by eye' : x.kind === 'procedural' ? 'Made from the reference view, nothing extra to generate' : ''),
@@ -1775,6 +1782,13 @@ function animOptions() {
         onclick: () => { n.dirs = pick(dirs, x.id, c.directions.map(y => y.id)); saveRecipe(); renderSidebar(); } }, x.label);
     })),
     drawn ? field('Frames per direction', sel([['4', '4 frames'], ['8', '8 frames']], String(n.frames), v => { n.frames = +v; saveRecipe(); })) : null,
+    smallClips.length ? h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: smallBody(n, n.clips, smallClips), disabled: !smallOk,
+        onchange: e => { n.body = e.target.checked ? 'small' : 'normal'; saveRecipe(); renderSidebar(); } }),
+      h('span', {}, h('span', { class: 'name' }, 'Small body (a big head)'),
+        h('span', { class: 'hint', style: { display: 'block' } }, smallOk
+          ? 'About two and a half heads tall, so a face and hair still show in field sprites 32 px tall or less. Kept beside the normal body\'s clips; the game kit uses it for a small-body field.'
+          : `For the ${clipNames.length > 1 ? `${clipNames.slice(0, -1).join(', ')} and ${clipNames.at(-1)}` : clipNames[0]} only: untick the others to use it.`))) : null,
     cutout ? h('div', { class: 'row wrap cutout-options' },
       field('Cut-out walk: gait', sel(cutout.gaits.map(g => [g, gaitName(g)]), choice.gait, v => { n.gait = v; saveRecipe(); }, undefined, { 'aria-label': 'Cut-out walk gait' })),
       field('Frames', sel(cutout.frames.map(k => [String(k), `${k} frames`]), String(choice.frames), v => { n.cutout_frames = +v; saveRecipe(); }, undefined,
@@ -1818,7 +1832,7 @@ function exportControls(npc, clipId, meta) {
 
 function clipBlock(npc, id, meta) {
   const rep = meta.report || {}, flags = rep.flags || [];
-  const definition = S.cfg.animations.clips.find(clip => clip.id === id);
+  const definition = clipDefinition(S.cfg.animations.clips, id, meta);
   const experimental = !!(meta.experimental || definition?.experimental);
   const qualityNote = meta.quality_note || definition?.quality_note || '';
   const badges = [], rigged = meta.kind === 'rigged';
@@ -1826,7 +1840,12 @@ function clipBlock(npc, id, meta) {
   if (meta.kind === 'generated' || rigged) badges.push(h('span', { class: flags.length || experimental ? 'badge warn' : 'badge ok',
     title: experimental ? 'Automatic checks do not establish that the motion reads correctly; inspect the clip.' : '' },
     flags.length ? `${flags.length} to check` : experimental ? 'experimental' : 'checks passed'));
-  const stats = Object.entries(rep.directions || {}).map(([d, r]) => `${d}: legs ${r.leg_variation.toFixed(2)}, head ${r.head_stability.toFixed(2)}, palette ${Math.round(r.palette_coverage * 100)}%`).join('  ·  ');
+  const measured = Object.entries(rep.directions || {});
+  const stats = measured.filter(([, r]) => typeof r.leg_variation === 'number')
+    .map(([d, r]) => `${d}: legs ${r.leg_variation.toFixed(2)}, head ${r.head_stability.toFixed(2)}, palette ${Math.round(r.palette_coverage * 100)}%`).join('  ·  ');
+  // a battle pose has no walk measures: how much each frame changes from the one before (npcgen/anim.py)
+  const changes = measured.filter(([, r]) => Array.isArray(r.frame_change))
+    .map(([d, r]) => `${d}: ${r.frame_change.map(v => v.toFixed(2)).join(', ')}`).join('  ·  ');
   return h('div', { class: 'clip', dataset: { clip: id } },
     h('div', { class: 'clip-head' }, h('strong', {}, meta.label), ...badges, h('span', { class: 'grow' }), exportControls(npc, id, meta),
       btn('', 'refresh', safe(() => regenClip(id)), { cls: 'small icon ghost',
@@ -1836,7 +1855,8 @@ function clipBlock(npc, id, meta) {
     h('div', { class: 'anim-grid' }, meta.order.map(d => rigged ? walkStrip(id, meta, d) : animPreview(npc, id, meta, d))),
     qualityNote ? h('p', { class: 'hint' }, qualityNote) : null,
     flags.length ? h('ul', { class: 'flags' }, flags.map(f => h('li', {}, f))) : null,
-    stats ? h('p', { class: 'hint' }, `Measured per direction. Legs: how much the legs move (about 0.3 is a real walk, under 0.12 is static). Head: how stable the head shape is. Palette: colour fidelity. ${stats}`) : null);
+    stats ? h('p', { class: 'hint' }, `Measured per direction. Legs: how much the legs move (about 0.3 is a real walk, under 0.12 is static). Head: how stable the head shape is. Palette: colour fidelity. ${stats}`) : null,
+    changes ? h('p', { class: 'hint' }, `Measured per direction: how much each frame changes from the one before (0 is the same picture). ${changes}`) : null);
 }
 
 function animationsCard(npc, a) {
@@ -1856,12 +1876,12 @@ function animationsCard(npc, a) {
 
 async function regenClip(id) {
   const existing = S.draft.assets?.animations?.[id], n = S.recipe.anim, defs = S.cfg.animations.clips;
-  const kind = defs.find(c => c.id === id)?.kind;
+  const kind = clipDefinition(defs, id, existing)?.kind;             // small_walk is the walk: a new seed, like the walk
   const anim = existing && existing.files
     ? (kind === 'rigged'                                              // the same gait and frames, a new step drawing
       ? animationRequest({ ...n, dirs: existing.order, gait: existing.gait || n.gait, cutout_frames: existing.frames }, [id], defs)
       : { clips: [id], dirs: existing.order, frames: existing.frames, candidates: n.candidates, mirror_left: !!existing.mirrored?.left })
-    : animationRequest(n, [id], defs);
+    : animationRequest(n, [id], defs, S.cfg.animations.small_body?.clips);
   await generateDraft({ portrait: false, sprite: false, expressions: [], animations: anim }, { reroll: !!existing && (kind === 'generated' || kind === 'rigged') });
 }
 
@@ -2044,7 +2064,7 @@ async function deleteDraft() {
 function currentAssets() {
   const a = S.recipe.assets, n = S.recipe.anim, m = S.recipe.sheet, v = S.recipe.voice;
   return { portrait: a.portrait, sprite: a.sprite, model_3d: a.model_3d, expressions: [...a.expressions],
-    ...(n.on && !S.outdated ? { animations: animationRequest(n, n.clips, S.cfg.animations.clips) } : {}),
+    ...(n.on && !S.outdated ? { animations: animationRequest(n, n.clips, S.cfg.animations.clips, S.cfg.animations.small_body?.clips) } : {}),
     ...(m.on && !S.outdated ? { sheet: { views: m.views, pose: m.pose } } : {}),
     ...(v.on && !S.outdated ? { voice: { engine: v.engine, lines: v.lines } } : {}) };
 }
@@ -2148,7 +2168,10 @@ const { refreshLibrary, renderLibrary, openNpc } = createLibraryController({ ren
   createSceneFromPack: pack => sceneController.createFromPack(pack) });
 const { afterSubmit, renderQueue, startPolling } = createQueueController({ openNpc, renderGallery, refreshLibrary, setupForMissing,
   openScene: id => sceneController.load(id), onSceneJobChange: job => sceneController.onJobChange(job),
-  openItem: id => itemController.load(id), onItemJobChange: job => itemController.onJobChange(job),
+  openItem: id => itemController.load(id), onItemJobChange: job => {
+    itemController.onJobChange(job);
+    if (job.status === 'done') gameKit.itemsChanged();      // a finished item job may have made its main picture
+  },
   onNpcJobChange: job => voiceWorkspace.onJobChange(job) });
 const { voiceCard, onDraftChanged: onVoiceChanged, loadEngines: loadVoiceEngines, lineControls, dialogueVoiceActions,
   openBatch: openVoiceBatch, openReview: openVoiceReview } =
@@ -2157,6 +2180,7 @@ const voiceWorkspace = createVoiceDesigner({ afterSubmit, renderGallery, saveDra
 const sceneController = createSceneController({ render, afterSubmit, openNpc });
 const itemController = createItemController({ render, afterSubmit });
 const creatureController = createCreatureController({ render });
+const gameKit = createGameKit({ rerender: () => renderGallery() });      // the pixel game kit card (web/game-kit-view.js)
 
 // ---------- boot ----------------------------------------------------------------------------------------------------------------------------
 function render() {
@@ -2165,7 +2189,7 @@ function render() {
   renderSettingsButton();
   if (S.view === 'create') buildCreate();
   else if (S.view === 'library') renderLibrary();
-  else if (S.view === 'items') itemController.renderItems();
+  else if (S.view === 'items') { itemController.renderItems(); gameKit.itemsChanged(); }   // an item may be saved or deleted there
   else if (S.view === 'creatures') creatureController.renderCreatures();
   else if (S.view === 'voices') voiceWorkspace.renderWorkspace();
   else sceneController.renderScenes();

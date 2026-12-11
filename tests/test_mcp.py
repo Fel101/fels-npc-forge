@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -75,12 +76,12 @@ def call(name, arguments, forge=None):
     return answer["result"], forge
 
 
-def test_initialize_lists_twelve_tools_each_with_a_schema():
+def test_initialize_lists_thirteen_tools_each_with_a_schema():
     init = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}, FakeForge())
     assert init["result"]["protocolVersion"] == "2024-11-05" and init["result"]["serverInfo"]["version"] == __version__
     assert mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}, FakeForge()) is None
     tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, FakeForge())["result"]["tools"]
-    assert len(tools) == 12 and all(t["inputSchema"]["type"] == "object" and t["description"] for t in tools)
+    assert len(tools) == 13 and all(t["inputSchema"]["type"] == "object" and t["description"] for t in tools)
     assert mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}, FakeForge())["error"]["code"] == -32601
 
 
@@ -110,6 +111,14 @@ def test_a_described_character_is_rolled_from_the_words_saved_then_drawn():
     roll = [c for c in forge.calls if c[1] == "/api/roll"][0][2]
     assert roll["freeform"] == "a grumpy dwarf smith" and result["structuredContent"]["npc_ids"] == ["saved-1"]
     assert [c for c in forge.calls if c[1] == "/api/generate"][0][2]["npc_ids"] == ["saved-1"]
+
+
+def test_the_small_bodys_walk_is_asked_for_in_a_request_of_its_own():
+    result, forge = call("generate_assets", {"npc_ids": ["a-1"], "make": {"small_walk": True}})
+    body = [c for c in forge.calls if c[1] == "/api/generate"][0][2]
+    assert not result["isError"] and body["assets"]["animations"] == {"clips": ["walk"], "body": "small"}
+    result, forge = call("generate_assets", {"npc_ids": ["a-1"], "make": {"small_walk": True, "walk_cycle": True}})
+    assert result["isError"] and "small_walk is drawn in a request of its own" in result["content"][0]["text"]
 
 
 def test_the_cut_out_walk_is_asked_for_and_redrawn_with_another_gait():
@@ -170,6 +179,59 @@ def test_get_character_gives_the_address_of_each_file_and_export_writes_them(tmp
                              "expressions.happy": "http://127.0.0.1:8765/api/npcs/a-1/files/expressions/happy.png"}
     out = call("export_characters", {"npc_ids": ["a-1"], "format": "godot", "output_dir": str(tmp_path)})[0]["structuredContent"]
     assert out["files"] == [str(tmp_path / "a-1-walk-godot.zip")] and (tmp_path / "a-1-walk-godot.zip").read_bytes() == b"PK zip bytes"
+
+
+
+def test_export_passes_the_frame_size_and_the_game_palette_to_forge(tmp_path):
+    """The pixel game kit: a width x height frame, its figure height and fit, and a saved palette with its options."""
+    result, forge = call("export_characters", {"npc_ids": ["a-1"], "format": "godot", "output_dir": str(tmp_path), "frame": "16X24",
+                                               "figure_height": 21, "fit": True, "palette": "MyGame", "max_colors": 15, "outline": True})
+    assert not result.get("isError")
+    path = next(c[1] for c in forge.calls if "/export/" in c[1])
+    assert path == ("/api/npcs/a-1/export/walk/godot.zip?frame=16x24&palette=MyGame&max_colors=15&outline=1&figure_height=21.0&fit=1")
+    _, forge = call("export_characters", {"npc_ids": ["a-1"], "format": "godot", "output_dir": str(tmp_path), "frame": 128})
+    assert next(c[1] for c in forge.calls if "/export/" in c[1]).endswith("godot.zip?frame=128")
+    result, _ = call("export_characters", {"npc_ids": ["a-1"], "format": "godot", "output_dir": str(tmp_path), "frame": "wide"})
+    assert result["isError"] and "width x height such as 16x24" in result["content"][0]["text"]
+
+
+
+def test_busts_go_to_forge_with_their_size_palette_and_mirror(tmp_path):
+    """The pixel game kit, step 4: dialog busts, one ZIP per character."""
+    result, forge = call("export_characters", {"npc_ids": ["a-1"], "format": "busts", "output_dir": str(tmp_path), "frame": "64x96",
+                                               "palette": "MyGame", "outline": True, "mirror": True})
+    assert not result.get("isError") and result["structuredContent"]["files"] == [str(tmp_path / "a-1-busts.zip")]
+    path = next(c[1] for c in forge.calls if "busts.zip" in c[1])
+    assert path == "/api/npcs/a-1/busts.zip?size=64x96&palette=MyGame&outline=1&mirror=1"
+    _, forge = call("export_characters", {"npc_ids": ["a-1"], "format": "busts", "output_dir": str(tmp_path)})
+    assert next(c[1] for c in forge.calls if "busts.zip" in c[1]) == "/api/npcs/a-1/busts.zip"
+
+class KitForge(FakeForge):
+    """Answers a kit.zip with a ZIP holding a kit.json, as Forge does."""
+
+    def request(self, method, path, body=None, *, raw=False, timeout=60):
+        if "/kit.zip" in path:
+            self.calls.append((method, path, body))
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("kit.json", json.dumps({"profile": {"name": "MyGame"}, "parts": {"field": {}, "busts": {}},
+                                                   "missing": ["No attack yet: make it in the Animation panel"], "notes": []}))
+            return buf.getvalue()
+        return super().request(method, path, body, raw=raw, timeout=timeout)
+
+
+def test_a_game_kit_is_one_zip_per_character_and_says_what_is_missing(tmp_path):
+    """The pixel game kit, step 8: export_game_kit."""
+    result, forge = call("export_game_kit", {"npc_ids": ["a-1"], "output_dir": str(tmp_path), "profile": "MyGame",
+                                             "item_ids": ["sword-1"]}, KitForge())
+    kit = result["structuredContent"]["kits"][0]
+    assert not result.get("isError") and kit["file"] == str(tmp_path / "a-1-kit.zip") and (tmp_path / "a-1-kit.zip").exists()
+    assert kit["parts"] == ["field", "busts"] and kit["missing"] == ["No attack yet: make it in the Animation panel"]
+    assert next(c[1] for c in forge.calls if "kit.zip" in c[1]) == "/api/npcs/a-1/kit.zip?profile=MyGame&items=sword-1"
+    _, forge = call("export_game_kit", {"npc_ids": ["a-1"], "output_dir": str(tmp_path)}, KitForge())
+    assert next(c[1] for c in forge.calls if "kit.zip" in c[1]) == "/api/npcs/a-1/kit.zip?profile=16-bit%2C+32x48"
+    assert call("export_game_kit", {"npc_ids": ["m-1"], "output_dir": str(tmp_path)}, KitForge())[0]["isError"]   # adult: refused
+    assert call("export_game_kit", {"npc_ids": ["a-1"], "output_dir": str(tmp_path), "item_ids": "sword"}, KitForge())[0]["isError"]
 
 
 def test_bad_arguments_are_said_not_raised():

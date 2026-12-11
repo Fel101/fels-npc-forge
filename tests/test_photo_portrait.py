@@ -128,6 +128,36 @@ def test_the_photo_edit_prompt_carries_a_settings_own_negative_terms_too(data):
     assert setting["negative"] in pr["negative"]
 
 
+WHOLE_OUTFIT = "a deep red tunic under a black leather jerkin, dark grey trousers and black leather boots"
+
+
+def test_a_head_and_shoulders_photo_prompt_names_only_what_the_portrait_shows(data):
+    """An owner's two heroes from one photo named trousers and boots and came out as whole bodies with a small face
+    (2026-12-10): the photo prompt now frames like portrait() does, with upper_body() and the framing's end sentence."""
+    npc = _npc(data, outfit=WHOLE_OUTFIT, accessory="a coil of rope")
+    pos = prompts.portrait_from_photo(npc, data["styles"]["pixel"], data["settings"]["pirates"])["positive"]
+    assert "a deep red tunic under a black leather jerkin" in pos and "a coil of rope" in pos
+    assert "trousers" not in pos and "boots" not in pos
+    assert "as a head and shoulders portrait" in pos and prompts.FRAMING_ENDS["bust"] in pos
+
+
+def test_a_full_length_photo_prompt_keeps_the_whole_outfit(data):
+    npc = _npc(data, outfit=WHOLE_OUTFIT)
+    pos = prompts.portrait_from_photo(npc, data["styles"]["pixel"], data["settings"]["pirates"], framing="full")["positive"]
+    assert WHOLE_OUTFIT in pos and "as a full-length portrait" in pos
+    assert prompts.FRAMING_ENDS["bust"] not in pos
+    half = prompts.portrait_from_photo(npc, data["styles"]["pixel"], data["settings"]["pirates"], framing="half")["positive"]
+    assert "as a waist-up portrait" in half and "boots" not in half
+
+
+def test_the_prompts_preview_shows_the_photo_prompt_with_the_chosen_framing(data):
+    npc = _npc(data, outfit=WHOLE_OUTFIT)
+    npc["assets"] = {"source_photo": {"file": "source_photo.png", "created": "t1"}}
+    shown = prompts.preview(npc, data["styles"]["pixel"], data["settings"]["pirates"], data["expressions"],
+                             {"portrait_framing": "full"})
+    assert "as a full-length portrait" in shown["portrait"]["positive"]
+
+
 # ---- Jobs._run_step, kind "portrait" -----------------------------------------------------------------------------------
 def img(colour):
     out = io.BytesIO()
@@ -207,3 +237,15 @@ def test_the_uploaded_photo_is_cached_for_the_rest_of_the_job_not_re_uploaded(wo
     draw(job)
     draw(job)                                       # a second portrait step in the same job (e.g. a re-roll retry)
     assert len(comfy.uploads) == 1, "the photo should be uploaded once per job, cached by job.cache['photo_ref']"
+
+
+@pytest.mark.parametrize("framing, boots", [(None, False), ("full", True)])
+def test_the_portrait_step_frames_a_photo_portrait_by_the_portrait_framing_option(world, framing, boots):
+    lib, npc_id, comfy, draw = world
+    lib.write_asset(npc_id, "source_photo.png", png_bytes())
+    lib.update(npc_id, lambda n: (n.setdefault("assets", {}).update(source_photo={"file": "source_photo.png", "created": "t1"}),
+                                  n["appearance"].update(outfit="a tricorn hat, a weathered coat and tall boots")))
+    options = {**DEFAULT_OPTIONS, **({"portrait_framing": framing} if framing else {})}
+    job = types.SimpleNamespace(npc_id=npc_id, cancel=threading.Event(), cache={}, ref=None, options=options)
+    meta = draw(job)[2]
+    assert ("tall boots" in meta["prompt"]) is boots

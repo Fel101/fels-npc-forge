@@ -67,6 +67,19 @@ The Qwen-Image 2512 model the measurements in [hardware.md](hardware.md) used wa
 weights (20.48 GB); the helper installs Comfy-Org's, which ComfyUI's own templates use (20.43 GB). A file of the right name
 but another size is used as it is (below), so a PC that already has the other copy keeps it.
 
+## If Qwen-Image-Edit 2511 crawls on a 32 GB card
+
+Measured on 2026-12-09 on an AMD Radeon AI PRO R9700 (32 GB) with ComfyUI 0.47.4: Qwen-Image-Edit 2511's animation and
+battle drawings, which give it two pictures to work from, took 130 to 330 s each instead of about 21 s. Only the first
+drawing after the model loaded was fast. The cause is ComfyUI's dynamic VRAM loader (its `comfy-aimdo` package): started
+with `--disable-dynamic-vram`, ComfyUI drew the same pictures in 21 to 23 s. SenseNova U1.6 Edit is fine either way
+(about 14 s).
+
+That switch has two costs. ComfyUI keeps about 4.5 GB on the card after a Qwen drawing, so with **One model at a time**
+on, NPC Forge's GPU check may refuse the next job until ComfyUI is restarted. And ComfyUI warns when it starts that
+the switch will be removed soon. Below 32 GB keep ComfyUI's default: there the older loader was slower
+([hardware.md](hardware.md)).
+
 ## What is there, and what Install does
 
 A file counts as **there** by its name and size. Then:

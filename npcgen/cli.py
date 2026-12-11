@@ -19,7 +19,7 @@ import zipfile
 
 from . import __version__
 from . import media
-from . import best3d, bodymaker, cast, config, clothing, cutout_walk, engines, equip, export, facefit, glasses, head3d, import3d, items, morphology, outfit, prompts, rig3d, roll, service, sheet, three_d
+from . import best3d, bodymaker, cast, config, clothing, crops, cutout_walk, engines, equip, export, facefit, gamekit, glasses, head3d, import3d, items, morphology, outfit, pixelkit, prompts, rig3d, roll, service, sheet, three_d
 from .app import App
 from .comfy import ComfyError
 
@@ -38,6 +38,29 @@ def _add_choices(p, data, defaults=True):
 def _constraints(a):
     return {"gender": a.gender, "age_group": a.age_group, "occupation": a.occupation,
             "origin": a.origin, "morphology": a.morphology}
+
+
+def _look_arguments(p, auto):
+    """The pixel-art look every picture export shares: pixelating, a game's palette, the outline."""
+    p.add_argument("--pixelate", dest="pixelate", action="store_true", default=None, help=f"snap to a small palette (default: on for {auto})")
+    p.add_argument("--no-pixelate", dest="pixelate", action="store_false")
+    p.add_argument("--colors", type=int, default=24)
+    p.add_argument("--outline", action="store_true", help="add a 1px dark outline when pixelating")
+    p.add_argument("--palette", metavar="PALETTE",
+                   help="a game's own palette: a saved palette's name (see the palette command), a palette file (.hex, .gpl, .pal, "
+                        ".png or .gif) or hex codes such as \"#1a1c2c,#f4f4f4\". Every pixel goes to its nearest colour, and a "
+                        "report says what the palette had no colour for")
+    p.add_argument("--max-colors", type=int, metavar="N", help="with --palette: use at most N of its colours (SNES sprites had 15)")
+    p.add_argument("--outline-color", metavar="HEX", help="with --palette and --outline: the outline's colour (default: the palette's darkest)")
+
+
+def _look_options(a):
+    """The options _look_arguments gave, for export.build, build_busts and build_icons (a palette file is read here)."""
+    options = {"pixelate": a.pixelate, "colors": a.colors, "outline": a.outline, "max_colors": a.max_colors,
+               "outline_color": a.outline_color}
+    if a.palette:
+        options["palette"] = _palette_arg(a.palette)
+    return options
 
 
 def build_parser(data):
@@ -127,7 +150,17 @@ def build_parser(data):
                    help="frames per direction: 4 or 8 for generated clips (default 4); 12, 16, 24 or 32 for walk_cutout (default 24)")
     g.add_argument("--gait", choices=list(cutout_walk.GAITS), default=None, help="walk_cutout's gait: normal (default), old or brisk")
     g.add_argument("--best-of", type=int, default=1, help="candidates per animation frame; the best is kept (1-4)")
+    g.add_argument("--weapon", choices=["auto"] + [w for w in data["animations"]["weapons"] if not w.startswith("_")], default=None,
+                   help="what the battle poses are drawn with (the attack is worded for it); auto (default) = the weapon the character's appearance names, else unarmed")
     g.add_argument("--no-mirror-left", action="store_true", help="generate the left view instead of mirroring the right one")
+    g.add_argument("--redraw-views", nargs="*", default=None, metavar="VIEW",
+                   help="draw these reference views again even though they exist (e.g. right, up, front_relaxed, ready_up; with "
+                        "--small-body, down, right or up), with a new seed unless --seed is given: use --edit-model to draw them "
+                        "with another engine (the backup). Each clip keeps the directions --dirs does not make; with no VIEW, "
+                        "nothing is redrawn and the other directions are still kept")
+    g.add_argument("--small-body", action="store_true",
+                   help=f"draw the clips with the small body: a big head, about 2.5 heads tall, from the portrait, for field sprites of 32 px "
+                        f"or less ({', '.join(data['animations']['small_body']['clips'])}; stored as small_<clip>, e.g. export --clip small_walk)")
     g.add_argument("--quality", default="standard", help="draft, standard or high")
     g.add_argument("--sprite-mode", choices=["auto", "match", "independent"], default="auto",
                    help="auto: edit the portrait, except freeform characters which are drawn from their description")
@@ -140,7 +173,8 @@ def build_parser(data):
                    help="the model that edits (photo portraits, matched sprites, expressions, model sheets, animation); the default is config.json's options, else Qwen-Image-Edit 2511")
     g.add_argument("--walk-model", choices=["auto"] + list(engines.EDIT_ENGINES), default=None,
                    help="the model that draws walks (walk, and walk_cutout's step drawing); auto (the default) = SenseNova U1.6 Edit when "
-                        "ComfyUI has it and the card is big enough, else the edit model")
+                        "ComfyUI has it and the card is big enough, else the edit model (with --small-body, auto draws only the "
+                        "side with it, the front and back with the edit model)")
     g.add_argument("--three-d-model", choices=list(three_d.GENERATORS), default="hunyuan21",
                    help="the local 3D generator to use (Hunyuan3D v2.1, textured Pixal3D, Trellis2, or Idol)")
     g.add_argument("--three-d-quality", choices=list(three_d.PIXAL_QUALITIES), default="medium",
@@ -175,17 +209,54 @@ def build_parser(data):
 
     e = sub.add_parser("export", help="write a finished animation as engine-ready files")
     e.add_argument("id", help="library id, or a unique part of the name")
-    e.add_argument("--clip", default="walk")
+    e.add_argument("--clip", default="walk", help="the clip (default walk); the small body's are small_<clip>, e.g. small_walk")
     e.add_argument("--preset", choices=list(export.PRESETS), default="atlas")
     e.add_argument("--out", required=True, metavar="DIR")
-    e.add_argument("--frame", type=int, help="frame size in pixels (default depends on the preset)")
+    e.add_argument("--frame", help="frame size: pixels for a square frame (default depends on the preset), or width x height "
+                                   "such as 16x24, which fits the figure to the frame: feet 1px above the bottom, 1px spare above")
+    e.add_argument("--figure-height", type=float, metavar="PX", help="the standing figure's height in pixels (default: the frame "
+                   "height less 2). One figure height keeps a character the same size in every clip")
+    e.add_argument("--feet-gap", type=int, metavar="PX", help="empty rows under the feet (default 1)")
+    e.add_argument("--fit", action="store_true", help="shrink the figure until nothing in any frame is cut off at the edges; "
+                   "the figure height used is printed, to export the character's other clips at the same size")
     e.add_argument("--dirs", nargs="+", choices=list(service.DIRECTION_ORDER))
-    e.add_argument("--pixelate", dest="pixelate", action="store_true", default=None, help="snap to a small palette (default: auto for small pixel-art frames)")
-    e.add_argument("--no-pixelate", dest="pixelate", action="store_false")
-    e.add_argument("--colors", type=int, default=24)
-    e.add_argument("--outline", action="store_true", help="add a 1px dark outline when pixelating")
+    _look_arguments(e, "small pixel-art frames")
     e.add_argument("--name", help="file name stem")
     e.add_argument("--res-path", help="Godot resource folder, e.g. res://assets/npcs (godot preset)")
+
+    eb = sub.add_parser("export-busts", help="write dialog busts (head and shoulders) from the portrait and each expression: "
+                                             "one PNG each, a sheet, a JSON record, a Godot SpriteFrames and a preview page")
+    eb.add_argument("id", help="library id, or a unique part of the name")
+    eb.add_argument("--out", required=True, metavar="DIR")
+    eb.add_argument("--size", help=f"the bust's size: pixels for a square (default {export.BUST_SIZE}), or width x height such as 64x96")
+    eb.add_argument("--expressions", nargs="+", metavar="NAME", help="only these (portrait, happy, sad, ...; default: all there are)")
+    eb.add_argument("--head-widths", type=float, metavar="N", help=f"how wide the bust is, in head widths (default {crops.HEAD_WIDTHS:g}; "
+                                                                    "more shows more of the shoulders)")
+    eb.add_argument("--mirror", action="store_true", help="a second set, flipped, for a dialog box on the other side")
+    _look_arguments(eb, "pixel-art characters' busts of 128 px or less")
+    eb.add_argument("--name", help="file name stem")
+    eb.add_argument("--res-path", help="Godot resource folder for the SpriteFrames, e.g. res://portraits")
+
+    kt = sub.add_parser("kit", help="write a character's pixel game kit in a game profile: field sprites, battle poses, dialog "
+                                    "busts and item icons, with kit.json (what is in it, what is missing) and a preview page at 4x")
+    kt.add_argument("id", help="library id, or a unique part of the name")
+    kt.add_argument("--profile", default="16-bit, 32x48",
+                    help="a game profile's name (default \"16-bit, 32x48\"; also \"RPG Maker MZ\", or one saved with the game-profile "
+                         "command) or a JSON file with one")
+    kt.add_argument("--out", required=True, metavar="DIR")
+    kt.add_argument("--items", nargs="+", metavar="ITEM", help="items whose main pictures become the kit's icons (ids, names, or all)")
+    kt.add_argument("--name", help="file name stem (default: the character's name)")
+    kt.add_argument("--res-path", help="Godot resource folder the kit is copied to (default res://<name>)")
+
+    gp = sub.add_parser("game-profile", help="list, show, save or delete the game profiles the kit command uses")
+    gp.add_argument("action", choices=["list", "show", "save", "delete"])
+    gp.add_argument("name", nargs="?", help="the profile's name")
+    gp.add_argument("source", nargs="?", help="save: a JSON file with the profile (docs/game-clients.md), or the JSON itself")
+
+    pl = sub.add_parser("palette", help="save, list, show or delete a game's palette, for export --palette")
+    pl.add_argument("action", choices=["list", "save", "show", "delete"])
+    pl.add_argument("name", nargs="?", help="the palette's name")
+    pl.add_argument("source", nargs="?", help="save: a palette file (.hex, .gpl, .pal, .png or .gif) or hex codes")
 
     es = sub.add_parser("export-sheet", help="write a finished model sheet as PNGs plus a JSON record")
     es.add_argument("id", help="library id, or a unique part of the name")
@@ -194,7 +265,7 @@ def build_parser(data):
 
     ra = sub.add_parser("reassemble", help="redo alignment and the quality report from the stored raw frames (no ComfyUI needed)")
     ra.add_argument("id", help="library id, or a unique part of the name")
-    ra.add_argument("--clip", default="walk")
+    ra.add_argument("--clip", default="walk", help="the clip (default walk); the small body's are small_<clip>, e.g. small_walk")
     ra.add_argument("--gait", choices=list(cutout_walk.GAITS), help="walk_cutout only: draw it again with this gait")
     ra.add_argument("--frames", type=int, choices=list(cutout_walk.FRAME_COUNTS), help="walk_cutout only: draw it again with this many frames")
 
@@ -267,6 +338,16 @@ def build_parser(data):
     ie = isub.add_parser("export", help="write an item as a ZIP: its record, pictures and 3D model")
     ie.add_argument("id", help="the item's id, or a unique part of its id or name")
     ie.add_argument("--out", required=True, metavar="DIR")
+    ii = isub.add_parser("icons", help="write game icons from items' main pictures: one PNG each, a sheet and a JSON record")
+    ii.add_argument("ids", nargs="+", help="items (ids, or unique parts of their ids or names), or all")
+    ii.add_argument("--out", required=True, metavar="DIR")
+    ii.add_argument("--size", help=f"the icon's size: pixels for a square (default {export.ICON_SIZE}), or width x height")
+    ii.add_argument("--margin", type=int, metavar="PX", help="empty pixels kept round the item (default 1: room for the outline)")
+    ii.add_argument("--angle", metavar="DEGREES", help="auto (default: long upright things such as swords and staves go to the "
+                                                      "diagonal, as most games draw them), or degrees counter-clockwise; 0 keeps them as drawn")
+    ii.add_argument("--columns", type=int, metavar="N", help="icons in a row of the sheet (default 8)")
+    _look_arguments(ii, "icons of 64 px or less")
+    ii.add_argument("--name", help="the sheet's file name stem (default icons)")
     bo = sub.add_parser("body", help="give a character a designed body as its 3D model: the Body Designer's adult body, rigged and animated, "
                                      "with no GPU")
     bsub = bo.add_subparsers(dest="body_cmd", required=True)
@@ -392,7 +473,9 @@ def cmd_generate(a, data, app):
                                "detail": a.import_detail}
     if a.animations is not None:
         assets["animations"] = {"clips": a.animations or ["walk"], "dirs": a.dirs, "frames": a.frames, "candidates": a.best_of,
-                                "mirror_left": not a.no_mirror_left, "gait": a.gait}
+                                "mirror_left": not a.no_mirror_left, "gait": a.gait, "weapon": a.weapon,
+                                **({"body": "small"} if a.small_body else {}),
+                                **({"redraw": a.redraw_views} if a.redraw_views is not None else {})}
     if a.sheet is not None:
         assets["sheet"] = {"views": a.sheet or list(sheet.VIEWS), "pose": a.pose}
     if not (assets["portrait"] or assets["sprite"] or assets["model_3d"] or assets.get("import_3d") or assets["rig_3d"] or assets["head_3d"] or assets["refine_3d"]
@@ -495,13 +578,199 @@ def cmd_generate(a, data, app):
 
 def cmd_export(a, data, app):
     npc = find_npc(app, a.id)
-    options = {"frame": a.frame, "dirs": a.dirs, "pixelate": a.pixelate, "colors": a.colors, "outline": a.outline, "name": a.name, "res_path": a.res_path}
+    options = {"frame": a.frame, "dirs": a.dirs, "name": a.name, "res_path": a.res_path, "figure_height": a.figure_height,
+               "feet_gap": a.feet_gap, "fit": a.fit}
     try:
-        files = export.build(app.lib, npc, a.clip, a.preset, options)
+        files = export.build(app.lib, npc, a.clip, a.preset, {**options, **_look_options(a)})
     except ValueError as e:
         raise SystemExit(str(e))
+    written = _write_export(files, a.out)
+    atlas = next((json.loads(files[n]) for n in written if n.endswith(".json") and "figure" in json.loads(files[n])), None)
+    if atlas:                                                   # a width x height frame: the size, to export the other clips to match
+        fig, (w, h) = atlas["figure"], atlas["frame"]
+        print(f'Figure {fig["figure_height"]:g} px tall in each {w}x{h} frame, feet {fig["feet_gap"]} px above the bottom'
+              + (" (shrunk to fit)" if fig["fitted"] else ""))
+        for warning in fig["warnings"]:
+            print("  " + warning)
+    _print_palette_reports(files, written)
+    return 0
+
+
+def _write_export(files, out):
+    written = export.write_dir(files, pathlib.Path(out))
+    print(f"Wrote {len(written)} files to {pathlib.Path(out).resolve()}: " + ", ".join(written))
+    return written
+
+
+def _print_palette_reports(files, written):
+    for name in written:
+        if name.endswith("_palette.json"):
+            report = json.loads(files[name])["report"]
+            print(pixelkit.summary(report))
+            for warning in report["warnings"]:
+                print("  " + warning)
+
+
+def cmd_export_busts(a, data, app):
+    npc = find_npc(app, a.id)
+    options = {"size": a.size, "expressions": a.expressions, "head_widths": a.head_widths, "mirror": a.mirror, "name": a.name,
+               "res_path": a.res_path}
+    try:
+        files = export.build_busts(app.lib, npc, {**options, **_look_options(a)})
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    written = _write_export(files, a.out)
+    record = json.loads(files[next(n for n in written if n.endswith("_busts.json"))])
+    w, h = record["frame"]
+    print(f'{len(record["order"])} busts at {w}x{h}: {", ".join(record["order"])}' + (", and each mirrored" if record["mirrored"] else ""))
+    for face, why in record["skipped"].items():
+        print(f"  No {face} bust: {why}")
+    for warning in record["warnings"]:
+        print("  " + warning)
+    _print_palette_reports(files, written)
+    return 0
+
+
+def cmd_item_icons(a, app):
+    chosen = ([app.items.get(c["id"]) for c in app.items.list()] if [k.lower() for k in a.ids] == ["all"]
+              else [find_item(app, key) for key in a.ids])
+    options = {"size": a.size, "margin": a.margin, "angle": a.angle, "columns": a.columns, "name": a.name}
+    try:
+        files = export.build_icons(app.lib, app.items, chosen, {**options, **_look_options(a)})
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    written = _write_export(files, a.out)
+    record = json.loads(files[next(n for n in written if n.endswith(".json") and not n.endswith("_palette.json"))])
+    w, h = record["frame"]
+    print(f'{len(record["order"])} icons at {w}x{h}: ' + ", ".join(
+        f'{slug}' + (f' (turned {record["icons"][slug]["angle"]:g} degrees)' if record["icons"][slug]["angle"] else "")
+        for slug in record["order"]))
+    for slug, why in record["skipped"].items():
+        print(f"  No {slug} icon: {why}")
+    _print_palette_reports(files, written)
+    return 0
+
+
+def _profile_arg(value):
+    """A game profile: a JSON file's or JSON text's object, else the name as it is."""
+    text = str(value).strip()
+    if text.startswith("{"):
+        return _json_object(text, "the profile")
+    path = pathlib.Path(text)
+    try:
+        is_file = path.suffix.lower() == ".json" and path.is_file()
+    except OSError:
+        is_file = False
+    if not is_file:
+        return text
+    profile = _json_object(path.read_text(encoding="utf-8"), path.name)
+    profile.setdefault("name", path.stem)
+    return profile
+
+
+def _json_object(text, what):
+    try:
+        value = json.loads(text)
+    except ValueError as e:
+        raise ValueError(f"{what} is not JSON: {e}") from None
+    if not isinstance(value, dict):
+        raise ValueError(f"{what} is not a JSON object")
+    return value
+
+
+def cmd_kit(a, data, app):
+    npc = find_npc(app, a.id)
+    chosen = None
+    if a.items:
+        chosen = ([app.items.get(c["id"]) for c in app.items.list()] if [k.lower() for k in a.items] == ["all"]
+                  else [find_item(app, key) for key in a.items])
+    try:
+        files = gamekit.build(app.lib, npc, _profile_arg(a.profile), data, store=app.items, items=chosen, name=a.name,
+                              res_path=a.res_path)
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e)) from None
     written = export.write_dir(files, pathlib.Path(a.out))
-    print(f"Wrote {len(written)} files to {pathlib.Path(a.out).resolve()}: " + ", ".join(written))
+    print(f"Wrote {len(written)} files to {pathlib.Path(a.out).resolve()} (open preview.html to see them move)")
+    for line in gamekit.summary(files):
+        print(line)
+    return 0
+
+
+def cmd_game_profile(a, data, app):
+    store = gamekit.ProfileStore(app.lib.root)
+    try:
+        if a.action == "list":
+            for entry in store.list(data):
+                profile = entry["profile"]
+                if "error" in profile:
+                    print(f'{entry["name"]} (saved): cannot be used: {profile["error"]}')
+                    continue
+                parts = ", ".join(f'{part} {profile[part].get("frame") or profile[part].get("size")}'
+                                  for part in gamekit.PARTS if profile[part])
+                print(f'{entry["name"]} ({"built in" if entry["builtin"] else "saved"}): {gamekit.TARGETS[profile["target"]].split(":")[0]}'
+                      + (f', palette {profile["palette"]}' if profile["palette"] else "") + f"; {parts}")
+            return 0
+        if not a.name:
+            raise SystemExit(f"game-profile {a.action} needs a name")
+        if a.action == "save":
+            if not a.source:
+                raise SystemExit("game-profile save needs a JSON file or the JSON itself after the name")
+            raw = _profile_arg(a.source)
+            if not isinstance(raw, dict):
+                raise SystemExit(f"{a.source} is not a JSON file or a JSON object")
+            saved = store.save(raw, data, a.name)
+            print(f'Saved {saved["name"]}')
+            print(json.dumps(saved, indent=2))
+        elif a.action == "show":
+            print(json.dumps(store.get(a.name, data), indent=2))
+        else:
+            print(f"Deleted {store.delete(a.name)}")
+    except KeyError:
+        raise SystemExit(f"No saved game profile called {a.name!r}") from None
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e)) from None
+    return 0
+
+
+def _palette_arg(value):
+    """A palette file becomes a Palette named after it; a saved name or hex codes go to export.build as they are."""
+    path = pathlib.Path(value)
+    try:
+        is_file = path.is_file()
+    except OSError:                             # hex codes are not a path Windows can look up
+        is_file = False
+    return pixelkit.Palette(pixelkit.parse_palette(path.read_bytes()), path.stem) if is_file else value
+
+
+def cmd_palette(a, data, app):
+    store = pixelkit.PaletteStore(app.lib.root)
+    try:
+        if a.action == "list":
+            saved = store.list()
+            for p in saved:
+                print(f'{p["name"]}: {len(p["colors"])} colours' + (f' (from {p["source"]})' if p["source"] else ""))
+            if not saved:
+                print("No saved palettes yet: palette save NAME FILE")
+            return 0
+        if not a.name:
+            raise SystemExit(f"palette {a.action} needs a name")
+        if a.action == "save":
+            if not a.source:
+                raise SystemExit("palette save needs a palette file or hex codes after the name")
+            given = _palette_arg(a.source)
+            colors = given.hexes if isinstance(given, pixelkit.Palette) else pixelkit.parse_palette(given)
+            saved = store.save(a.name, colors, pathlib.Path(a.source).name if isinstance(given, pixelkit.Palette) else "pasted")
+            print(f'Saved {saved["name"]}: {len(saved["colors"])} colours')
+        elif a.action == "show":
+            p = store.get(a.name)
+            print(f'{p["name"]}: {len(p["colors"])} colours' + (f' (from {p["source"]})' if p["source"] else ""))
+            print(" ".join(p["colors"]))
+        else:
+            print(f"Deleted {store.delete(a.name)}")
+    except KeyError:
+        raise SystemExit(f"No saved palette called {a.name!r}") from None
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e)) from None
     return 0
 
 
@@ -524,8 +793,12 @@ def cmd_reassemble(a, data, app):
         raise SystemExit(str(e))
     report = app.lib.get(npc["id"])["assets"]["animations"][a.clip]["report"]
     for d, r in report["directions"].items():
-        print(f'  {d:6s} legs {r["leg_variation"]:.2f}  head {r["head_stability"]:.2f}  palette {r["palette_coverage"]:.2f}'
-              + (f'  gait {r["gait"]}  foot slide {r["foot_slide_px"]} px' if r.get("gait") else ""))
+        if "leg_variation" in r:
+            print(f'  {d:6s} legs {r["leg_variation"]:.2f}  head {r["head_stability"]:.2f}  palette {r["palette_coverage"]:.2f}'
+                  + (f'  gait {r["gait"]}  foot slide {r["foot_slide_px"]} px' if r.get("gait") else ""))
+        elif "frame_change" in r:                   # a battle pose: no walk measures, how much each frame changes
+            print(f'  {d:6s} frame changes {", ".join(f"{v:.2f}" for v in r["frame_change"])}'
+                  + (f'  cut off: frames {", ".join(map(str, r["cut_off"]))}' if r.get("cut_off") else ""))
     print("flags:", "; ".join(report["flags"]) or "none")
     return 0
 
@@ -726,6 +999,8 @@ def cmd_item(a, data, app):
         target.write_bytes(store.export_zip(item["id"]))
         print(target)
         return 0
+    if a.item_cmd == "icons":
+        return cmd_item_icons(a, app)
     if a.item_cmd == "fit":
         return cmd_item_fit(a, app)
     if a.item_cmd == "dress":
@@ -859,7 +1134,8 @@ def main(argv=None):
         args = build_parser(data).parse_args(argv)
         if app is None and args.cmd != "roll":
             app = App()
-        return {"roll": cmd_roll, "generate": cmd_generate, "export": cmd_export, "export-sheet": cmd_export_sheet, "reassemble": cmd_reassemble,
+        return {"roll": cmd_roll, "generate": cmd_generate, "export": cmd_export, "export-sheet": cmd_export_sheet, "export-busts": cmd_export_busts, "kit": cmd_kit,
+                "game-profile": cmd_game_profile, "palette": cmd_palette, "reassemble": cmd_reassemble,
                 "list": cmd_list, "health": cmd_health, "voice": cmd_voice, "item": cmd_item, "body": cmd_body}[args.cmd](args, data, app)
     finally:
         if app is not None:
