@@ -2168,7 +2168,10 @@ const { refreshLibrary, renderLibrary, openNpc } = createLibraryController({ ren
   createSceneFromPack: pack => sceneController.createFromPack(pack) });
 const { afterSubmit, renderQueue, startPolling } = createQueueController({ openNpc, renderGallery, refreshLibrary, setupForMissing,
   openScene: id => sceneController.load(id), onSceneJobChange: job => sceneController.onJobChange(job),
-  openItem: id => itemController.load(id), onItemJobChange: job => itemController.onJobChange(job),
+  openItem: id => itemController.load(id), onItemJobChange: job => {
+    itemController.onJobChange(job);
+    if (job.status === 'done') gameKit.itemsChanged();      // a finished item job may have made its main picture
+  },
   onNpcJobChange: job => voiceWorkspace.onJobChange(job) });
 const { voiceCard, onDraftChanged: onVoiceChanged, loadEngines: loadVoiceEngines, lineControls, dialogueVoiceActions,
   openBatch: openVoiceBatch, openReview: openVoiceReview } =
@@ -2186,7 +2189,7 @@ function render() {
   renderSettingsButton();
   if (S.view === 'create') buildCreate();
   else if (S.view === 'library') renderLibrary();
-  else if (S.view === 'items') itemController.renderItems();
+  else if (S.view === 'items') { itemController.renderItems(); gameKit.itemsChanged(); }   // an item may be saved or deleted there
   else if (S.view === 'creatures') creatureController.renderCreatures();
   else if (S.view === 'voices') voiceWorkspace.renderWorkspace();
   else sceneController.renderScenes();

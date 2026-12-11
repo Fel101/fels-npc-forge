@@ -90,18 +90,26 @@ const sentence = text => String(text).charAt(0).toUpperCase() + String(text).sli
 export const previewScale = height => Math.max(1, Math.min(4, Math.floor(PREVIEW_HEIGHT / height)));
 
 export function createGameKit({ rerender }) {
-  const st = { profiles: null, targets: {}, palettes: null, items: null, loading: null, look: null, lookKey: '', looking: false };
+  const st = { profiles: null, targets: {}, palettes: null, items: null, itemsStale: false, loading: null, look: null, lookKey: '',
+    looking: false };
 
+  async function loadItems() {
+    st.itemsStale = false;
+    st.items = (await api('GET', '/api/items')).filter(item => item.has?.hero);
+  }
   async function load() {
-    const [profiles, palettes, items] = await Promise.all([api('GET', '/api/game-profiles'), api('GET', '/api/palettes'), api('GET', '/api/items')]);
+    const [profiles, palettes] = await Promise.all([api('GET', '/api/game-profiles'), api('GET', '/api/palettes'), loadItems()]);
     st.profiles = profiles.profiles; st.targets = profiles.targets; st.palettes = palettes.palettes;
-    st.items = items.filter(item => item.has?.hero);
   }
   function ensure() {
-    if (st.profiles || st.loading) return;
-    st.loading = load().catch(error => toast(`Could not read the game profiles: ${error.message}`, 'error'))
+    if ((st.profiles && !st.itemsStale) || st.loading) return;
+    const reading = st.profiles ? ['the items', loadItems()] : ['the game profiles', load()];
+    st.loading = reading[1].catch(error => toast(`Could not read ${reading[0]}: ${error.message}`, 'error'))
       .finally(() => { st.loading = null; rerender(); });
   }
+  /** Items were made, changed or deleted (an item job, the Items tab): the card reads the list again the next time it shows,
+   * so an item made after the card first loaded can be picked for an icon. */
+  function itemsChanged() { st.itemsStale = true; }
   async function reload() { await load(); rerender(); }
 
   const choice = () => {
@@ -430,5 +438,5 @@ export function createGameKit({ rerender }) {
     if (!dlg.open) dlg.showModal();
   }
 
-  return { card, openPalettes };
+  return { card, openPalettes, itemsChanged, ensure };
 }

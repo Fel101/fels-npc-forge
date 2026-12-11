@@ -196,6 +196,24 @@ def test_what_is_missing_is_named_and_what_to_look_at_is_listed(tmp_path):
     assert "battle" not in kit["parts"]
 
 
+def test_a_profile_asking_only_for_faces_the_character_lacks_gets_none_not_every_face(tmp_path):
+    lib, npc = hero(tmp_path)                                               # the portrait and happy
+    files = gamekit.build(lib, npc, {**MY_GAME, "busts": {"size": "48x48", "expressions": ["angry"]}})
+    kit = json.loads(files["kit.json"])
+    assert "busts" not in kit["parts"] and not [n for n in files if n.startswith("busts/")]
+    assert "No angry picture for a dialog face: make it in the Expressions panel" in kit["missing"]
+    assert {"field", "battle"} <= set(kit["parts"])
+
+
+def test_items_with_no_picture_to_cut_an_icon_from_leave_the_rest_of_the_kit(tmp_path):
+    lib, npc = hero(tmp_path)
+    _, store, things = _items(tmp_path / "items")
+    bare = [{**thing, "assets": {}} for thing in things]                    # no main pictures
+    files = gamekit.build(lib, npc, MY_GAME, store=store, items=bare)
+    kit = json.loads(files["kit.json"])
+    assert set(kit["parts"]) == {"field", "battle", "busts"}
+    assert any(m.startswith("No icon could be made") and "no main picture yet" in m for m in kit["missing"])
+
 def test_engines_other_than_the_profiles_are_noted_and_the_backup_is_not(tmp_path):
     lib, npc = hero(tmp_path, small=False)
     profile = {**MY_GAME, "field": {**MY_GAME["field"], "body": "normal"}}

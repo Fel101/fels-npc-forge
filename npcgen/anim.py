@@ -527,6 +527,15 @@ def view_prompt(anim, direction, style, key, freeform=False, ready=None):
     return {"positive": f"{text}, {_tail(style, key, freeform)}", "negative": prompts._edit_negative(style)}
 
 
+def _other_weapon(npc, direction, armed):
+    """Whether a saved ready view holds another weapon than the one asked for now (`armed`, from arm): a stance drawn with
+    a sword is not reused for a bow. A view that does not say what it holds is kept."""
+    if not armed:
+        return False
+    meta = npc.get("assets", {}).get("animation_views", {}).get(direction) or {}
+    return "weapon" in meta and (meta["weapon"], meta.get("weapon_word")) != tuple(armed[:2])
+
+
 def weapon_ready(anim, weapon, noun):
     """How a ready stance holds the weapon: 'the sword drawn and held ready ...'."""
     return anim["weapons"][weapon]["ready"].replace("{noun}", noun or "")
@@ -858,13 +867,14 @@ class Animator:
             size = battle_size(size)
         front = self.front_reference(job, size)
         redraw = direction in (redraw_views(job) or ())
-        if self.view_exists(npc, direction) and not (job.options.get("reroll") or job.cache.get("sprite_regenerated") or redraw):
+        armed = arm(data["animations"], npc, job.options["animations"].get("weapon")) if ready else None
+        if self.view_exists(npc, direction) and not (job.options.get("reroll") or job.cache.get("sprite_regenerated") or redraw
+                                                     or _other_weapon(npc, direction, armed)):
             self._view_reference(job, direction)
             return
         seed = _redraw_seed(job, seed, redraw)
         style = data["styles"][npc["style"]]
         key = front["key"] or prompts.pick_key(npc, style)
-        armed = arm(data["animations"], npc, job.options["animations"].get("weapon")) if ready else None
         pr = view_prompt(data["animations"], direction, style, key, npc.get("freeform", False),
                          weapon_ready(data["animations"], *armed[:2]) if armed else None)
         side = direction[len(READY):]

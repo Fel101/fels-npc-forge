@@ -410,6 +410,22 @@ def test_the_battle_idle_stands_in_its_ready_views(world, data):
     assert abs(height(still) - anim.BATTLE_FIGURE_H) <= 2 and idle["experimental"] is False     # down and right passed (2026-12-10)
 
 
+def test_a_ready_view_is_drawn_again_for_another_weapon_and_kept_for_the_same(world, data):
+    """A battle idle asked for with a bow after a sword's stance draws the stance again; the same weapon reuses it."""
+    lib, npc_id, job = world
+    fake = FakeComfy()
+    animator = anim.Animator(fake, lib, copy.deepcopy(config.DEFAULTS))
+    for view in (anim.FRONT_RELAXED, "right", anim.READY + "down"):
+        animator.make_view(job(), lib.get(npc_id), data, view, 9)
+    drawn = len(fake.graphs)
+    animator.make_view(job(), lib.get(npc_id), data, anim.READY + "down", 9)
+    assert len(fake.graphs) == drawn                                        # the sword again: kept
+    animator.make_view(job(weapon="bow"), lib.get(npc_id), data, anim.READY + "down", 9)
+    assert len(fake.graphs) == drawn + 1 and "arrow nocked" in graph_prompt(fake.graphs[-1])
+    view = lib.get(npc_id)["assets"]["animation_views"]["ready_down"]
+    assert (view["weapon"], view["weapon_guessed"]) == ("bow", False)
+    assert not anim._other_weapon({"assets": {"animation_views": {"ready_down": {}}}}, "ready_down", ("bow", "bow", False))
+
 def test_a_direction_that_passed_is_no_longer_experimental(world, data):
     lib, npc_id, job = world
     passed = copy.deepcopy(data)

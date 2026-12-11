@@ -476,7 +476,9 @@ def _busts_part(kit):
         if lacking:
             kit.missing.append(f"No {_join(lacking)} picture for a dialog face: make {'it' if len(lacking) == 1 else 'them'} "
                                f"in the Expressions panel")
-        wanted = [e for e in wanted if e in faces] or None
+        wanted = [e for e in wanted if e in faces]
+        if not wanted:                                   # none of the faces asked for yet: not every face instead
+            return
     rpg = kit.profile["target"] == "rpgmaker"
     options = {"size": spec["size"], "mirror": spec["mirror"] and not rpg, "head_widths": spec["head_widths"],
                "expressions": wanted, "name": kit.stem, "res_path": f"{kit.res}/busts"}
@@ -520,7 +522,13 @@ def _icons_part(kit, store, items):
         files = export.build_icons(kit.lib, store, items, {**options, **look})
         return {"files": files}, [d for n, d in files.items() if n.endswith("_icon.png")]
 
-    files = kit.limited(make)["files"]
+    try:
+        files = kit.limited(make)["files"]
+    except ValueError as error:
+        if not str(error).startswith("No icon could be made"):
+            raise
+        kit.missing.append(str(error))                   # no picked item has a picture to cut an icon from: the other
+        return                                           # parts are kept
     record = json.loads(files[f"{stem}.json"])
     for slug, why in record["skipped"].items():
         kit.missing.append(f"No {slug} icon: {why}")

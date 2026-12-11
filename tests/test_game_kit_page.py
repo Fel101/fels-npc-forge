@@ -77,3 +77,37 @@ def test_the_card_the_editor_and_the_look_agree_with_the_server():
     checked = subprocess.run(["node", "--input-type=module", "-e", HELPERS], capture_output=True, text=True, timeout=60,
                              env={**os.environ, "VIEW": (WEB / "game-kit-view.js").as_uri()})
     assert checked.returncode == 0, checked.stderr[-2000:]
+
+
+ITEMS_AGAIN = r"""
+import assert from 'node:assert/strict';
+globalThis.document = { createElement: () => ({}) };
+globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+const asked = [];
+globalThis.fetch = async path => {
+  asked.push(path);
+  const body = path === '/api/items' ? [{ id: 'sword-1', has: { hero: true } }]
+    : path === '/api/game-profiles' ? { profiles: [], targets: {} } : { palettes: [] };
+  return { ok: true, json: async () => body };
+};
+const kit = await import(process.env.VIEW);
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+let shown = 0;
+const view = kit.createGameKit({ rerender: () => { shown += 1; } });
+view.ensure(); await settle();
+view.ensure(); await settle();
+assert.deepEqual(asked, ['/api/game-profiles', '/api/palettes', '/api/items']);     // read once while nothing changes
+view.itemsChanged(); view.ensure(); await settle();
+assert.deepEqual(asked.slice(3), ['/api/items']);                                    // after an item changed: the items alone
+assert.equal(shown, 2);
+"""
+
+
+def test_the_card_reads_the_items_again_after_an_item_changed():
+    """An item made after the card first loaded can be picked for an icon (app.js calls itemsChanged when an item job is done
+    and on the Items tab)."""
+    checked = subprocess.run(["node", "--input-type=module", "-e", ITEMS_AGAIN], capture_output=True, text=True, timeout=60,
+                             env={**os.environ, "VIEW": (WEB / "game-kit-view.js").as_uri()})
+    assert checked.returncode == 0, checked.stderr[-2000:]
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "if (job.status === 'done') gameKit.itemsChanged();" in app and "itemController.renderItems(); gameKit.itemsChanged();" in app
