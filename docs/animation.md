@@ -58,17 +58,35 @@ front and back views use the sprite alone. Re-test if you change the style or th
 
 1. Uses the character's full-body sprite as the front view.
 2. Generates a canonical side view and back view from it (once; reused). The idle loop and the head-stability measure use them.
+   For the idle it also draws a **front view with the arms at the sides** (`front_relaxed`), because a game character
+   standing still should not hold its arms out. The A-pose sprite stays the reference for the walk (its puppets and
+   scoring), the rig and 3D. For the battle idle it draws a **ready stance** in each direction (`ready_down`,
+   `ready_right`, `ready_up`), from the relaxed view of that direction and the sprite.
 3. **Walk:** draws a puppet of each pose (`npcgen/pose.py`) in the character's own colours, and has the model repaint it as the
    character (round 2). Other generated clips (`run`) still use a pose phrase and the round-1 references.
+   **Battle poses** (attack, hurt, cast, fall, guard) use a phrase per frame too, worded for where the character is seen
+   from, on a square picture, from the relaxed view of their direction (the relaxed front, or the side or back view) and
+   the sprite. See [Battle poses](#battle-poses-2026-12-09).
 4. Cuts out the backdrop, scales every frame to one figure height (correcting up to x1.6, because generated frames can
    differ in size by 25%), and anchors the feet on one baseline and the torso on one centre line. A walk then gets its
-   up-and-down back (see round 2).
+   up-and-down back (see round 2). Battle poses instead stand smaller on the canvas (330 of 512 px, recorded as the
+   clip's `figure_h`) with one scale for each direction, so a raised weapon or a fall keeps its size.
 5. Writes a report and flags directions whose legs barely move, whose head changes shape, whose frames missed their pose, or
-   whose feet never come together and apart.
+   whose feet never come together and apart. For battle poses it flags frames cut off by the edge of their drawing or by
+   the canvas, and neighbouring frames that repeat one pose (`frame_overlap`).
 6. On export, downscales and (for small pixel-art frames) snaps to **one palette shared by the whole clip**. Snapping each
    frame to its own palette gave frames that differed by a shade or two, which shimmers when played.
 
 `left` is a mirror of `right` by default (halving the cost), like most 4-direction sprite sheets.
+
+**The small body** (`"body": "small"` in the animation request, `--small-body` on the command line, `small_walk` on the MCP
+server) is a second body for field sprites of 32 px or less, where the normal body's head is about 3 px tall. Its front
+(`small_down`) is the portrait redrawn with a big head, about 2.5 heads tall; its side and back views (`small_right`,
+`small_up`) are drawn from that front with the normal views' words. Its walk is always worded, never drawn from a puppet,
+because the puppet stands in the normal body's proportions, and every frame says to keep the proportions. It makes the
+walk, the run and the idle, stored beside the normal body's as `small_walk`, `small_run` and `small_idle` (export
+`--clip small_walk`), so a character keeps both. It needs the portrait, not the sprite, and a new portrait dates it; a new
+sprite does not. See [The small body](#the-small-body-2026-12-10).
 
 ## Round 2: a walk that did not walk, and a breath that bounced
 
@@ -612,6 +630,99 @@ be. Drawn as Forge draws it now, Osric's step was refused in 8 of 14 (step 9, th
 re-roll draws a new step. Brenna walked in all 14; her run 8 refusal came with the side view's head, from a tunic
 drawn down to mid-thigh as her side view in that run has it.
 
+## Battle poses (2026-12-09)
+
+The battle clips (`battle_idle`, `attack`, `hurt`, `cast`, `death`, `guard`) are four poses each, drawn one frame at a
+time like the AI walk, for side-view battles (`left`, `right`), rear-view battles (`up`, the character from behind) and
+a character facing the player (`down`). They are experimental for each direction until judged on six characters; the
+clip lists the directions still unjudged in `experimental_directions`.
+
+**How they are worded.** Each frame says where the character is seen from first ("from directly behind, back view,
+facing away from the camera") and then the pose. Poses written for walking ("reeling from a blow away from the camera")
+read badly from behind, so battle poses use the direction's `facing` phrase, `{ahead}` ("toward the camera", "away
+from the camera", "forward") for the way the character moves, and `{toward}` for where it aims. `{toward}` is `{ahead}`
+from the front or behind, and "toward the right edge of the picture" (or the left) from the side: "the arms thrust
+forward" turned side views round to face the camera. The attack has one set of four poses for each weapon (`unarmed`,
+`blade`, `two_handed`, `staff`, `bow`), and every battle frame names the weapon by the appearance's own word ("still
+holding the longsword"). The cast says magic only on the release frame: Qwen-Image-Edit 2511 runs with its four-step
+Lightning LoRA, without guidance, so a negative prompt does nothing, and "casting a spell" on every frame drew a glow on
+every frame. Its light stays at the hands: "a burst of light leaving the hands toward the right edge" ran into the edge
+of the picture on all six side views, on both engines. The guard never says "guard" or "shield": "the guard still up"
+drew a shield on four of six characters who carry none. The fall's first frame is still standing (`upright`); seen from
+the front or behind, its one-knee frame says "kneeling on one knee" ("dropped down onto one knee, the back straight"
+drew three of six fronts standing, on both engines) and its last frame lies sideways across the picture.
+
+**What they are drawn from.** In a two-character pilot (Kael, Maren), frames drawn from the A-pose sprite alone drifted
+back to the A-pose seen from the front or behind: a ready stance with the arms out to the picture's edge, a fall whose
+last frame stood up, a guard from behind that never moved. Side frames, drawn from the relaxed side view, held their
+poses. So battle frames are drawn from the relaxed view of their direction (`battle_refs`: the relaxed front for `down`,
+the side or back view for the others) and then the sprite. The side and back views often lose what the sprite holds
+(Kael's sword and buckler, Garran's sword), and the ready stance drawn from them came out empty-handed until the
+weapon was named.
+
+**Their size.** 34 of the pilot's 120 frames ran off the side of the walk's 2:3 picture (a swung sword, a staff, a
+fall), so battle frames are drawn square with the same area. On the 512 px canvas the figure stands 330 px tall
+(`figure_h`), with one scale for each direction taken from its standing frames, so a raised sword is not shrunk and a
+fall is not blown up. The edit model zooms in on a kneeling figure, though: on six characters the fall's one-knee frame
+came out 0.78 to 0.97 of the standing height and its both-knees frame 0.69 to 0.99 (a body is about 0.72 and 0.6), so
+the character grew as it fell. A clip can hold a frame to a share of the standing height (`most`); the fall holds its
+kneeling frames to 0.8 and 0.7. Exported for a game, a battle frame needs more width than a walk frame: at a 16-bit
+game's figure height of 72 px, 26 of 36 clips ran past a 64 px wide frame (the fall most, up to 6%), and a 96x96 frame held 8 of
+9 of the widest.
+
+**The ground shadow.** Qwen-Image-Edit 2511 draws a flat, darker patch of the backdrop's colour under a kneeling or
+fallen figure (49 of the first 96 battle frames), and its hard pixel-art edge kept it past the shadow rule the sprites
+use, which follows a shadow that fades in. Battle frames also take out regions of exactly the backdrop's colour, darker,
+touching the backdrop and at least 0.12% of the picture (`flat_shadows`): on those 96 frames it took the shadows and
+nothing else.
+
+**What the report checks.** Frames whose drawing touches its edge (`cut_off`), frames that fall outside the canvas, and
+neighbouring frames that repeat one pose: their silhouettes overlap more than 0.82 (`frame_overlap`) and their colours
+change less than 0.11 (`frame_change`, the mean RGB difference over both figures). The outline alone misfired: a cast
+seen from the front thrusts its arms toward the camera, so its release and its lowering overlapped 0.87 to 0.94 though
+the eye sees two poses (their colours change 0.117 to 0.150); the one pair the eye took for a repeat, Kael's fall from
+the side, overlapped 0.84 and changed 0.106. The threshold rests on that one pair, measured before the fall's kneeling
+frames were held to a body's height; held, the two frames differ in size and are no longer flagged. A guard's held
+frames (`holds`) are not counted.
+
+## The small body (2026-12-10)
+
+At 16x24, a field sprite's size in many 16-bit games, the normal body's head is about 3 px tall, and in a 42-colour game
+palette its front and back came out as a dark figure with no face (pixel game kit, step 1). The small body is the
+character redrawn with a big head, about 2.5 heads tall, from the portrait. Measured on six characters (five 16-bit ones
+and a painted one), each made with `--small-body --animations walk idle` at Standard, seed 11, and judged at 16x24 in that
+palette, shown at 4x and 5x. The views and the idle were drawn by Qwen-Image-Edit 2511; the walk was drawn twice, once
+entirely by Qwen-Image-Edit 2511 and once by SenseNova U1.6 Edit (the walk engine "auto" picks on a big enough card):
+
+| | From behind | Side | Front |
+| --- | --- | --- | --- |
+| Walk, Qwen-Image-Edit 2511 | **5 of 6** | 3 of 6 | **5 of 6** |
+| Walk, SenseNova U1.6 Edit | 1 of 6 | **6 of 6** | 3 of 6 |
+| Idle, Qwen-Image-Edit 2511 | **6 of 6** | **6 of 6** | **6 of 6** |
+
+Each engine failed where the other read, so on "auto" the small walk's side is drawn by the walk engine and its front and
+back by the edit model; a walk engine named in the request (`walk_model`, `--walk-model`) draws every direction. On a card
+too small for SenseNova, the edit model draws the side too.
+
+- **The views kept the proportions** in all 18 drawings: front, side and back, each with a face, hair and colours that
+  still show at 16x24. No back view showed the front of the costume.
+- **Each character stayed itself** across its walk: the head's shape held 0.95 to 1.00 between frames with either engine.
+- **Qwen's side walks: three slid.** Kael's, Garran's and Orin's feet stayed apart in every frame (stride contrast 1.08 to
+  1.13, flagged), though the passing step was drawn again twice for each; Maren's, Hollis's and Sefa's came together
+  (1.45 to 1.76). Garran's kept a few pixels of the backdrop under the feet, which show at 16x24 as purple specks.
+  **SenseNova's** all came together (1.98 to 2.56), with none of the specks: at 16x24 the stride and the passing step
+  alternate for every character. This is what SenseNova did for the normal body's walk too (2026-12-03).
+- **From behind, Qwen's walk showed its front once:** Garran's back frames carry the emblem from his chest, though his
+  back view does not. **SenseNova's showed it five times:** the head turned away but the body kept the front of the
+  costume (Kael's buckles, Maren's pouches, Hollis's apron, Sefa's chest straps, Garran's emblem); only Orin's was a back.
+  The back frames are drawn from the front picture alone (`reference_strategy`), as the normal walk's are.
+- **From the front, legs that barely move** were flagged once for Qwen (Kael's, 0.10) and three times for SenseNova (Kael's,
+  Sefa's and Garran's, 0.09 to 0.11).
+
+The pictures and the sheets are in the measuring folder (`kit-step7`), not in the repository. The clips' `passed` lists
+(`small_body.passed` in `data/animations.json`) record the directions that read on "auto": the walk and the idle in every
+direction.
+
 ## Not yet verified
 
 - The cut-out walk in the styles the seven characters above don't cover, such as anime, comic ink, watercolor and manga.
@@ -636,7 +747,14 @@ drawn down to mid-thigh as her side view in that run has it.
   hurt and death/fall failed their intended motion. Other characters, directions and styles remain unverified.
   See [gpu-validation.md](gpu-validation.md).
 - Idle is procedural (a breathing loop from the still), not generated. Checked on a real character (the head rises 5 px in 441 and
-  the feet never move) but not judged in motion.
+  the feet never move) but not judged in motion. Its front is made from the relaxed front view; an idle made before that view
+  existed keeps the sprite's A-pose until it is made again (the clip's `front` says which: `relaxed` or `sprite`).
+- The relaxed front view, measured 2026-12-09 on six characters at Standard (five 16-bit, one painted): the arms came down
+  on all five that held them out, with both Qwen-Image-Edit 2511 and SenseNova U1.6 Edit. Its wording keeps what the
+  sprite holds: "still holding exactly what they hold in the first image and nothing else". SenseNova kept every staff,
+  sword, shield, bow and tankard; Qwen dropped the tankard. Two other wordings failed: "holding anything they carry"
+  dropped the props (all of them on Qwen), and a list of examples ("a staff stays in one hand, a shield on the
+  forearm...") made both models hand a spear, a sword and a shield to everyone, the innkeeper included.
 - The post-apocalypse and cyberpunk settings, and the fantasy and sci-fi tables' new entries: rolled and validated by the
   automated tests (outfits for every gender, no duplicate ids, over 200 seeds each), but no character from either has been
   drawn through the real pipeline yet.

@@ -33,6 +33,12 @@ assert.deepEqual(walk.animationRequest(anim, ['walk', 'walk_cutout'], defs), { c
   mirror_left: true, gait: 'old', clip_frames: { walk_cutout: 16 } });
 // the AI walk alone is asked for as before
 assert.deepEqual(walk.animationRequest(anim, ['walk'], defs), { clips: ['walk'], dirs: anim.dirs, frames: 4, candidates: 2, mirror_left: true });
+// the small body: ticked, and asked only for clips it makes (the server's small_body.clips); otherwise the normal body
+const smallClips = ['walk', 'run', 'idle'], small = { ...anim, body: 'small' };
+assert.equal(walk.animationRequest(small, ['walk', 'idle'], defs, smallClips).body, 'small');
+assert.equal(walk.animationRequest(small, ['walk', 'walk_cutout'], defs, smallClips).body, undefined);
+assert.equal(walk.animationRequest(small, ['walk'], defs).body, undefined);                 // an older server lists none
+assert.equal(walk.animationRequest(anim, ['walk'], defs, smallClips).body, undefined);
 // a gait or count this server does not offer (a recipe saved by another version) falls back to the clip's defaults
 assert.deepEqual(walk.walkChoice({ gait: 'run', cutout_frames: 20 }, defs[1]), { gait: 'normal', frames: 24 });
 assert.deepEqual(walk.walkChoice({ gait: 'brisk', cutout_frames: '32' }, defs[1]), { gait: 'brisk', frames: 32 });

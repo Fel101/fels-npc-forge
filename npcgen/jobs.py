@@ -19,7 +19,7 @@ from PIL import Image
 
 from . import best3d, bodymaker, check3d, cleanup3d, creatures, creaturemaker, engines, eyes, eyesoft, glassesoff, gpu, hairmask, hands3d, head3d, headdetail, headgraft, import3d, itemmaker, items, living, morphology, posekeys, prompts, rig3d, roll, scene_background, scene_voice, three_d
 from . import atomic, licences, media
-from .anim import Animator, generated_directions
+from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal, refs_for, small_body, views_for
 from .voice import steps as voice_steps
 from .comfy import Cancelled, ComfyError
 from .keying import grey_png, remove_background
@@ -482,8 +482,10 @@ class Jobs:
     def submit(self, npc, assets, options):
         if assets.get("best_3d"):                          # the chain ticked for this character (npcgen/best3d.py)
             assets, options = best3d.expand(npc, assets, options)
-        body_plan = morphology.resolve(npc, roll.load_data())
-        reason = morphology.unsupported_reason(body_plan, assets) or bodymaker.refuses(npc, assets)
+        data = roll.load_data()
+        body_plan = morphology.resolve(npc, data)
+        reason = morphology.unsupported_reason(body_plan, assets) or bodymaker.refuses(npc, assets) or \
+            (keep_refusal(npc, assets["animations"], data) if assets.get("animations") else None)
         if reason:
             raise ValueError(reason)
         steps = self.plan(npc, assets, options)
@@ -691,6 +693,7 @@ class Jobs:
         steps = []
         exprs = list(assets.get("expressions") or [])
         anim, sheet = assets.get("animations"), assets.get("sheet")
+        small = bool(anim) and anim.get("body") == "small"   # the small-sprite body: drawn from the portrait, not the sprite
         options = options or {}
         have = npc.get("assets", {})
         imported = assets.get("import_3d")                 # a model made elsewhere: {model_file, clean, detail, textured, ...}
@@ -741,12 +744,14 @@ class Jobs:
             steps.append(step("import_3d", None, "Import the 3D model"))
         if assets.get("body_3d"):                      # a designed body (npcgen/bodymaker.py): built, rigged and animated in this one step
             steps.append(step("body_3d", None, "Build the designed body, rig it and add its animations"))
-        if assets.get("portrait") or ((exprs or assets.get("living")) and "portrait" not in have) or head_needs_portrait:
+        small_needs_portrait = small and "portrait" not in have
+        if assets.get("portrait") or ((exprs or assets.get("living")) and "portrait" not in have) or head_needs_portrait or small_needs_portrait:
             steps.append(step("portrait", None, "Portrait" if assets.get("portrait") else "Portrait (needed for the detailed head)"
-                              if head_needs_portrait and not (exprs or assets.get("living")) else "Portrait (needed for expressions)"))
-        if (assets.get("sprite") or ((anim or sheet) and ("sprite" not in have or have["sprite"].get("stale"))) or model_3d_needs_sprite
-                or paint_needs_sprite):
-            needed_for = "animation" if anim else "the model sheet" if sheet else "the 3D model"
+                              if head_needs_portrait and not (exprs or assets.get("living")) else "Portrait (needed for expressions)"
+                              if exprs or assets.get("living") else "Portrait (needed for the small body)"))
+        if (assets.get("sprite") or (((anim and not small) or sheet) and ("sprite" not in have or have["sprite"].get("stale")))
+                or model_3d_needs_sprite or paint_needs_sprite):
+            needed_for = "animation" if anim and not small else "the model sheet" if sheet else "the 3D model"
             steps.append(step("sprite", None, "Full-body sprite" if assets.get("sprite") else f"Full-body sprite (needed for {needed_for})"))
         sheet_views = set(sheet.get("views", ())) if sheet else set()
         if model_views:
@@ -799,17 +804,24 @@ class Jobs:
             generated = generated_directions(anim["dirs"], anim["mirror_left"])
             rigged = {clip: anim.get("clip_dirs", {}).get(clip) or ["right"] for clip in anim["clips"] if anim["kinds"][clip] == "rigged"}
             views = generated + [d for dirs in rigged.values() for d in dirs if d not in generated]   # a cut-out walk is drawn facing right
+            body = ", small body" if small else ""
+            if small:                                 # its own front, drawn from the portrait; its side and back views from that
+                steps.append(step("view", SMALL + "down", "Small body: front, drawn from the portrait"))
+            if anim.get("front_relaxed"):             # the idle's front stands with its arms at the sides, not in the sprite's A-pose
+                steps.append(step("view", FRONT_RELAXED, "Reference view: front, arms at the sides"))
             for d in views:
-                if d != "down":                       # 'down' is the sprite itself
-                    steps.append(step("view", d, f"Reference view: {d}"))
+                if d != "down":                       # 'down' is the sprite itself (the small body's front, above)
+                    steps.append(step("view", SMALL + d, f"Small body: {d} view") if small else step("view", d, f"Reference view: {d}"))
+            for v in anim.get("ready_views", []):     # the battle idle's stance, one drawing per direction, drawn from the views above
+                steps.append(step("view", v, f"Reference view: {v[len(READY):]}, ready to fight"))
             for clip in anim["clips"]:
                 if anim["kinds"][clip] == "generated":
-                    steps.extend(step("anim", f"{clip}:{d}", f"{clip.capitalize()}: {d}") for d in generated)
+                    steps.extend(step("anim", f"{clip}:{d}", f"{clip.capitalize()}{body}: {d}") for d in generated)
                 elif clip in rigged:                  # one drawing in mid-step, cut into pieces and moved in the assemble step
                     steps.extend(step("anim", f"{clip}:{d}", f"Cut-out walk: the step drawing ({d})") for d in rigged[clip])
                     steps.append(step("assemble", clip, "Cut-out walk: find the joints and pieces, draw the walk"))
                     continue
-                steps.append(step("assemble", clip, f"Assemble {clip}"))
+                steps.append(step("assemble", clip, f"Assemble {clip}{body}"))
         voice = assets.get("voice")
         if voice:                                     # see npcgen/voice/steps.py
             if voice.get("lab_create"):
@@ -1162,7 +1174,8 @@ class Jobs:
             w, h = quality["portrait"]
             photo_meta = npc.get("assets", {}).get("source_photo")
             if photo_meta:
-                pr = prompts.portrait_from_photo(npc, style, setting, key if transparent else None)
+                pr = prompts.portrait_from_photo(npc, style, setting, key if transparent else None,
+                                                framing=opt.get("portrait_framing") or "bust")
                 photo_name = self._reference_photo(job, photo_meta)
                 png, used = engines.edit(comfy, opt.get("edit_model"), photo_name, pr["positive"], seed, quality["steps"],
                                          cfg["edit_cfg"], size=(w, h), negative=pr["negative"], cancel=job.cancel)
@@ -1180,6 +1193,7 @@ class Jobs:
                                    quality=opt["quality"], style_id=npc["style"], extra=engine)
             job.ref = None
             if replaced:                                  # (a reroll saved beside the portrait changes nothing made from it)
+                job.cache["portrait_regenerated"] = True  # the small body is drawn from it: redrawn in this job too
                 self._mark_derived_stale(job.npc_id)
             return
 
@@ -1592,15 +1606,36 @@ class Jobs:
                 return gone and (gone.get("error") or gone.get("reason") or "it did not finish")
 
             if kind == "view":
+                if step["key"].startswith(READY):          # a ready view is drawn from the relaxed view of its direction
+                    side = step["key"][len(READY):]
+                    why = not_made("view", views_for(data["animations"]["battle_refs"][side], side))
+                    if why:
+                        raise StepSkipped(f"its reference view was not made: {why}")
+                if step["key"] == SMALL + "down":           # the small body's front is drawn from the portrait
+                    why = not_made("portrait", {None})
+                    if why:
+                        raise StepSkipped(f"no portrait was made: {why}")
+                elif step["key"].startswith(SMALL):         # and its side and back views from that front
+                    why = not_made("view", {SMALL + "down"})
+                    if why:
+                        raise StepSkipped(f"the small body's front was not made: {why}")
                 self.animator.make_view(job, npc, data, step["key"], seed)
             elif kind == "anim":
                 clip_id, direction = step["key"].split(":")
-                why = not_made("view", {direction})
+                needs = views_for(refs_for(data["animations"], data["animations"]["clips"][clip_id], direction), direction) | {direction}
+                if small_body(job):                        # the small body's own views, and its front, which every frame is drawn from
+                    needs = {SMALL + ("down" if v == FRONT_RELAXED else v) for v in needs} | {SMALL + "down"}
+                why = not_made("view", needs)
                 if why:                                    # each frame is drawn from that view
                     raise StepSkipped(f"no {direction} reference view was made: {why}")
                 self.animator.make_direction(job, step, npc, data, clip_id, direction, seed)
             else:
+                clip = data["animations"]["clips"].get(step["key"], {})
                 views = {s.get("key") for s in job.steps if s.get("kind") == "view"}
+                ready = {v for v in views if v.startswith(READY)}
+                views = ready if clip.get("stance") else views - ready     # the battle idle is made from its ready views alone
+                if not (clip.get("relaxed_front") or clip.get("battle")):
+                    views.discard(FRONT_RELAXED)           # only the idle and the battle poses are made from it: a walk does not wait
                 directions = {s.get("key") for s in job.steps if s.get("kind") == "anim" and s["key"].startswith(step["key"] + ":")}
                 why = not_made("view", views) or not_made("anim", directions)
                 if why:                                    # a direction is missing: nothing whole to assemble
@@ -1740,13 +1775,16 @@ class Jobs:
         lib.update(npc_id, apply)
 
     def _mark_animations_stale(self, npc_id):
-        """A new sprite means the reference views, animation frames and model sheet made from the old one no longer match."""
+        """A new sprite means the reference views, animation frames and model sheet made from the old one no longer match. The
+        small body is drawn from the portrait, so it still does."""
         def apply(npc):
             a = npc.get("assets", {})
-            for view in a.get("animation_views", {}).values():
-                view["stale"] = True
-            for clip in a.get("animations", {}).values():
-                clip["stale"] = True
+            for name, view in a.get("animation_views", {}).items():
+                if not name.startswith(SMALL):
+                    view["stale"] = True
+            for clip_id, clip in a.get("animations", {}).items():
+                if not clip_id.startswith(SMALL):
+                    clip["stale"] = True
             if "sheet" in a:
                 a["sheet"]["stale"] = True
                 for view in a["sheet"].get("views", {}).values():
@@ -1771,4 +1809,10 @@ class Jobs:
                 a["living"]["stale"] = True
             if "head_3d" in a:
                 a["head_3d"]["stale"] = True
+            for name, view in a.get("animation_views", {}).items():   # the small body is drawn from the portrait
+                if name.startswith(SMALL):
+                    view["stale"] = True
+            for clip_id, clip in a.get("animations", {}).items():
+                if clip_id.startswith(SMALL):
+                    clip["stale"] = True
         self.lib.update(npc_id, apply)

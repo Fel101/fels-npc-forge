@@ -612,11 +612,15 @@ class Library:
                     assets["sheet"]["stale"] = True
                     for view in assets["sheet"].get("views", {}).values():
                         view["stale"] = True
+                for collection in ("animation_views", "animations"):      # the small body is drawn from the portrait
+                    for name, meta in assets.get(collection, {}).items():
+                        if name.startswith("small_"):
+                            meta["stale"] = True
             elif group == "sprite":
-                for meta in assets.get("animation_views", {}).values():
-                    meta["stale"] = True
-                for meta in assets.get("animations", {}).values():
-                    meta["stale"] = True
+                for collection in ("animation_views", "animations"):      # all but the small body, drawn from the portrait
+                    for name, meta in assets.get(collection, {}).items():
+                        if not name.startswith("small_"):
+                            meta["stale"] = True
                 if "sheet" in assets:
                     assets["sheet"]["stale"] = True
                     for view in assets["sheet"].get("views", {}).values():

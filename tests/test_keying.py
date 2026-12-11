@@ -124,3 +124,18 @@ def test_a_grey_backdrop_is_left_alone_with_a_reason():
     original = png(im)
     out, info = remove_background(original)
     assert not info["keyed"] and "reason" in info and out == original
+
+
+def test_a_flat_ground_shadow_goes_from_a_battle_frame_only():
+    """The hard-edged ground shadow the edit models draw under a kneeling or fallen figure: kept by the sprites' rule, taken
+    out with flat_shadows (battle frames). The figure stays, and so does a patch of the shadow's colour on it."""
+    im = figure()
+    d = ImageDraw.Draw(im)
+    dark = tuple(int(c * 0.6) for c in MAGENTA)
+    d.ellipse([40, 290, 200, 330], fill=dark)                         # under the feet
+    d.rectangle([80, 40, 160, 300], fill=(20, 120, 60))               # the body in front of it
+    d.rectangle([100, 120, 140, 160], fill=dark)                      # a dark patch on the body, away from the backdrop
+    sprite = load(remove_background(png(im), hard_edges=True, trim=False)[0])
+    battle = load(remove_background(png(im), hard_edges=True, trim=False, flat_shadows=True)[0])
+    assert sprite[320, 60, 3] == 255 and battle[320, 60, 3] == 0
+    assert battle[200, 120, 3] == 255 and battle[140, 120, 3] == 255 and battle[100, 60, 3] == 255

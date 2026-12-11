@@ -64,9 +64,24 @@ def clean_animations(raw, data):
     """Validate an animation request and add what the job planner needs (the kind of each clip)."""
     raw = _object(raw, "animations")
     spec = data["animations"]
-    clips = _unique_known(_list(raw.get("clips"), "clips"), spec["clips"])
+    names = _list(raw.get("clips"), "clips")
+    small_names = [c for c in names if isinstance(c, str) and c.startswith(animation.SMALL)]
+    if small_names:                                      # the small body's clips by their stored names ('small_walk'), as a regenerate asks
+        if len(small_names) != len(names) or raw.get("body") not in (None, "small"):
+            raise ValueError("One body per request: ask for the small body's clips ('small_walk') or the normal body's ('walk'), not both")
+        names, body = [c[len(animation.SMALL):] for c in names], "small"
+    else:
+        body = raw.get("body") or "normal"
+    if body not in ("normal", "small"):
+        raise ValueError(f"Unknown body {body!r}: normal, or small (a big head, about 2.5 heads tall, for field sprites of 32 px or less)")
+    clips = _unique_known(names, spec["clips"])
     if not clips:
         raise ValueError("Pick at least one animation clip")
+    if body == "small":
+        others = [c for c in clips if c not in spec["small_body"]["clips"]]
+        if others:
+            raise ValueError(f"The small body is for field sprites: it makes {', '.join(spec['small_body']['clips'])}, not "
+                             f"{', '.join(others)}. Make those with the normal body")
     sided = [c for c in clips if spec["clips"][c].get("views") == ["side"]]       # the cut-out walk: left and right only
     requested = raw.get("dirs")
     if requested is None:
@@ -125,12 +140,48 @@ def clean_animations(raw, data):
                 raise ValueError(f"'{clip_id}' has no {frames}-frame version (available: {', '.join(map(str, animation.frame_counts(clip)))})")
             continue
         if clip["kind"] == "generated":
-            for group in {spec["directions"][d]["group"] for d in generated}:
-                if str(frames) not in clip["poses"].get(group, {}):
-                    have = sorted(clip["poses"].get(group, {}), key=int)
-                    raise ValueError(f"'{clip_id}' has no {frames}-frame version for {group} views (available: {', '.join(have) or 'none'})")
+            for d in generated:
+                for weapon in clip.get("weapon_poses") or [None]:            # the attack is worded per weapon: every one must have it
+                    have = animation.pose_table(spec, clip, d, weapon)
+                    if str(frames) not in have:
+                        raise ValueError(f"'{clip_id}' has no {frames}-frame version for {spec['directions'][d]['group']} views "
+                                         f"(available: {', '.join(sorted(have, key=int)) or 'none'})")
+    weapons = [w for w in spec.get("weapons", {}) if not w.startswith("_")]
+    weapon = raw.get("weapon") or "auto"
+    if weapon != "auto" and weapon not in weapons:
+        raise ValueError(f"Unknown weapon {weapon!r}: auto (from the character's appearance), {', '.join(weapons)}")
+    if any(spec["clips"][c].get("battle") for c in clips):              # every battle pose names the weapon
+        out["weapon"] = weapon
+    if any(spec["clips"][c].get("stance") for c in clips):              # the battle idle stands in a drawn ready stance
+        out["ready_views"] = [animation.READY + d for d in generated]
+    relaxed = any(spec["clips"][c].get("relaxed_front") or (spec["clips"][c].get("battle") and "relaxed" in spec["battle_refs"]["down"])
+                  for c in clips)                                       # the idle's front, and the battle poses' front reference
+    if body == "small":                                                 # its own front stands relaxed: no relaxed view to draw
+        out["body"], relaxed = "small", False
+    if raw.get("redraw") is not None:
+        out["redraw"] = _redraw(raw["redraw"], body, generated, "down" in generated and relaxed, out)
     return {"clips": clips, "dirs": dirs, "frames": frames, "candidates": candidates, "mirror_left": mirror,
-            "kinds": {c: spec["clips"][c]["kind"] for c in clips}, **out}
+            "kinds": {c: spec["clips"][c]["kind"] for c in clips}, "front_relaxed": "down" in generated and relaxed, **out}
+
+
+def _redraw(raw, body, generated, relaxed, out):
+    """The reference views to draw again even though they exist (an animation request's 'redraw'): each must be one this request
+    draws, as the job planner lists them. The small body's are 'small_<direction>' (or the direction alone)."""
+    small = body == "small"
+    rigged = [d for dirs in out.get("clip_dirs", {}).values() for d in dirs if d not in generated]
+    drawn = ([animation.SMALL + "down"] if small else []) + ([animation.FRONT_RELAXED] if relaxed else []) + \
+        [(animation.SMALL + d if small else d) for d in generated + rigged if d != "down"] + out.get("ready_views", [])
+    views = []
+    for name in _list(raw, "redraw"):
+        if not isinstance(name, str):
+            raise ValueError("redraw is a list of view names")
+        view = animation.SMALL + name if small and not name.startswith(animation.SMALL) else name
+        if view not in drawn:
+            hint = (": the front is the sprite itself (make the sprite again, or redraw front_relaxed, the front with the arms at "
+                    "the sides)" if view == "down" else "")
+            raise ValueError(f"redraw: {name!r} is not a view this request draws{hint} (it draws: {', '.join(drawn) or 'none'})")
+        views.append(view)
+    return list(dict.fromkeys(views))
 
 
 def clean_sheet(raw, data):

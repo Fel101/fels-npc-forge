@@ -414,12 +414,15 @@ def sprite(npc, style, setting=None, key="magenta", view="front"):
             ", ".join(p for p in ("cut-off feet, ground shadow", style.get("sprite_negative")) if p))}
 
 
-def complete_outfit(npc):
-    """The whole outfit and what the character carries, in the character's own words ('' for freeform characters)."""
+def complete_outfit(npc, framing=None):
+    """The whole outfit and what the character carries, in the character's own words ('' for freeform characters).
+    With a portrait's framing other than "full", only what that portrait shows of the outfit (upper_body)."""
     a = npc["appearance"]
     outfit = (a.get("outfit") or "").strip()
     if npc.get("freeform") or not outfit:
         return ""
+    if framing not in (None, "full"):
+        outfit = upper_body(outfit)
     carried = (a.get("accessory") or "").strip()
     return f"{outfit}, with {carried}" if carried else outfit
 
@@ -455,23 +458,30 @@ def expression_edit(phrase, style):
     return {"positive": pos, "negative": _edit_negative(style)}
 
 
-def portrait_from_photo(npc, style, setting=None, key=None):
+def portrait_from_photo(npc, style, setting=None, key=None, framing="bust"):
     """Edit prompt that restyles an uploaded photo into the chosen setting/style while keeping the person's real
     likeness -- the opposite emphasis from sprite_edit/expression_edit, which keep the art style and change a pose
     or expression. Here identity is what's kept; the art style, outfit and scene are what change. Unlike those two,
     this also weaves in the setting's context: they only ever touch an *already* correctly-styled portrait, but a
     photo has no setting context on it yet, so this is the one edit prompt that has to establish it from scratch.
+
+    Framed like portrait(): only the part of the outfit the framing shows, and the framing's end sentence. Naming boots
+    and trousers here drew whole bodies with a small face (an owner's two heroes from one photo, Qwen-Image-Edit 2511,
+    2026-12-10), as it had for text portraits before upper_body().
     """
+    framing = clean_framing(framing)
     bg = KEY_PHRASES[key] + ", no shadow" if key else style["backdrop"]
     context = (setting or {}).get("context")
     scene = f" Reimagine the scene as a {context}." if context else ""
-    outfit = complete_outfit(npc)
+    outfit = complete_outfit(npc, framing)
     dressed = f" Dress {_who(npc)} in {outfit}." if outfit else ""
     distinguishing = (npc["appearance"].get("distinguishing") or "").strip()
     marked = f" This {_who(npc)} has {distinguishing}." if distinguishing else ""
+    ends = FRAMING_ENDS.get(framing)
+    shown = FRAMINGS[framing].removesuffix(" of").lower()          # "head and shoulders portrait", "waist-up portrait"...
     pos = (f"Keep this exact {_who(npc)}'s face, facial features, identity, expression and skin tone exactly as in "
            f"the reference photo. Change everything else: redraw the whole image in {style['edit_name']} art style, "
-           f"as a head and shoulders portrait, looking at the camera.{scene}{dressed}{marked} "
+           f"as a {shown}, looking at the camera.{scene}{dressed}{marked}{' ' + ends if ends else ''} "
            f"Replace the background entirely with {bg}.")
     return {"positive": pos, "negative": _edit_negative(style, setting)}
 
@@ -486,9 +496,11 @@ def preview(npc, style, setting, expressions, options):
     key = pick_key(npc, style)
     view = options.get("sprite_view", "front")
     bg_key = key if options.get("transparent_portrait") else None
+    framing = options.get("portrait_framing") or "bust"
     photo = (npc.get("assets") or {}).get("source_photo")
     out = {
-        "portrait": portrait_from_photo(npc, style, setting, bg_key) if photo else portrait(npc, style, setting, bg_key),
+        "portrait": (portrait_from_photo(npc, style, setting, bg_key, framing) if photo
+                     else portrait(npc, style, setting, bg_key, framing)),
         "sprite_match": sprite_edit(npc, style, key, view, _edit_engine(options)),
         "sprite_independent": sprite(npc, style, setting, key, view),
     }

@@ -33,7 +33,7 @@ from npcgen import atomic
 from npcgen import config as cfgmod
 from npcgen import character_card, comfy_setup, fels_suite
 from npcgen import suite_gpu
-from npcgen import anim, best3d, bodymaker, cast, check3d, cleanup3d, dialogue, engines, equip, export, eyes, facefit, facescan, gpu, hairmask, hands3d, hardware, head3d, headdetail, headgraft, import3d, items, licences, posekeys, prompts, rig3d, roll, service, sheet, three_d
+from npcgen import anim, best3d, bodymaker, cast, check3d, cleanup3d, dialogue, engines, equip, export, eyes, facefit, facescan, gamekit, gpu, hairmask, hands3d, hardware, head3d, headdetail, headgraft, import3d, items, licences, pixelkit, posekeys, prompts, rig3d, roll, service, sheet, three_d
 from npcgen import morphology, scene_export, scene_recording, scene_takes, scene_sound, scene_writer
 from npcgen import creaturepack
 from npcgen import updates as updatesmod
@@ -69,7 +69,7 @@ mimetypes.add_type("image/svg+xml", ".svg")
 
 # Bump when web/app.js starts needing something an older server does not provide; the page compares it with its own
 # REQUIRED_API and switches the newer features off (with a banner) instead of crashing. A test keeps the two in sync.
-API_VERSION = 54             # 54: the cut-out walk: its gaits in /api/config and the redraw route (docs/api.md)
+API_VERSION = 55             # 55: the pixel game kit: kit.zip, game profiles, palettes, busts, icons, redraw (docs/api.md)
 
 DEFAULT_ASSETS = {"portrait": True, "sprite": True, "model_3d": False, "expressions": ["happy", "sad", "angry", "surprised"]}
 
@@ -463,11 +463,17 @@ def config(q, body):
         "animations": {
             "clips": [{"id": k, "label": v["label"], "kind": v["kind"], "fps": anim.clip_fps(v, anim.frame_counts(v)[0]),
                        "experimental": v.get("experimental", False), "quality_note": v.get("quality_note", ""),
-                       "frames": anim.frame_counts(v),
+                       "frames": anim.frame_counts(v), "battle": bool(v.get("battle")), "weapon": bool(v.get("battle")),
+                       "experimental_directions": [d for d in service.DIRECTION_ORDER
+                                                   if v.get("experimental") and d not in v.get("passed", [])
+                                                   and not (d == "left" and "right" in v.get("passed", []))],   # a mirrored left
                        **({"views": v["views"], "gaits": v["gaits"], "default_gait": v["default_gait"],
                            "default_frames": v["default_frames"]} if v["kind"] == "rigged" else {})}
                       for k, v in data["animations"]["clips"].items()],
             "directions": [{"id": k, "label": data["animations"]["directions"][k]["label"]} for k in service.DIRECTION_ORDER],
+            "small_body": {"clips": data["animations"]["small_body"]["clips"], "note": data["animations"]["small_body"]["quality_note"]},
+            "weapons": [{"id": "auto", "label": "From the description"}]
+                       + [{"id": k, "label": w["label"]} for k, w in data["animations"]["weapons"].items() if not k.startswith("_")],
             "presets": [{"id": k, "label": v["label"], "frame": v["frame"], "frames": v["frames"]} for k, v in export.PRESETS.items()],
         },
         "sheet": {
@@ -1972,24 +1978,208 @@ def export_zip(q, body):
 
 @route("GET", "/api/npcs/([a-z0-9-]+)/export/([a-z0-9_]+)/([a-z0-9_]+)\\.zip")
 def export_animation(q, body, npc_id, clip_id, preset_id):
-    """A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page)."""
+    """A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page). ?frame=128 is a square
+    frame; ?frame=16x24 (width x height) fits the figure to the frame, with figure_height (pixels), feet_gap (rows under the
+    feet) and fit=1 (shrink until nothing is cut off). In a game's own palette with ?palette=<saved name> or
+    ?palette_colors=1a1c2c,f4f4f4,... (and max_colors, outline=1, outline_color): a palette report comes with it."""
     npc = load_npc(npc_id)
-
-    def one(name, default=None):
-        return q.get(name, [default])[0]
+    one = _first(q)
     options = {"dirs": [d for d in one("dirs", "").split(",") if d], "name": one("name"), "res_path": one("res_path")}
     try:
-        for key in ("frame", "colors"):
-            if one(key):
-                options[key] = int(one(key))
-        if one("pixelate") in ("0", "1"):
-            options["pixelate"] = one("pixelate") == "1"
-        options["outline"] = one("outline") == "1"
-        files = export.build(current_app().lib, npc, clip_id, preset_id, options)
+        if one("feet_gap"):
+            options["feet_gap"] = int(one("feet_gap"))
+        if one("frame"):
+            options["frame"] = one("frame")                         # 128, or width x height such as 16x24
+        if one("figure_height"):
+            options["figure_height"] = float(one("figure_height"))
+        options["fit"] = one("fit") == "1"
+        files = export.build(current_app().lib, npc, clip_id, preset_id, {**options, **_look_query(one)})
     except ValueError as e:
         raise ApiError(400, str(e)) from None
     stem = export.slugify(f'{npc["profile"]["first_name"]}-{npc["profile"]["last_name"]}')
     return Raw(export.to_zip(files), "application/zip", {"Content-Disposition": f'attachment; filename="{stem}-{clip_id}-{preset_id}.zip"'})
+
+
+def _first(q):
+    """one(name, default): a query parameter's first value."""
+    return lambda name, default=None: q.get(name, [default])[0]
+
+
+def _look_query(one):
+    """The pixel-art look every picture export shares, from the query: pixelate=0|1, colors, outline=1, palette=<saved name>
+    or palette_colors=1a1c2c,f4f4f4,..., max_colors, outline_color. Raises ValueError (and KeyError: no such palette)."""
+    options = {"outline": one("outline") == "1"}
+    for key in ("colors", "max_colors"):
+        if one(key):
+            options[key] = int(one(key))
+    if one("pixelate") in ("0", "1"):
+        options["pixelate"] = one("pixelate") == "1"
+    if one("palette"):                                              # a saved palette's name
+        options["palette"] = pixelkit.PaletteStore(current_app().lib.root).palette(one("palette"))
+    elif one("palette_colors"):                                     # or the colours themselves: "1a1c2c,f4f4f4,..."
+        options["palette"] = pixelkit.Palette(pixelkit.parse_palette(one("palette_colors").replace(",", " ")), "custom")
+    if one("outline_color"):
+        options["outline_color"] = one("outline_color")
+    return options
+
+
+@route("GET", "/api/npcs/([a-z0-9-]+)/busts\\.zip")
+def export_busts(q, body, npc_id):
+    """Dialog busts (head and shoulders) from the portrait and each expression as a ZIP: one PNG each, a sheet, a JSON record,
+    a Godot SpriteFrames (an animation per expression) and a preview page. ?size=48, or width x height such as 64x96;
+    expressions=portrait,happy,... (default all); head_widths (default 1.5); mirror=1 (a flipped set too); name; res_path; and
+    the look as for an animation: pixelate, colors, outline, palette or palette_colors, max_colors, outline_color."""
+    npc = load_npc(npc_id)
+    one = _first(q)
+    options = {"size": one("size"), "name": one("name"), "res_path": one("res_path"), "mirror": one("mirror") == "1",
+               "expressions": [e for e in one("expressions", "").split(",") if e]}
+    try:
+        if one("head_widths"):
+            options["head_widths"] = float(one("head_widths"))
+        files = export.build_busts(current_app().lib, npc, {**options, **_look_query(one)})
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    stem = export.slugify(f'{npc["profile"]["first_name"]}-{npc["profile"]["last_name"]}')
+    return Raw(export.to_zip(files), "application/zip", {"Content-Disposition": f'attachment; filename="{stem}-busts.zip"'})
+
+
+@route("GET", "/api/items/icons\\.zip")
+def export_icons(q, body):
+    """Game icons from items' main pictures as a ZIP: one PNG each, a sheet and a JSON record. ?ids=a,b,c (or all); size=32, or
+    width x height; margin (pixels kept clear round the item, default 1); angle=auto (long upright things such as swords go to
+    the diagonal) or degrees; columns; name; and the look: pixelate, colors, outline, palette or palette_colors, max_colors,
+    outline_color."""
+    one = _first(q)
+    store = current_app().items
+    chosen = _chosen_items(one("ids", ""))
+    options = {"size": one("size"), "angle": one("angle"), "name": one("name")}
+    try:
+        for key in ("margin", "columns"):
+            if one(key):
+                options[key] = int(one(key))
+        files = export.build_icons(current_app().lib, store, chosen, {**options, **_look_query(one)})
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    return Raw(export.to_zip(files), "application/zip", {"Content-Disposition": 'attachment; filename="icons.zip"'})
+
+
+@route("GET", "/api/palettes")
+def list_palettes(q, body):
+    """The game palettes saved in this library, for the export's palette option: [{name, colors (hex), source, saved}]."""
+    try:
+        return {"palettes": pixelkit.PaletteStore(current_app().lib.root).list(), "max_colors": pixelkit.MAX_COLORS}
+    except ValueError as e:
+        raise ApiError(500, str(e)) from None
+
+
+@route("POST", "/api/palettes")
+def save_palette(q, body):
+    """Save a game's palette by name: body {"name", and "text" (a .hex, .gpl or .pal file's text, or pasted hex codes) or
+    "data_base64" (a .png or .gif palette picture), and "source" (where it came from, shown in the list)}."""
+    body = body if isinstance(body, dict) else {}
+    try:
+        if body.get("data_base64"):
+            try:
+                data = base64.b64decode(str(body["data_base64"]), validate=True)
+            except ValueError:
+                raise ValueError("data_base64 is not base64") from None
+            if len(data) > 4_000_000:
+                raise ValueError("A palette picture is at most 4 MB")
+            colors = pixelkit.parse_palette(data)
+        else:
+            text = str(body.get("text") or "")
+            if len(text) > 200_000:
+                raise ValueError("A palette file is at most 200 KB of text")
+            colors = pixelkit.parse_palette(text)
+        return pixelkit.PaletteStore(current_app().lib.root).save(body.get("name"), colors, body.get("source") or "")
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+
+
+@route("DELETE", "/api/palettes")
+def delete_palette(q, body):
+    """Delete a saved palette: ?name=MyGame"""
+    name = q.get("name", [""])[0]
+    try:
+        return {"deleted": pixelkit.PaletteStore(current_app().lib.root).delete(name)}
+    except KeyError:
+        raise ApiError(404, f"No saved palette called {name!r}") from None
+
+
+def _chosen_items(ids):
+    """Item records from ?ids=a,b,c (or all)."""
+    store = current_app().items
+    if ids == "all":
+        return [store.get(c["id"]) for c in store.list()]
+    return [load_item(i) for i in dict.fromkeys(i for i in (ids or "").split(",") if i)]
+
+
+@route("GET", "/api/npcs/([a-z0-9-]+)/kit\\.zip")
+def export_game_kit(q, body, npc_id):
+    """One character's pixel game kit in a game profile, as a ZIP: field/ (the walk and idle in the profile's directions),
+    battle/ (the battle poses), busts/ (dialog faces), icons/ (from items' main pictures), kit.json (sizes, anchors, frame rates,
+    palette, engines and provenance, and what is missing and what to look at), a Godot SpriteFrames per part and preview.html
+    at 4x; for RPG Maker MZ, a $character sheet, a face sheet and a side-view battler instead. ?profile=<name> (built in or
+    saved: GET /api/game-profiles; default "16-bit, 32x48"); items=a,b,c or all (icons); name (the files' stem); res_path."""
+    npc = load_npc(npc_id)
+    one = _first(q)
+    try:
+        files = gamekit.build(current_app().lib, npc, one("profile") or "16-bit, 32x48", store=current_app().items,
+                              items=_chosen_items(one("items")), name=one("name"), res_path=one("res_path"))
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    stem = export.slugify(one("name") or f'{npc["profile"]["first_name"]}-{npc["profile"]["last_name"]}')
+    return Raw(export.to_zip(files), "application/zip", {"Content-Disposition": f'attachment; filename="{stem}-kit.zip"'})
+
+@route("GET", "/api/npcs/([a-z0-9-]+)/kit")
+def look_at_game_kit(q, body, npc_id):
+    """The pixel game kit as the page shows it before the download: the same kit as kit.zip, made the same way (a few
+    seconds), as {"kit": kit.json's record (parts, missing, notes, provenance), "preview": {scale, parts: [{title, anims:
+    [{name, image, w, h, fps, cells}]}]}, "images": {image: a data: URL}}. ?profile and items as for kit.zip."""
+    npc = load_npc(npc_id)
+    one = _first(q)
+    try:
+        return gamekit.look(current_app().lib, npc, one("profile") or "16-bit, 32x48", store=current_app().items,
+                            items=_chosen_items(one("items")))
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+
+
+
+@route("GET", "/api/game-profiles")
+def list_game_profiles(q, body):
+    """The game profiles for the pixel game kit, the built-in ones first: {"profiles": [{name, builtin, saved, profile}], "targets"}.
+    A saved one that no longer reads has {"name", "error"} as its profile."""
+    try:
+        return {"profiles": gamekit.ProfileStore(current_app().lib.root).list(roll.load_data()), "targets": gamekit.TARGETS}
+    except ValueError as e:
+        raise ApiError(500, str(e)) from None
+
+
+@route("POST", "/api/game-profiles")
+def save_game_profile(q, body):
+    """Save a game's profile by name: body {"name", "target" (godot, png or rpgmaker), "palette" (a saved palette's name),
+    "max_colors", "outline", "outline_color", "field" {frame, body (normal or small), clips, directions, figure_height,
+    feet_gap, fit}, "battle" {frame, clips, directions, figure_height, feet_gap, fit}, "busts" {size, mirror, head_widths,
+    expressions}, "icons" {size, columns}, "engines" {portrait, edit, backup, items}}; a part set to null is left out. Answers
+    with the profile as it was saved, its defaults filled in."""
+    body = body if isinstance(body, dict) else {}
+    try:
+        return gamekit.ProfileStore(current_app().lib.root).save(body, roll.load_data())
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+
+
+@route("DELETE", "/api/game-profiles")
+def delete_game_profile(q, body):
+    """Delete a saved game profile: ?name=MyGame (a built-in one cannot be deleted)."""
+    name = q.get("name", [""])[0]
+    try:
+        return {"deleted": gamekit.ProfileStore(current_app().lib.root).delete(name)}
+    except KeyError:
+        raise ApiError(404, f"No saved game profile called {name!r}") from None
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
 
 
 @route("POST", "/api/npcs/([a-z0-9-]+)/animations/([a-z0-9_]+)/redraw")

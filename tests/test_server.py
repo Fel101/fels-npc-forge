@@ -237,6 +237,16 @@ def test_config_lists_settings_styles_and_expressions(api):
     assert {"a_pose", "relaxed"} <= {p["id"] for p in cfg["sheet"]["poses"]}
 
 
+def test_config_lists_the_battle_clips_and_the_weapons(api):
+    _, cfg = api("GET", "/api/config")
+    clips = {c["id"]: c for c in cfg["animations"]["clips"]}
+    assert {c for c, v in clips.items() if v["battle"]} == {"battle_idle", "attack", "hurt", "cast", "death", "guard"}
+    assert {c for c, v in clips.items() if v["weapon"]} == {"battle_idle", "attack", "hurt", "cast", "death", "guard"}
+    assert clips["attack"]["experimental_directions"] == ["left", "right"] and clips["walk"]["experimental_directions"] == []   # the side failed (2026-12-10)
+    assert cfg["animations"]["small_body"]["clips"] == ["walk", "run", "idle"] and cfg["animations"]["small_body"]["note"]
+    assert [w["id"] for w in cfg["animations"]["weapons"]] == ["auto", "unarmed", "blade", "two_handed", "staff", "bow"]
+
+
 def test_config_lists_the_picture_engines_with_the_built_in_engine_first(api):
     _, cfg = api("GET", "/api/config")
     assert [e["id"] for e in cfg["engines"]["image"]][0] == "moss" and [e["id"] for e in cfg["engines"]["edit"]][0] == "moss"
@@ -834,7 +844,7 @@ def test_animation_requests_are_planned_validated_and_exported_through_the_api(a
         "animations": {"clips": ["walk", "idle"], "dirs": ["down", "left", "right", "up"], "frames": 4, "candidates": 2}}})
     assert status == 200
     kinds = [(s["kind"], s["key"]) for s in res["jobs"][0]["steps"]]
-    assert kinds[:3] == [("sprite", None), ("view", "right"), ("view", "up")] and ("anim", "walk:right") in kinds and kinds[-1] == ("assemble", "idle")
+    assert kinds[:4] == [("sprite", None), ("view", "front_relaxed"), ("view", "right"), ("view", "up")] and ("anim", "walk:right") in kinds and kinds[-1] == ("assemble", "idle")
 
     assert api("POST", "/api/generate", {"npc_id": saved["id"], "assets": {"animations": {"clips": ["walk"], "frames": 5}}})[0] == 400
     assert api("POST", "/api/generate", {"npc_id": saved["id"], "assets": {"animations": {"clips": ["fly"]}}})[0] == 400
@@ -1306,3 +1316,144 @@ def test_a_second_forge_cannot_listen_on_a_port_one_already_has(tmp_path):
             server.create_server(("127.0.0.1", port), server.App(cfg))
     finally:
         first.server_close()
+
+
+def test_game_palettes_are_saved_listed_used_by_an_export_and_deleted_through_the_api(api):
+    """The pixel game kit's palette lock: a saved palette (or the colours themselves) on an exported walk, with its report."""
+    from npcgen import pixelkit
+    _, npc = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
+    _, saved = api("POST", "/api/npcs", npc)
+    lib, files = api.app.lib, {}
+    for d in ("down", "left", "right", "up"):
+        files[d] = []
+        for i in range(4):
+            im = Image.new("RGBA", (512, 512))
+            im.paste((200 - 20 * i, 60, 40, 255), (200, 60, 310, 480))
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            lib.write_asset(saved["id"], f"animations/walk/{d}_{i}.png", buf.getvalue())
+            files[d].append(f"animations/walk/{d}_{i}.png")
+    lib.update(saved["id"], lambda n: n["assets"].update(animations={"walk": {
+        "kind": "generated", "label": "Walk cycle", "fps": 8, "loop": True, "frames": 4, "canvas": 512,
+        "order": ["down", "left", "right", "up"], "files": files}}))
+
+    status, got = api("POST", "/api/palettes", {"name": "Game", "text": "#1a1c2c #a8432f #c68a63 #ffffff", "source": "pasted"})
+    assert status == 200 and got["name"] == "Game" and got["colors"] == ["#1a1c2c", "#a8432f", "#c68a63", "#ffffff"]
+    strip = Image.new("RGB", (2, 1))
+    strip.putpixel((0, 0), (26, 28, 44))
+    strip.putpixel((1, 0), (255, 255, 255))
+    buf = io.BytesIO()
+    strip.save(buf, "PNG")
+    status, got = api("POST", "/api/palettes", {"name": "Two", "data_base64": base64.b64encode(buf.getvalue()).decode()})
+    assert status == 200 and got["colors"] == ["#1a1c2c", "#ffffff"]
+    status, listed = api("GET", "/api/palettes")
+    assert status == 200 and [p["name"] for p in listed["palettes"]] == ["Game", "Two"] and listed["max_colors"] == 256
+    assert api("POST", "/api/palettes", {"name": "Bad", "text": "no colours here"})[0] == 400
+    assert api("POST", "/api/palettes", {"name": "", "text": "#000000 #ffffff"})[0] == 400
+    assert api("POST", "/api/palettes", {"name": "Bad", "data_base64": "not base64!"})[0] == 400
+
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/export/walk/atlas.zip?frame=32&palette=game&outline=1", raw=True)
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        report = json.loads(next(packed.read(n) for n in packed.namelist() if n.endswith("_palette.json")))["report"]
+        sheet = Image.open(io.BytesIO(next(packed.read(n) for n in packed.namelist() if n.endswith(".png")))).convert("RGBA")
+    assert report["palette"] == "Game" and report["check"]["in_palette"] and report["outline"] == "#1a1c2c"
+    assert pixelkit.check([sheet], pixelkit.Palette(["#1a1c2c", "#a8432f", "#c68a63", "#ffffff"]))["in_palette"]
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/export/walk/godot.zip?frame=32&palette_colors=1a1c2c,a8432f&max_colors=2",
+                       raw=True)
+    assert status == 200
+    status, err = api("GET", f"/api/npcs/{saved['id']}/export/walk/atlas.zip?palette=nes")
+    assert status == 400 and "No saved palette called 'nes'" in err["error"]
+
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/export/walk/godot.zip?frame=16x24&figure_height=19&feet_gap=2&palette=game",
+                       raw=True)                                    # a width x height frame (the kit, step 3)
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        atlas = json.loads(next(packed.read(n) for n in packed.namelist() if n.endswith("_walk.json")))
+        tres = next(packed.read(n) for n in packed.namelist() if n.endswith(".tres")).decode()
+    assert status == 200 and atlas["frame"] == [16, 24] and atlas["anchor"] == [8, 22] and atlas["figure"]["figure_height"] == 19
+    assert "region = Rect2(16, 0, 16, 24)" in tres
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/export/walk/atlas.zip?frame=16x24&fit=1", raw=True)
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        assert json.loads(next(packed.read(n) for n in packed.namelist() if n.endswith("_walk.json")))["figure"]["fitted"]
+    status, err = api("GET", f"/api/npcs/{saved['id']}/export/walk/atlas.zip?frame=16x")
+    assert status == 400 and "width x height such as 16x24" in err["error"]
+    assert api("GET", f"/api/npcs/{saved['id']}/export/walk/atlas.zip?frame=16x24&figure_height=tall")[0] == 400
+
+    assert api("DELETE", "/api/palettes?name=two") == (200, {"deleted": "Two"})
+    assert api("DELETE", "/api/palettes?name=two")[0] == 404
+    assert [p["name"] for p in api("GET", "/api/palettes")[1]["palettes"]] == ["Game"]
+
+
+    # the pixel game kit (step 8): a game profile saved through the API, and one character's kit in it
+    status, listed = api("GET", "/api/game-profiles")
+    assert status == 200 and [p["name"] for p in listed["profiles"]] == ["16-bit, 32x48", "RPG Maker MZ"] and "rpgmaker" in listed["targets"]
+    status, profile = api("POST", "/api/game-profiles", {"name": "Tiny", "palette": "Game", "max_colors": 3,
+                                                         "field": {"frame": "16x24", "clips": ["walk"], "feet_gap": 2},
+                                                         "battle": None, "busts": None, "icons": None})
+    assert status == 200 and profile["field"]["directions"] == ["down", "left", "right", "up"] and profile["battle"] is None
+    assert api("POST", "/api/game-profiles", {"name": "RPG Maker MZ"})[0] == 400
+    assert api("POST", "/api/game-profiles", {"name": "Bad", "target": "snes"})[0] == 400
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/kit.zip?profile=tiny", raw=True)
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        kit = json.loads(packed.read("kit.json"))
+        strips = [Image.open(io.BytesIO(packed.read(n))) for n in packed.namelist() if n.startswith("field/") and n.endswith(".png")]
+    assert kit["profile"]["name"] == "Tiny" and kit["parts"]["field"]["frame"] == [16, 24] and len(strips) == 4
+    assert pixelkit.check(strips, pixelkit.Palette(["#1a1c2c", "#a8432f", "#c68a63", "#ffffff"]))["in_palette"]
+    assert "No idle" not in " ".join(kit["missing"])                                  # the profile asked for the walk only
+    status, err = api("GET", f"/api/npcs/{saved['id']}/kit.zip?profile=nope")
+    assert status == 400 and "No game profile called 'nope'" in err["error"] and "RPG Maker MZ" in err["error"]
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/kit.zip?profile=RPG%20Maker%20MZ", raw=True)
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:                                 # the walk makes a character sheet
+        assert status == 200 and Image.open(io.BytesIO(packed.read(f"characters/${kit['npc_id'].rsplit('-', 1)[0]}.png"))).size == (144, 192)
+    status, seen = api("GET", f"/api/npcs/{saved['id']}/kit?profile=tiny")                # the page's look: the same kit
+    assert status == 200 and seen["kit"]["parts"] == kit["parts"] and seen["images"]
+    assert all(a["image"] in seen["images"] for part in seen["preview"]["parts"] for a in part["anims"])
+    assert api("GET", f"/api/npcs/{saved['id']}/kit?profile=nope")[0] == 400
+    assert api("DELETE", "/api/game-profiles?name=TINY") == (200, {"deleted": "Tiny"})
+    assert api("DELETE", "/api/game-profiles?name=tiny")[0] == 404
+    assert api("DELETE", "/api/game-profiles?name=RPG%20Maker%20MZ")[0] == 400
+
+
+def test_busts_and_item_icons_are_exported_through_the_api(api):
+    """The pixel game kit, step 4: dialog busts from the portrait and expressions, and icons from items' main pictures."""
+    from npcgen import items
+    from test_kit_pictures import _png, item_picture, portrait
+    _, npc = api("POST", "/api/roll", {"setting": "fantasy", "style": "pixel"})
+    _, saved = api("POST", "/api/npcs", npc)
+    lib = api.app.lib
+    lib.write_asset(saved["id"], "portrait.png", _png(portrait()))
+    lib.write_asset(saved["id"], "expressions/happy.png", _png(portrait((250, 250, 250)).crop((16, 16, 496, 496))))
+    lib.update(saved["id"], lambda n: n["assets"].update(portrait={"file": "portrait.png", "seed": 3, "engine": "Qwen-Image 2512 + Lightning"},
+                                                         expressions={"happy": {"file": "expressions/happy.png", "seed": 4}}))
+    status, blob = api("GET", f"/api/npcs/{saved['id']}/busts.zip?size=64x96&mirror=1&palette_colors=1a1c2c,2f4a7a,c68a63,ffffff"
+                              "&outline=1&res_path=res://faces", raw=True)
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        names = packed.namelist()
+        record = json.loads(next(packed.read(n) for n in names if n.endswith("_busts.json")))
+        tres = next(packed.read(n) for n in names if n.endswith(".tres")).decode()
+    assert record["frame"] == [64, 96] and record["order"] == ["portrait", "happy"] and record["mirrored"]
+    assert len([n for n in names if "_bust_" in n]) == 4 and "res://faces/" in tres and "preview.html" in names
+    status, err = api("GET", f"/api/npcs/{saved['id']}/busts.zip?expressions=sad")
+    assert status == 400 and "No sad picture" in err["error"]
+    assert api("GET", f"/api/npcs/{saved['id']}/busts.zip?head_widths=wide")[0] == 400
+    assert api("GET", "/api/npcs/nobody-000000/busts.zip")[0] == 404
+
+    store = api.app.items
+    made = []
+    for kind in ("sword", "shield"):
+        item = store.create(items.clean_item({"family": "armor" if kind == "shield" else "weapon", "kind": kind, "name": f"Old {kind}"}))
+        store.write_asset(item["id"], "hero.png", _png(item_picture(kind)))
+        store.update(item["id"], lambda n: n["assets"].update(hero={"file": "hero.png", "created": "h", "seed": 9, "engine": "Z-Image Turbo"}))
+        made.append(item["id"])
+    status, blob = api("GET", f"/api/items/icons.zip?ids={','.join(made)}&size=24&margin=2&columns=1&name=kit", raw=True)
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(blob)) as packed:
+        record = json.loads(packed.read("kit.json"))
+        sheet = Image.open(io.BytesIO(packed.read("kit.png")))
+    assert record["frame"] == [24, 24] and record["margin"] == 2 and sheet.size == (24, 48)
+    assert [record["icons"][s]["angle"] for s in record["order"]] == [135, 0]
+    status, err = api("GET", f"/api/items/icons.zip?ids={made[0]}&margin=20")
+    assert status == 400 and "margin" in err["error"].lower()
+    assert api("GET", f"/api/items/icons.zip?ids={made[0]}&columns=two")[0] == 400

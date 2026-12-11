@@ -12,6 +12,7 @@ npcforge). Standard library only; the protocol is JSON-RPC 2.0, one message per 
 """
 import argparse
 import base64
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from functools import partial
 from pathlib import Path
 
@@ -37,9 +39,9 @@ ADULT_SETTINGS = {"models"}                       # the add-on setting requires 
 WAIT_LIMIT = 900
 POLL_SECONDS = 5
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}$")
-ASSETS = ("portrait", "sprite", "expressions", "sheet", "walk_cycle", "cutout_walk", "model_3d", "best_3d", "living")
+ASSETS = ("portrait", "sprite", "expressions", "sheet", "walk_cycle", "small_walk", "cutout_walk", "model_3d", "best_3d", "living")
 WALK_KEYS = ("gait", "frames")
-FORMATS = ("zip", "sheet", "godot", "unity", "aseprite", "atlas", "grid4", "dialogue_json", "dialogue_ink", "dialogue_yarn")
+FORMATS = ("zip", "sheet", "busts", "godot", "unity", "aseprite", "atlas", "grid4", "dialogue_json", "dialogue_ink", "dialogue_yarn")
 
 INSTRUCTIONS = (
     "NPC Forge makes game characters on this PC with a local ComfyUI. Start with forge_status (is it ready, what is missing) and "
@@ -140,6 +142,10 @@ def _assets(make, config):
     if make.get("sheet"):
         assets["sheet"] = {"views": [v["id"] for v in (config.get("sheet") or {}).get("views", [])]}
     walk = make.get("cutout_walk")
+    if make.get("small_walk"):                          # one body per request: a job draws the small body or the normal one
+        if make.get("walk_cycle") or walk:
+            raise ToolError("small_walk is drawn in a request of its own: ask for walk_cycle or cutout_walk in another call.")
+        assets["animations"] = {"clips": ["walk"], "body": "small"}
     if make.get("walk_cycle") or walk:
         assets["animations"] = {"clips": (["walk"] if make.get("walk_cycle") else []) + (["walk_cutout"] if walk else [])}
     if isinstance(walk, dict):
@@ -323,6 +329,8 @@ def export_characters(forge, args):
     for npc_id in ids if fmt != "zip" else []:
         if fmt == "sheet":
             save(f"{npc_id}-sheet.zip", forge.request("GET", f"/api/npcs/{npc_id}/sheet.zip", raw=True))
+        elif fmt == "busts":
+            save(f"{npc_id}-busts.zip", forge.request("GET", f"/api/npcs/{npc_id}/busts.zip{_look_query(args, 'size')}", raw=True))
         elif fmt.startswith("dialogue_"):
             kind = fmt.split("_", 1)[1]
             save(f"{npc_id}-dialogue.{ 'json' if kind == 'json' else kind}", forge.request("GET", f"/api/npcs/{npc_id}/dialogue/export/{kind}", raw=True))
@@ -330,9 +338,49 @@ def export_characters(forge, args):
             clip = args.get("clip") or "walk"
             if not re.fullmatch(r"[a-z0-9_]+", clip):
                 raise ToolError("clip must be an animation id such as walk.")
-            query = f"?frame={int(args['frame'])}" if args.get("frame") else ""
+            query = _look_query(args, "frame", {"figure_height": float(args["figure_height"]) if args.get("figure_height") else None,
+                                                "fit": "1" if args.get("fit") else None})
             save(f"{npc_id}-{clip}-{fmt}.zip", forge.request("GET", f"/api/npcs/{npc_id}/export/{clip}/{fmt}.zip{query}", raw=True))
     return {"files": written}
+
+
+def _look_query(args, size_key, more=None):
+    """The query for a picture export: the frame's size (as `size_key`), the game palette, the colour limit and the outline."""
+    frame = str(args.get("frame") or "").strip().lower()
+    if frame and not re.fullmatch(r"\d+(x\d+)?", frame):
+        raise ToolError("frame is a number of pixels, or width x height such as 16x24.")
+    params = {size_key: frame or None, "palette": args.get("palette") or None,
+              "max_colors": int(args["max_colors"]) if args.get("max_colors") else None,
+              "outline": "1" if args.get("outline") else None, "mirror": "1" if args.get("mirror") else None, **(more or {})}
+    params = {k: v for k, v in params.items() if v is not None}
+    return "?" + urllib.parse.urlencode(params) if params else ""
+
+
+def export_game_kit(forge, args):
+    ids = _ids(args.get("npc_ids"))
+    profile = args.get("profile") or "16-bit, 32x48"
+    if not isinstance(profile, str) or len(profile) > 60:
+        raise ToolError("profile is a game profile's name, such as \"16-bit, 32x48\" or \"RPG Maker MZ\".")
+    items = args.get("item_ids") or []
+    if not isinstance(items, list) or not all(isinstance(i, str) and ID.match(i) for i in items):
+        raise ToolError("item_ids is a list of item ids.")
+    folder = Path(args.get("output_dir") or ".").expanduser().resolve()
+    for npc_id in ids:
+        npc = forge.request("GET", f"/api/npcs/{npc_id}")
+        if npc.get("setting") in ADULT_SETTINGS:
+            raise ToolError(f"{npc_id} belongs to the adult features, which are not offered through MCP.")
+    query = urllib.parse.urlencode({"profile": profile, **({"items": ",".join(items)} if items else {})})
+    folder.mkdir(parents=True, exist_ok=True)
+    kits = []
+    for npc_id in ids:
+        data = forge.request("GET", f"/api/npcs/{npc_id}/kit.zip?{query}", raw=True, timeout=600)
+        path = folder / f"{npc_id}-kit.zip"
+        path.write_bytes(data)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            record = json.loads(z.read("kit.json"))
+        kits.append({"npc_id": npc_id, "file": str(path), "profile": record["profile"]["name"], "parts": list(record["parts"]),
+                     "missing": record["missing"], "look_at": record["notes"]})
+    return {"kits": kits}
 
 
 def export_card(forge, args):
@@ -402,13 +450,15 @@ def _schema(properties, required=()):
 WALK = {"type": "object", "properties": {"gait": {"type": "string", "enum": ["normal", "old", "brisk"]},
                                          "frames": {"type": "integer", "enum": [12, 16, 24, 32]}}, "additionalProperties": False}
 MAKE = {"type": "object", "description": "What to draw: portrait, sprite (transparent full body), expressions (true for the usual four, or a list), "
-        "sheet (model sheet), walk_cycle (4-direction walk, each frame drawn by the AI), cutout_walk (a side-view walk cut from one "
+        "sheet (model sheet), walk_cycle (4-direction walk, each frame drawn by the AI), small_walk (the same walk with a big-headed body "
+        "about 2.5 heads tall, drawn from the portrait, for field sprites of 32 px or less; export it as clip small_walk; in a request "
+        "of its own), cutout_walk (a side-view walk cut from one "
         "drawing of the character mid-step, so it stays the same character: left and right only, true or {gait, frames}; a coat, "
         "robe or dress over the legs is refused), model_3d, best_3d (the best 3D chain, slow), living (living portrait). "
         "Each picture is about 30 s on the GPU; 3D takes 5-30 minutes.",
         "properties": {"portrait": {"type": "boolean"}, "sprite": {"type": "boolean"},
                        "expressions": {"oneOf": [{"type": "boolean"}, {"type": "array", "items": {"type": "string"}}]},
-                       "sheet": {"type": "boolean"}, "walk_cycle": {"type": "boolean"},
+                       "sheet": {"type": "boolean"}, "walk_cycle": {"type": "boolean"}, "small_walk": {"type": "boolean"},
                        "cutout_walk": {"oneOf": [{"type": "boolean"}, WALK]}, "model_3d": {"type": "boolean"},
                        "best_3d": {"type": "boolean"}, "living": {"type": "boolean"}}, "additionalProperties": False}
 QUALITY = {"type": "string", "description": "draft, standard or high (forge_options lists them)."}
@@ -447,11 +497,32 @@ TOOLS = [
      list_characters),
     ("get_character", "One character: profile, personality, looks, bio, dialogue, and the address of every picture and model file.",
      _schema({"npc_id": {"type": "string"}}, ["npc_id"]), get_character),
-    ("export_characters", "Save characters to a folder for a game: zip (everything), sheet (model sheet), godot / unity / aseprite / atlas / "
+    ("export_characters", "Save characters to a folder for a game: zip (everything), sheet (model sheet), busts (dialog busts from the "
+     "portrait and each expression: PNGs, a sheet, JSON and a Godot SpriteFrames), godot / unity / aseprite / atlas / "
      "grid4 (a finished animation, clip walk by default; walk_cutout for the cut-out walk), or dialogue_json / dialogue_ink / dialogue_yarn.",
      _schema({"npc_ids": IDS, "format": {"type": "string", "enum": list(FORMATS)},
               "output_dir": {"type": "string", "description": "Where to write the files (made if missing)."},
-              "clip": {"type": "string"}, "frame": {"type": "integer"}}, ["npc_ids", "output_dir"]), export_characters),
+              "clip": {"type": "string"},
+              "frame": {"type": ["integer", "string"], "description": "Frame size: pixels for a square frame (such as 128), or width "
+                        "x height such as 16x24, which fits the figure to the frame with its feet 1px above the bottom. For busts, "
+                        "the bust's size (default 48)."},
+              "figure_height": {"type": "number", "minimum": 4, "description": "With a width x height frame: the standing figure's "
+                                "height in pixels (default: the frame height less 2). One height keeps a character's clips the same size."},
+              "fit": {"type": "boolean", "description": "With a width x height frame: shrink the figure until nothing is cut off."},
+              "palette": {"type": "string", "description": "A game palette saved in NPC Forge (its name): every pixel of the "
+                          "animation goes to the nearest of its colours, and a _palette.json report says what it had no colour for."},
+              "max_colors": {"type": "integer", "minimum": 2, "maximum": 256, "description": "With palette: use at most this many of its colours."},
+              "outline": {"type": "boolean", "description": "A 1px outline in the palette's darkest colour (or the figure's, without a palette)."},
+              "mirror": {"type": "boolean", "description": "busts: a second, flipped set, for a dialog box on the other side."}},
+             ["npc_ids", "output_dir"]), export_characters),
+    ("export_game_kit", "Save each character's pixel game kit, one ZIP each, in a game profile: the field sprites (walk and idle), "
+     "battle poses, dialog busts and item icons the profile asks for, a kit.json (sizes, anchors, frame rates, palette, engines, "
+     "and what is missing) and preview.html at 4x. Built-in profiles: \"16-bit, 32x48\" (Godot) and \"RPG Maker MZ\" (a $character "
+     "sheet, a face sheet and a side-view battler); a game's own are saved in NPC Forge. Says what each kit is missing.",
+     _schema({"npc_ids": IDS, "output_dir": {"type": "string", "description": "Where to write the ZIPs (made if missing)."},
+              "profile": {"type": "string", "description": "A game profile's name (default \"16-bit, 32x48\")."},
+              "item_ids": {"type": "array", "items": {"type": "string"}, "description": "Items whose main pictures become the kit's icons."}},
+             ["npc_ids", "output_dir"]), export_game_kit),
     ("export_card", "Save a character card. PNG contains the portrait and character text. CHARX also carries the available art "
      "and designed Voice Lab voice. Ask the person to use Forge's export dialog if the card needs a recorded voice.",
      _schema({"npc_id": {"type": "string"}, "format": {"type": "string", "enum": ["charx", "png"]},

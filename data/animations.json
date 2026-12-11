@@ -1,17 +1,45 @@
 {
-  "_readme": "Animation clips and directions. A 'generated' clip asks the edit engine for each frame separately, using the character's sprite (and a canonical view of the direction) as references. A clip with a 'guide' (the walk) first draws a puppet of each pose (npcgen/pose.py) and has the model repaint it as the character, except in styles with 'guided_walk': false, which use its 'poses' like any other clip. 'poses' maps a direction group (side = left/right, front = down/up) to a frame count and one pose phrase per frame. A 'procedural' clip is derived from the canonical view without generating anything. A 'rigged' clip (the cut-out walk) draws ONE frame of the clip named in 'draws_from' (its first, the step: near leg forward) and moves cut-out pieces of it; 'gaits' are npcgen/cutout_walk.py's GAITS. Its 'cycle' is the Normal gait's; a made walk keeps its own gait's rate. 'walk_model': true clips are drawn with the walk_model option's engine instead of the edit model. 'cycle' is how long one loop takes in seconds, so the frame rate follows the frame count. Experimental clips have one reviewed draft GPU sample and remain unvalidated across characters and styles; quality_note describes that sample's issues.",
+  "_readme": "Animation clips and directions. A 'generated' clip asks the edit engine for each frame separately, using the character's sprite (and a canonical view of the direction) as references. A clip with a 'guide' (the walk) first draws a puppet of each pose (npcgen/pose.py) and has the model repaint it as the character, except in styles with 'guided_walk': false, which use its 'poses' like any other clip. 'poses' maps a direction group (side = left/right, front = down/up) to a frame count and one pose phrase per frame. A 'procedural' clip is derived from the canonical view without generating anything; one with 'relaxed_front' takes its front from the 'front_relaxed' view (arms at the sides) instead of the sprite, whose A-pose stays the reference for the walk's puppets and scoring, the rig and 3D. A 'rigged' clip (the cut-out walk) draws ONE frame of the clip named in 'draws_from' (its first, the step: near leg forward) and moves cut-out pieces of it; 'gaits' are npcgen/cutout_walk.py's GAITS. Its 'cycle' is the Normal gait's; a made walk keeps its own gait's rate. A 'battle' clip stands smaller on the canvas (anim.BATTLE_FIGURE_H, recorded as figure_h; exports scale by it, so the hero is the same size in every clip) to leave room for a raised weapon, a lunge or a fall, and keeps one scale per direction instead of one height per frame. Its 'upright' frames (default all) set that scale. A clip with 'hold' adds hold_phrase to every frame. A clip with 'weapon_poses' (the attack) words its frames for a weapon from 'weapons'. A clip with 'stance' (the battle idle) is procedural, made from the drawn ready views ('ready_' + direction). Battle clips word every direction alike ('any'), with {ahead} for the way the character faces ('ahead' in directions), and start from where the character is seen ('facing') rather than which way it moves ('view'); a clip may still give a group ('side', 'front') or a direction its own table. 'passed' lists the directions an owner's check found reading correctly (5 of 6 test characters, on the default edit engine); an experimental clip stays experimental in every other direction. 'holds' are pairs of frames that keep one pose on purpose, so they are not reported as repeated. 'walk_model': true clips are drawn with the walk_model option's engine instead of the edit model. 'cycle' is how long one loop takes in seconds, so the frame rate follows the frame count. Experimental clips have one reviewed draft GPU sample and remain unvalidated across characters and styles; quality_note describes that sample's issues.",
 
   "directions": {
-    "down":  {"label": "Down (front)",  "group": "front", "view": "toward the camera, in a front view"},
-    "up":    {"label": "Up (back)",     "group": "front", "view": "away from the camera, seen from directly behind, back view"},
-    "right": {"label": "Right (side)",  "group": "side",  "view": "in a side view facing right"},
-    "left":  {"label": "Left (side)",   "group": "side",  "view": "in a side view facing left"}
+    "down":  {"label": "Down (front)",  "group": "front", "view": "toward the camera, in a front view", "ahead": "toward the camera", "toward": "toward the camera", "facing": "from the front, facing the camera"},
+    "up":    {"label": "Up (back)",     "group": "front", "view": "away from the camera, seen from directly behind, back view", "ahead": "away from the camera", "toward": "away from the camera", "facing": "from directly behind, back view, facing away from the camera"},
+    "right": {"label": "Right (side)",  "group": "side",  "view": "in a side view facing right", "ahead": "forward", "toward": "toward the right edge of the picture", "facing": "in a side view facing right"},
+    "left":  {"label": "Left (side)",   "group": "side",  "view": "in a side view facing left", "ahead": "forward", "toward": "toward the left edge of the picture", "facing": "in a side view facing left"}
   },
 
   "canonical_prompts": {
     "right": "Show the same character in a side view facing right, standing still in a neutral relaxed pose with arms at the sides, full body head to toe",
     "left": "Show the same character in a side view facing left, standing still in a neutral relaxed pose with arms at the sides, full body head to toe",
-    "up": "Show the same character from directly behind, back view facing away from the camera, standing still in a neutral relaxed pose with arms at the sides, full body head to toe"
+    "up": "Show the same character from directly behind, back view facing away from the camera, standing still in a neutral relaxed pose with arms at the sides, full body head to toe",
+    "front_relaxed": "Show the same character from the front, facing the camera, standing still in a relaxed pose with both arms lowered at the sides, still holding exactly what they hold in the first image and nothing else, full body head to toe",
+    "ready_down": "Show the same character from the front, facing the camera, in a ready battle stance, {ready}: the elbows bent and the arms in close, the feet apart, the knees slightly bent, the weight forward, full body head to toe, the whole figure and everything it holds inside the picture with space all around it",
+    "ready_right": "Show the same character in a side view facing right, in a ready battle stance, {ready}: the elbows bent and the arms in close, the feet apart, the knees slightly bent, the weight forward, full body head to toe, the whole figure and everything it holds inside the picture with space all around it",
+    "ready_left": "Show the same character in a side view facing left, in a ready battle stance, {ready}: the elbows bent and the arms in close, the feet apart, the knees slightly bent, the weight forward, full body head to toe, the whole figure and everything it holds inside the picture with space all around it",
+    "ready_up": "Show the same character from directly behind, back view facing away from the camera, in a ready battle stance, {ready}: the elbows bent and the arms in close, the feet apart, the knees slightly bent, the weight forward, full body head to toe, the whole figure and everything it holds inside the picture with space all around it"
+  },
+
+  "hold_phrase": "still holding exactly what they hold in the first image and nothing else",
+
+  "battle_hold": "still holding the {noun}",
+
+  "battle_fit": "the whole figure and everything it holds inside the picture with space all around it",
+
+  "battle_refs": {
+    "_note": "References for battle frames and the ready views, in order, like reference_strategy: 'relaxed' is the front view with the arms at the sides (front_relaxed), 'canonical' the side or back view, 'front' the sprite. Measured on the pilot (2026-12-09, Qwen-Image-Edit 2511, two characters): drawn from the A-pose sprite alone, front and back frames drifted back to the A-pose (a ready stance with the arms out to the picture's edge, a fall whose last frame stood up, a guard from behind that never moved), while side frames, which start from the relaxed side view, held their poses.",
+    "down": ["relaxed", "front"],
+    "right": ["canonical", "front"],
+    "left": ["canonical", "front"],
+    "up": ["canonical", "front"]
+  },
+
+  "weapons": {
+    "_note": "The weapon the battle poses are drawn with (the attack is worded for it, and every battle frame and ready stance names it: the side and back views often lose what the sprite holds, and frames drawn from them came out empty-handed). 'auto' (the default) takes the weapon whose word comes first in the character's appearance (a longer phrase at the same place wins: 'great sword' is two-handed), else unarmed. A 'weak' word counts only when the appearance also has one of its 'weak_needs' (a bow in the hair is not a weapon). The word found is the one the prompts use ('the longsword'); 'noun' stands in when the weapon was picked rather than found, or the word found is not a noun ('not_nouns'). 'ready' is the weapon's part of the ready stance.",
+    "unarmed": {"label": "Unarmed", "ready": "both hands raised in front of the chest, still holding exactly what they hold in the first image and nothing else"},
+    "blade": {"label": "One-handed weapon", "words": ["sword", "longsword", "shortsword", "broadsword", "sabre", "saber", "cutlass", "rapier", "scimitar", "dagger", "dirk", "knife", "blade", "mace", "axe", "hatchet", "club", "cudgel", "flail", "hammer"], "noun": "sword", "ready": "the {noun} drawn and held ready in the leading hand in front of the body, its point raised"},
+    "two_handed": {"label": "Two-handed weapon", "words": ["greatsword", "great sword", "two-handed", "two handed", "greataxe", "great axe", "halberd", "warhammer", "war hammer", "maul", "spear", "pike", "polearm", "glaive", "scythe", "claymore", "lance", "trident"], "not_nouns": ["two-handed", "two handed"], "noun": "two-handed sword", "ready": "the {noun} gripped in both hands and held ready across the front of the body"},
+    "staff": {"label": "Staff or wand", "words": ["staff", "quarterstaff", "wand", "sceptre", "scepter"], "noun": "staff", "ready": "the {noun} gripped in one hand and held upright in front of the body"},
+    "bow": {"label": "Bow", "words": ["longbow", "shortbow", "crossbow"], "weak_words": ["bow"], "weak_needs": ["arrow", "quiver", "archer"], "noun": "bow", "ready": "the {noun} held low in the leading hand with an arrow nocked to the string"}
   },
 
   "reference_strategy": {
@@ -37,6 +65,17 @@
     "down": {"caught": "caught in mid-step, ", "note": " The pose changes from the standing picture: copy the rough figure's legs and arms exactly, including the raised knee and the foot lifted off the ground."},
     "right": {"by_pose": {"passing": " The legs pass each other: one leg is straight and carries the weight, the other knee is bent and that foot is lifted off the ground right beside the standing leg, so the feet are close together."}},
     "left": {"by_pose": {"passing": " The legs pass each other: one leg is straight and carries the weight, the other knee is bent and that foot is lifted off the ground right beside the standing leg, so the feet are close together."}}
+  },
+
+  "small_body": {
+    "_note": "The small-sprite body, for field sprites of 32 px or less (an option, off by default): the character redrawn with a big head, about 2.5 heads tall, so a face, hair and colours still show at 16x24, where the normal body's head is about 3 px tall (pixel game kit, step 1, 2026-12-08). Its front ('small_down' in animation_views) is drawn from the portrait with 'front'; its side and back views ('small_right', 'small_up', 'small_left') from that front, with the normal views' words (canonical_prompts) and 'keep'. Its clips are stored beside the normal body's as 'small_' + the clip ('small_walk', files in animations/small_walk/). Only the clips in 'clips': a battle pose stands at 64x96, where the normal body reads (step 1). The walk is worded, never drawn from a puppet, since the puppet stands in normal proportions. Every frame adds 'keep', and every drawing 'negative'. 'passed' lists, per clip, the directions found reading correctly (5 of 6 test characters, on the default edit engine); every other direction is experimental.",
+    "label": "small body",
+    "quality_note": "The small body: a big head, about 2.5 heads tall, for field sprites of 32 px or less. Judged 2026-12-10 by Claude at the owner's request, on six characters at 16x24 in a 42-colour game palette, as a default run draws them: the walk's side by SenseNova U1.6 Edit (the walk engine), its front and back and the idle by Qwen-Image-Edit 2511. The walk reads in every direction: from behind and from the front 5 of 6 (one put the chest emblem on the back, one barely moved its legs), from the side 6 of 6. The idle reads in every direction, 6 of 6. Each engine failed where the other is used: Qwen's side walk slid for 3 of 6, and SenseNova's back walk showed the costume's front for 5 of 6. On a card too small for SenseNova, Qwen draws the side too. The owner may overturn it.",
+    "front": "Redraw this same character as a small JRPG overworld sprite with super-deformed proportions: a large head and a short body, about two and a half heads tall in total, facing the camera in a front view, standing still in a relaxed pose with the arms at the sides, full body from head to toe including the shoes",
+    "keep": "with the same big-headed proportions, about two and a half heads tall in total",
+    "negative": "realistic proportions, tall slender body",
+    "clips": ["walk", "run", "idle"],
+    "passed": {"walk": ["up", "right", "down"], "idle": ["up", "right", "down"]}
   },
 
   "clips": {
@@ -94,63 +133,86 @@
     },
 
     "attack": {
-      "label": "Attack (experimental)", "kind": "generated", "verb": "attacking", "cycle": 0.8, "loop": false, "experimental": true,
-      "quality_note": "Draft right-view GPU sample: a strike reads, but the windup and impact frames repeat the extended arm.",
-      "poses": {
-        "side": {"4": ["braced fighting stance, knees bent and fists raised in front of the chest",
-                       "weight shifts forward, one arm draws back and the front foot steps in",
-                       "lunging forward with one arm fully extended in a punch, legs spread for balance",
-                       "recovering from the punch, arm drawing back and weight settling into the stance"]},
-        "front": {"4": ["facing forward in a braced fighting stance, knees bent and fists raised",
-                         "one shoulder turns and one fist draws back while the front foot steps forward",
-                         "punching toward the camera with one arm extended, torso leaning into the strike",
-                         "recovering to a guarded stance, arm returning to the chest"]}
+      "label": "Attack (experimental)", "kind": "generated", "verb": "attacking", "cycle": 0.8, "loop": false, "experimental": true, "passed": ["up", "down"],
+      "battle": true, "hold": true,
+      "quality_note": "Battle wording of 2026-12-09, one table per weapon: a windup, the strike, its end and the recovery. Judged 2026-12-10 by Claude at the owner's request, from attack-qwen2511-r3: from behind and from the front pass (5 of 6 each: Garran's frame 2 from behind and Sefa's frames 1 and 2 from the front run off the edge); from the side it fails (Kael's frame 2 and Sefa's frame 3 run off the edge). Hollis still punches with the tankard in his other hand. The owner may overturn it.",
+      "weapon_poses": {
+        "unarmed": {"any": {"4": [
+          "winding up a punch: the weight on the back foot, one fist pulled back beside the shoulder and the other raised in front of the face",
+          "stepping in to punch: the front foot planted and the body turning into the blow, the fist starting to drive {ahead}",
+          "the punch landing: the striking arm fully straight {ahead} at shoulder height, the body leaning into it",
+          "pulling back after the punch: both fists raised in front of the chest, the feet apart and the weight settling"]}},
+        "blade": {"any": {"4": [
+          "winding up a swing: the weapon hand raised high above the shoulder with the weapon held up and back, the weight on the back foot",
+          "mid-swing: the weapon arm stretched straight {ahead} at shoulder height with the weapon level, the front foot stepping in",
+          "the end of the swing: the weapon swept down low beside the front knee, its tip near the ground, the body bent {ahead} into the strike",
+          "recovering from the swing: the weapon raised again in front of the body, the feet apart, ready"]}},
+        "two_handed": {"any": {"4": [
+          "lifting the heavy weapon over one shoulder with both hands, the weight on the back foot, the body coiled",
+          "bringing the heavy weapon down in a wide arc with both hands, the front foot stepping {ahead}",
+          "the heavy weapon low in front after the blow, both hands still on it, the knees deeply bent",
+          "hauling the heavy weapon back up toward the shoulder with both hands, the feet steadying"]}},
+        "staff": {"any": {"4": [
+          "drawing the staff back with both hands, its top pulled back behind the shoulder, the weight on the back foot",
+          "swinging the staff {ahead} in a wide arc with both hands, the front foot stepping in",
+          "the end of the swing: the top of the staff thrust {ahead} at chest height, both arms extended",
+          "bringing the staff back upright beside the body, the feet apart, ready"]}},
+        "bow": {"any": {"4": [
+          "raising the bow and setting an arrow to the string, the feet apart",
+          "drawing the string back to the cheek with the bow arm held straight {ahead}, aiming",
+          "the arrow just loosed and already gone: the bow arm still straight {ahead}, the string hand open beside the cheek",
+          "lowering the bow, the feet apart and the weight settling"]}}
       }
     },
 
     "hurt": {
-      "label": "Hurt reaction (experimental)", "kind": "generated", "verb": "recoiling as if struck", "cycle": 0.8, "loop": false, "experimental": true,
-      "quality_note": "Draft right-view GPU sample: the recoil was unclear and one frame gained an extra arm.",
-      "poses": {
-        "side": {"4": ["torso jerking backward from an impact, arms beginning to rise defensively",
-                       "staggering one step backward, one hand reaching across the chest and knees bending",
-                       "off balance with arms spread, upper body leaning back and one foot lifting",
-                       "catching balance in a low guarded stance, shoulders hunched"]},
-        "front": {"4": ["torso jerking backward from an impact, arms beginning to rise defensively",
-                         "staggering backward, one hand reaching across the chest and knees bending",
-                         "off balance with arms spread, upper body leaning back and one foot lifting",
-                         "catching balance in a low guarded stance, shoulders hunched"]}
-      }
+      "label": "Hurt reaction (experimental)", "kind": "generated", "verb": "reeling from a blow", "cycle": 0.8, "loop": false, "experimental": true, "passed": ["up", "down"],
+      "battle": true, "hold": true,
+      "quality_note": "Battle wording of 2026-12-09: struck, knocked back, doubled over, straightening. Judged 2026-12-10 by Claude at the owner's request, from hurt-qwen2511-r3: from behind and from the front pass (6 of 6 each); from the side it fails (Kael's frame 2 and Orin's frame 1 run off the edge). From the front the first two frames can read as surprise more than a blow. The owner may overturn it.",
+      "poses": {"any": {"4": [
+        "just struck: the head snapped back, the shoulders hunched and the arms jerked up",
+        "knocked back a step: the upper body bent backward, one foot sliding back, the arms flung out to the sides",
+        "doubled over in pain, one arm clutching the stomach, the knees bent",
+        "straightening up again, wincing, the feet apart"]}}
     },
 
     "cast": {
-      "label": "Cast spell (experimental)", "kind": "generated", "verb": "casting a spell", "cycle": 1.0, "loop": false, "experimental": true,
-      "quality_note": "Draft right-view GPU sample: the casting gesture reads, but the spell effect appears before the release and changes across frames.",
-      "poses": {
-        "side": {"4": ["raising both hands and gathering energy, feet planted apart",
-                       "hands draw together before the chest as the body leans forward",
-                       "thrusting both hands forward to release a spell, arms extended and fingers spread",
-                       "lowering the arms as the spell is released, returning to a steady stance"]},
-        "front": {"4": ["raising both hands and gathering energy, feet planted apart",
-                         "hands draw together before the chest as the body leans forward",
-                         "thrusting both hands toward the viewer to release a spell, arms extended and fingers spread",
-                         "lowering the arms as the spell is released, returning to a steady stance"]}
-      }
+      "label": "Cast spell (experimental)", "kind": "generated", "verb": "", "cycle": 1.0, "loop": false, "experimental": true, "passed": ["up", "right", "down"],
+      "battle": true, "hold": true,
+      "quality_note": "Battle wording of 2026-12-09: only the release frame mentions magic (the others describe the body alone: a negative prompt does nothing on an engine run without guidance, such as Qwen-Image-Edit 2511 with Lightning, and the words 'casting a spell' on every frame drew a glow on every frame). The light stays at the hands: 'a burst of light leaving the hands toward the right edge' ran into the picture's edge on all six side views, on both engines. Judged 2026-12-10 by Claude at the owner's request, from cast-qwen2511-r5: from behind 6 of 6, from the side 5 of 6 (Orin's frame 3 runs off the edge), from the front 6 of 6. From the front, Kael's and Sefa's frames 3 and 4 are flagged as almost the same pose; the light is the difference, so they pass. The owner may overturn it.",
+      "poses": {"any": {"4": [
+        {"pose": "the head bowed in concentration, the palms pressed together in front of the chest, the feet planted apart", "avoid": "glow, glowing hands, light rays, magic effect, sparkles, energy, aura"},
+        {"pose": "both arms raised high above the head, the fingers spread wide, the body stretched tall", "avoid": "glow, glowing hands, light rays, magic effect, sparkles, energy, aura"},
+        "casting a spell: the arms thrust out {toward}, a small burst of bright magical light glowing at the fingertips, close to the hands",
+        {"pose": "lowering the arms back down to the sides, the feet apart, breathing out", "avoid": "glow, glowing hands, light rays, magic effect, sparkles, energy, aura"}]}}
     },
 
     "death": {
-      "label": "Fall (experimental)", "kind": "generated", "verb": "falling to the ground", "cycle": 1.0, "loop": false, "experimental": true,
-      "quality_note": "Draft right-view GPU sample: every frame was already prone and several frames were cropped; no standing-to-fall motion appeared.",
-      "poses": {
-        "side": {"4": ["standing unsteadily, shoulders drooping and knees beginning to buckle",
-                       "falling backward, torso tilting and one knee giving way",
-                       "dropping toward the ground, one hand reaching down to break the fall",
-                       "lying still on the ground on one side, body fully inside the frame"]},
-        "front": {"4": ["standing unsteadily, shoulders drooping and knees beginning to buckle",
-                         "sinking downward, torso tilting and knees giving way",
-                         "dropping toward the ground, one hand reaching down to break the fall",
-                         "lying still on the ground, body fully inside the frame"]}
-      }
+      "label": "Fall (experimental)", "kind": "generated", "verb": "collapsing", "cycle": 1.0, "loop": false, "experimental": true, "passed": ["up", "right", "down"],
+      "battle": true, "hold": true, "upright": [0], "most": [null, 0.8, 0.7, null],
+      "_most": "The most each frame may stand, as a share of the standing height: the edit model zooms in on a kneeling figure (2026-12-09, six characters, Qwen-Image-Edit 2511: one knee drawn 0.78-0.97 of the standing height, both knees 0.69-0.99; a body is about 0.72 and 0.6), so a fall grew as it went down. A taller frame is shrunk to its share.",
+      "quality_note": "Battle wording of 2026-12-09: still standing, one knee, both knees, lying down; the first frame sets the scale and the kneeling frames are held to a body's height ('most'), so the fall is not enlarged. Seen from the front or behind, the one-knee frame says 'kneeling': 'dropped down onto one knee, the back straight and the upper body still upright' drew three of six fronts standing, on both engines. Judged 2026-12-10 by Claude at the owner's request, from death-qwen2511-r5: all three directions pass (6 of 6 each). From behind, Qwen turns most characters to profile in the first three frames. The owner may overturn it.",
+      "poses": {"any": {"4": [
+        "badly hurt and swaying but still standing upright on both feet, the head drooping, the shoulders sagging, the knees just starting to bend",
+        "dropped down onto one knee, the other foot flat on the ground in front, the back straight and the upper body still upright, both hands still off the ground",
+        "kneeling on both knees and slumping {ahead}, both hands on the ground holding the body up",
+        "lying flat and still on the ground, the whole body stretched out inside the picture"]},
+        "front": {"4": [
+        "badly hurt and swaying but still standing upright on both feet, the head drooping, the shoulders sagging, the knees just starting to bend",
+        "kneeling on one knee on the ground, the other knee raised in front, one hand resting on the raised knee, the head hanging",
+        "kneeling on both knees and slumping {ahead}, both hands on the ground holding the body up",
+        "fallen over sideways and lying still on the ground, the body stretched out across the picture from left to right"]}}
+    },
+
+    "guard": {
+      "label": "Guard (experimental)", "kind": "generated", "verb": "defending", "cycle": 0.8, "loop": false, "experimental": true, "passed": ["up", "right"],
+      "battle": true, "hold": true, "holds": [[1, 2], [2, 3]],
+      "quality_note": "Battle wording of 2026-12-09: bracing, on guard, taking a blow, holding. Its frames never say 'guard' or 'shield': 'the guard still up' drew a shield on four of six characters who carry none (Qwen-Image-Edit 2511). Judged 2026-12-10 by Claude at the owner's request, from guard-qwen2511-r4: from behind 5 of 6 (Maren sits down in frames 2 to 4); from the side 6 of 6; from the front it fails (Maren sits down in frames 2 to 4, and Sefa's frame 2 is flagged as running off the edge). The owner may overturn it.",
+      "poses": {"any": {"4": [
+        "bracing to block: the arms and whatever they hold coming up in front of the body, the weight shifting back",
+        "fully on guard: crouched behind the raised arms and whatever they hold, the feet wide apart",
+        "taking a blow: pushed back a little, the knees bent deeper, the forearms still raised in front of the face",
+        "still crouched low behind the raised forearms, steady and watchful"]}}
     },
 
     "walk_cutout": {
@@ -161,7 +223,13 @@
 
     "idle": {
       "label": "Idle (breathing)", "kind": "procedural", "cycle": 1.8, "loop": true,
-      "frames": [4, 6, 8], "lift": 0.010, "chest": 0.014
+      "frames": [4, 6, 8], "lift": 0.010, "chest": 0.014, "relaxed_front": true
+    },
+
+    "battle_idle": {
+      "label": "Battle idle (experimental)", "kind": "procedural", "stance": true, "battle": true, "cycle": 1.2, "loop": true,
+      "experimental": true, "passed": ["up", "right", "down"], "frames": [4, 6, 8], "lift": 0.012, "chest": 0.016,
+      "quality_note": "A ready stance drawn once per direction (the ready views), breathing like the idle: nothing is drawn per frame, so it cannot flicker. Judged 2026-12-10 by Claude at the owner's request, from battle_idle-qwen2511-r3: all three directions read as a ready stance on all six characters. The owner may overturn it."
     }
   }
 }

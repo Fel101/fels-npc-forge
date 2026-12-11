@@ -2,6 +2,86 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## Next (not released yet)
+
+The pixel game kit, step by step.
+
+### What changed for you
+
+- **Export an animation in a game's own palette.** Give the export a palette (a Lospec `.hex`, a GIMP `.gpl`, a JASC
+  `.pal`, a palette `.png` or `.gif`, or pasted hex codes) and every pixel of every frame goes to the nearest of its
+  colours, with hard alpha and one mapping for the whole clip, so nothing flickers. An optional limit keeps at most N of
+  its colours (SNES sprites had 15), and the outline can be any palette colour (the darkest by default). On five 16-bit
+  characters' walks in a 42-colour game palette, the game's own palette check passed 20 sheets of 20.
+- **A palette report comes with it** (`<name>_palette.json`, and on the command line): the colours used, how far the
+  drawing had to move, and what the palette had no colour for, such as "13% of the figure, dark teal, became green
+  (#2f5d3a): the palette has no teal close to it". Shadows going black are not counted as changes.
+- **Save palettes by name** in the library: `python -m npcgen palette save MyGame palette.hex`, then
+  `export --palette MyGame`. Also `palette list`, `show` and `delete`, the routes `GET`, `POST` and `DELETE /api/palettes`,
+  and `palette`, `max_colors` and `outline` on the MCP server's `export_characters`.
+- **Frames that aren't square.** Export at width x height, such as `--frame 16x24` for field sprites or `64x96` for
+  battle sprites. The figure fills the frame height less 2 px, its feet one row above the bottom, so an outline fits.
+  One number (`--frame 48`) frames exports as before. Every manifest says the frame's width and height: the atlas
+  JSON, the Godot `.tres` regions, Unity's rects and pivots, and Aseprite's frames.
+- **The same size in every clip.** Forge draws every clip at one standing height, so a figure height
+  (`--figure-height`) gives a character one scale across clips. The JSON's `figure` block records it. An export
+  says when part of a view falls outside the frame, and `--fit` shrinks the figure until none does. `--feet-gap`
+  sets the empty rows under the feet. The API's export route and MCP `export_characters` take the same options.
+- **Dialog busts.** `export-busts` (and `GET /api/npcs/{id}/busts.zip`, MCP format `busts`) makes head-and-shoulders
+  busts from the portrait and every expression, 48x48 or any width x height, in a game's palette if you like, with a
+  flipped set for the other side of the dialog box. Each expression is lined up with the portrait by its outline, so a
+  dialog that swaps expressions does not jump. Out: PNGs, a sheet, a JSON record and a Godot `SpriteFrames`.
+- **Item icons.** `item icons` (and `GET /api/items/icons.zip`) makes 16, 24 or 32 px icons from items' main pictures:
+  the backdrop and floor shadow cut away on the CPU, the item fitted with a 1 px margin, and swords, staffs and axes
+  turned to the diagonal. On twelve items and five characters' busts in a 42-colour game palette, the game's own
+  palette check passed 59 pictures of 59, and Godot 4.7 loaded every one.
+- **A standing front with the arms down.** The idle's front was the full-body sprite, which holds its arms out from
+  the body. An idle with a front now draws one more reference view, the front with the arms lowered, still holding
+  what the sprite holds, and is made from it. The sprite keeps its pose for the walk, the rig and 3D. An idle made
+  before keeps its old front until it is made again. On six characters the arms came down on all five that held them
+  out; SenseNova U1.6 Edit kept every staff, sword, shield, bow and tankard, Qwen-Image-Edit 2511 all but the tankard.
+- **Battle poses, reworded (experimental).** Attack, hurt, cast, fall and guard are four poses each, worded for where
+  the character is seen from: `up` is from behind, as in a rear-view battle. The attack is worded for the character's
+  weapon (`--weapon`, `animations.weapon`: auto from the appearance, unarmed, one-handed, two-handed, staff or bow), and
+  every battle pose names it. The cast lights up only when the spell is released, and the fall starts on its feet.
+  The battle idle stands in a drawn ready stance, one per direction, made from the relaxed views. Battle poses are
+  drawn square, so a swung sword or a fall stays inside the picture, and keep one scale for each direction (`figure_h`),
+  so a raised weapon is not shrunk and a fall is not blown up (its kneeling frames, which the model draws zoomed in, are
+  held to a body's height); an export with a figure height keeps the hero the walk's size. The report flags frames cut off at the edge and neighbouring frames that repeat one pose. Each clip lists the
+  directions not yet judged (`experimental_directions`). The flat ground shadow the model draws under a kneeling or
+  fallen figure is cut out with the backdrop.
+- **A small body for field sprites (experimental).** At 16x24 the normal body's head is about 3 px tall. With
+  `--small-body` (`"body": "small"`, MCP `small_walk`) Forge redraws the character from the portrait with a big head,
+  about 2.5 heads tall, and makes the walk, run and idle from it. They are stored beside the normal body's as
+  `small_walk`, `small_run` and `small_idle`, so a character keeps both, and export like any clip (`--clip
+  small_walk`). It needs the portrait, not the sprite. On "auto" the walk engine draws the small walk's side only and
+  the edit model its front and back: on six characters at 16x24 in a 42-colour game palette, SenseNova U1.6 Edit's side
+  walk read for 6 of 6 where Qwen-Image-Edit 2511's slid for 3, and Qwen's walk from behind and from the front read for
+  5 of 6 each where SenseNova's back showed the costume's front for 5. Drawn that way, the walk and the idle read in
+  every direction.
+- **The pixel game kit: a game's whole set in one export.** `python -m npcgen kit kael --profile MyGame --out DIR`
+  (and `GET /api/npcs/{id}/kit.zip`, MCP `export_game_kit`) writes the field sprites, battle poses, dialog busts and item
+  icons a game profile asks for, a Godot `SpriteFrames` for each part, `kit.json` and a preview page at 4x. Every clip
+  of a part has one figure height and its feet on one row, and a colour limit is shared by the whole part. What the
+  character lacks is named, not skipped ("No guard yet: make it in the Animation panel"), with what to look at:
+  directions not yet judged, a clip out of date, an idle still standing in the sprite's A-pose, a picture drawn by an
+  engine the profile does not name.
+- **Game profiles.** A profile says once what a game needs: palette, outline, and each part's size and directions, and
+  the engines its pictures are drawn with. "16-bit, 32x48" and "RPG Maker MZ" are built in; `game-profile save MyGame
+  mygame.json` (or `POST /api/game-profiles`) keeps a game's own.
+- **RPG Maker MZ's layouts.** Its profile writes a `$` character sheet (the walk, 3 frames by 4 directions at 48x48),
+  a face sheet (eight 144x144 faces) and a side-view battler (18 motions of 3 frames at 64x64, facing left), with the
+  motions Forge has no pose for cut from the nearest one and named. Not yet loaded in RPG Maker MZ itself.
+- **The Game kit card on the character's page.** Pick a game profile, see what it asks for, pick the items for icons,
+  and **Look at the kit**: what is missing, what to look at, and every animation playing at the game's size, before
+  **Download kit**. The profile editor (layout, palette, colour limit, outline, each part's size, animations and
+  directions, faces, icons and engines) and the palette picker (from a `.hex`, `.gpl`, `.pal`, `.png` or `.gif`, or
+  pasted hex codes, shown as swatches) are dialogs of their own. `GET /api/npcs/{id}/kit` is what the card shows.
+- **The small body on the page**: **Small body (a big head)** under Animation, for the walk, run and idle.
+- **Draw one view again, keeping the rest.** `--redraw-views front_relaxed` (`animations.redraw`) draws the named
+  reference views again with a new seed, and with `--edit-model sensenova` by the backup engine, while each clip keeps
+  the directions `--dirs` does not make. A frame count that would not match them is refused before the GPU runs.
+
 ## 1.4.0 (2026-12-08)
 
 Pictures on 12 and 16 GB cards, measured again with the PC's RAM in mind.

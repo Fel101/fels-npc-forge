@@ -72,6 +72,23 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 55.** The pixel game kit. `GET /api/npcs/{npc}/kit.zip?profile=<name>` writes one character's kit in a game
+  profile: `field/`, `battle/`, `busts/` and `icons/` (with `items=a,b,c` or `all`), a `kit.json` (sizes, anchors, frame
+  rates, palette, engines, and what is `missing` and what to look at, `notes`), a Godot SpriteFrames per part and
+  `preview.html` at 4x; the `RPG Maker MZ` profile writes `characters/$<name>.png`, `faces/<name>.png` and
+  `sv_actors/<name>.png` instead. `GET /api/npcs/{npc}/kit` is the same kit as the page's Game kit card shows it:
+  `kit.json`'s record and each animation's frames, its pictures as data URLs. `GET`, `POST` and `DELETE
+  /api/game-profiles` list, save and delete the profiles
+  (built in: `16-bit, 32x48` and `RPG Maker MZ`). The parts are routes of their own too: `GET /api/npcs/{npc}/busts.zip`
+  (dialog busts) and `GET /api/items/icons.zip` (icons from items' main pictures). `GET`, `POST` and `DELETE
+  /api/palettes` keep a game's palettes; an export's `palette=<name>` (or `palette_colors`), `max_colors`, `outline=1`
+  and `outline_color` map every pixel to it and add a `_palette.json` report. An export's `frame` takes width x height
+  (`16x24`) with `figure_height`, `feet_gap` and `fit=1`. `/api/generate`'s `animations` take `body: "small"` (a
+  big-headed body for field sprites, stored as `small_<clip>`), `weapon` for the battle poses (`attack`, `hurt`, `cast`,
+  `death`, `guard`, and `battle_idle` from ready views), and `redraw`: views to draw again though they exist (with a new
+  seed, and the request's `edit_model`: the backup engine), which also keeps each clip's directions the request does
+  not make (400 when their frame count differs). A clip lists `experimental_directions`, and an idle says what its
+  front was made from (`front`: `relaxed`, `small` or `sprite`).
 - **API 54.** The cut-out walk, clip `walk_cutout`: a side-view walk cut from one drawing of the character in mid-step
   and moved like a paper puppet, so every frame is the same character. `/api/generate` takes it like any clip, with
   `animations.gait` (`normal`, `old` or `brisk`) and `animations.frames` (12, 16, 24 or 32; 24 when the frame count asked
@@ -115,6 +132,7 @@ GROUPS = [  # (title, path prefixes after /api/), first match wins
     ("Cast packs", ("cast-packs",)),
     ("Characters", ("roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
     ("Items", ("items", "glasses", "clothing", "equip")),
+    ("The pixel game kit", ("game-profiles", "palettes")),
     ("3D import", ("import-3d",)),
     ("Creatures", ("creatures", "creature-projects")),
     ("Voices", ("voice", "voices", "drama")),

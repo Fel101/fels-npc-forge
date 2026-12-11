@@ -112,6 +112,8 @@ def _bleed(rgb, known, wanted, rings=4):
 SHADOW_STEP = 0.03          # the most a shadow's brightness changes from one pixel to the next (0-1)
 SHADOW_LIGHT = 0.75         # a region kept as shadow is at least this bright, as a share of the backdrop's brightness
 SHADOW_MIN_PX = 2000        # and at least this big
+FLAT_SHADOW_COS = 0.985     # a flat shadow (battle frames): this close to the backdrop's colour, whatever its brightness
+FLAT_SHADOW_SHARE = 0.0012  # and at least this share of the picture (600 px of a 704 px square)
 
 
 def _grow_smooth(start, allowed, v, step):
@@ -175,8 +177,29 @@ def _cast_shadow(rgb, bg, h, s, v, key_hue, border_rgb, hue_tol):
     return shadow
 
 
-def remove_background(png_bytes, hard_edges=False, trim=True, pad=6, hue_tol=24.0):
-    """Return (rgba_png_bytes, info). On failure returns the original bytes and info['keyed'] == False."""
+def _flat_shadow(rgb, bg, h, s, v, key_hue, border_rgb, hue_tol):
+    """The ground shadow the edit models draw under a kneeling or fallen figure in pixel art: a flat patch of the backdrop's
+    own colour, darker, with a hard edge, so _cast_shadow (which follows a shadow that fades in) misses it. Kept as shadow:
+    regions of the backdrop's colour (by direction, so a brown boot or a green cloak never is) at least FLAT_SHADOW_SHARE of
+    the picture, touching the backdrop. Measured on the battle frames of 2026-12-09 (49 of 96 frames had one, under the
+    feet, the knees or a fallen body; nothing else was taken). Used for battle frames only: the sprites' rule above was
+    checked on 171 of them."""
+    f = rgb.astype(np.float32)
+    dot = f[..., 0] * border_rgb[0] + f[..., 1] * border_rgb[1] + f[..., 2] * border_rgb[2]
+    same_colour = dot / (np.sqrt((f ** 2).sum(axis=2)) * float(np.sqrt((border_rgb ** 2).sum())) + 1e-6) > FLAT_SHADOW_COS
+    key_v = float(np.median(v[_border_ring(rgb, 6)]))
+    allowed = same_colour & (s > 0.5) & (v > 0.15) & (v < 0.97 * key_v) & (_hue_diff(h, key_hue) < hue_tol) & ~bg
+    touching = _dilate(bg, 1)
+    shadow = np.zeros_like(bg)
+    for region in _regions(allowed, max(200, int(FLAT_SHADOW_SHARE * bg.size))):
+        if (region & touching).any():
+            shadow |= region
+    return shadow
+
+
+def remove_background(png_bytes, hard_edges=False, trim=True, pad=6, hue_tol=24.0, flat_shadows=False):
+    """Return (rgba_png_bytes, info). On failure returns the original bytes and info['keyed'] == False. `flat_shadows` also
+    takes out a flat ground shadow (_flat_shadow), for battle frames."""
     im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
     rgb = np.asarray(im, dtype=np.uint8)
     h, s, v = _hsv(rgb)
@@ -211,6 +234,8 @@ def remove_background(png_bytes, hard_edges=False, trim=True, pad=6, hue_tol=24.
     close = np.linalg.norm(rgb.astype(np.float32) - bg_rgb, axis=2) < 70
     bg |= _enclosed_regions(candidate & close & ~bg, min_area=max(24, int(bg.size * 0.00003)))
     bg |= shadow
+    if flat_shadows:
+        bg |= _flat_shadow(rgb, bg, h, s, v, key_hue, border_rgb, hue_tol)
     bg = _dilate(bg, 1)  # eat the 1px fringe where subject and backdrop blend
     alpha_img = Image.fromarray(((~bg) * 255).astype(np.uint8), "L")
     if not hard_edges:

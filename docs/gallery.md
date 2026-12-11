@@ -106,6 +106,27 @@ of its own (no military or weapons uses), but it only decides which pixels belon
 walk's rating ([licences.md](licences.md)). See [the cut-out walk](animation.md#cut-out-walk) for how it was measured on
 five more characters, and [moving it in a game](animation-and-sheets.md#walking-the-cut-out-walk-across-the-screen).
 
+## A pixel game kit
+
+![Six test characters' kits in a 16-bit profile: field sprites at 16x24 on the small body, shown at 4x, walking and standing, and battle poses at 64x96 from behind, shown at 2x](images/gallery/pixel-game-kit.webp)
+
+Six test characters, each as its pixel game kit came out in a 16-bit game profile: 16x24 field sprites on the small
+body (a big head), walking down, right and up and standing, and 64x96 battle poses from behind (the battle idle, the
+attack and the hurt reaction), in a 42-colour palette with a 1-pixel outline. Each plays at its own frame rate; a
+one-shot pose holds its last frame a moment.
+
+Their pictures are test pictures from the kit's development, December 9 and 10, 2026: the small walk's side by
+**SenseNova U1.6 Edit**, everything else by **Qwen-Image-Edit 2511** (both Apache-2.0), at standard quality. The kit drew
+nothing: it cut, sized and recoloured them in about three seconds a character, on the CPU. The game's own palette check
+passed all 109 PNGs of the six kits, and Godot 4.7.2 loaded each one's `SpriteFrames`. Field sprites are shown at 4x and
+battle poses at 2x; Pillow put the WebP together.
+
+![The Game kit card: the profile, the item icons, what to look at, and the field sprites and battle poses at the game's size](images/gallery/game-kit.webp)
+
+The **Game kit** card on Maren's page, after **Look at the kit**: what the profile asks for, one item icon picked, what
+to look at (two poses run a little past the 64x96 frame; the herb's picture was drawn by a quicker engine than the
+profile names), and the kit's animations at the game's size. See [the pixel game kit](pixel-game-kit.md).
+
 ## The page
 
 ![Mirabel in NPC Forge: portrait, full-body sprite, data sheet and model sheet](images/character.png)
