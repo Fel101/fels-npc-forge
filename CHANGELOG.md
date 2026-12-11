@@ -2,7 +2,7 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## 1.5.0 (2026-12-10)
+## 1.5.0 (2026-12-11)
 
 The pixel game kit: a game's field sprites, battle poses, dialog faces and item icons in its own palette and
 sizes, in one export.
