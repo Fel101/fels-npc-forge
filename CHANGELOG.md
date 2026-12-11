@@ -2,9 +2,10 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## Next (not released yet)
+## 1.5.0 (2026-12-10)
 
-The pixel game kit, step by step.
+The pixel game kit: a game's field sprites, battle poses, dialog faces and item icons in its own palette and
+sizes, in one export.
 
 ### What changed for you
 
@@ -91,6 +92,29 @@ The pixel game kit, step by step.
 - **Set up ComfyUI names its exception.** A size ticks only what needs at most a third of the PC's RAM beside the card,
   but when nothing does (an 8 GB card), it ticks MOSS-Image anyway. The dialog now says so, and that it then uses more:
   close other programs while it draws.
+
+- **From a photo frames the portrait like a text portrait.** The photo prompt named the whole outfit, trousers and boots
+  too, and never said where the picture ends, so Qwen-Image-Edit 2511 drew a whole figure with a small face where a
+  head-and-shoulders portrait was wanted. It now names only what the portrait shows of the outfit, says where the
+  picture ends, and follows the portrait framing option (head and shoulders, half or full length). Checked on Qwen-Image-
+  Edit 2511 at Standard with boots in the outfit: head and shoulders. The prompts preview shows the photo prompt too.
+- **The Batch card says a batch does not use your photo.** Generate batch rolls new characters from words; only
+  **Generate** on the character you are editing draws from the photo.
+- **Qwen-Image-Edit 2511 on a 32 GB card: a note in the setup guide.** On the card measured, ComfyUI's dynamic VRAM
+  loader made its two-picture drawings (the animation and battle poses) about ten times slower, and
+  `--disable-dynamic-vram` brought them back to about 21 s. What that switch costs is in
+  [comfyui-setup.md](docs/comfyui-setup.md#if-qwen-image-edit-2511-crawls-on-a-32-gb-card).
+
+### For other programs
+
+API 55. New routes: `GET /api/npcs/{id}/kit` (what the Game kit card shows) and `kit.zip`, `GET`, `POST` and `DELETE`
+`/api/game-profiles` and `/api/palettes`, `GET /api/npcs/{id}/busts.zip` and `GET /api/items/icons.zip`. The export
+route takes a frame as width x height, `figure_height`, `fit`, `feet_gap`, `palette`, `max_colors` and `outline`. An
+animation request takes `weapon`, `"body": "small"` and `redraw`; `GET /api/config` lists `animations.small_body` and
+the battle clips. A record can hold the battle clips (`battle_idle`, `attack`, `hurt`, `cast`, `death`, `guard`), the
+small body's clips (`small_walk`, `small_run`, `small_idle`) and views (`small_down`, `small_right`, `small_up`), and
+the relaxed and ready views. The MCP server adds `export_game_kit` (13 tools), and `export_characters` takes `palette`,
+`max_colors`, `outline` and the `busts` format.
 
 ## 1.4.0 (2026-12-08)
 
