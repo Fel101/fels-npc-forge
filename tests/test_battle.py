@@ -166,6 +166,21 @@ def test_the_attack_is_worded_for_its_weapon(data):
     assert anim.frame_counts(spec["clips"]["attack"]) == [4]                       # its frames live in the weapon tables
 
 
+def test_the_two_handed_blow_ends_out_to_the_side_when_seen_from_behind(data):
+    """'Low in front' drew the hands and the weapon on the hero's back on 4 of 4 seeds (2026-12-11): from behind, the blow
+    ends out to one side, where it can be seen, and the negative names what went wrong. The front keeps 'low in front'."""
+    spec, style = data["animations"], data["styles"]["pixel"]
+    back = anim.frame_prompt(spec, "attack", "up", 2, 4, style, "magenta", weapon="two_handed", noun="greatsword")
+    assert "out to the right side" in back["positive"] and "low in front" not in back["positive"]
+    assert back["negative"].endswith("hands on the back, weapon across the back, weapon in front of the legs")
+    front = anim.frame_prompt(spec, "attack", "down", 2, 4, style, "magenta", weapon="two_handed", noun="greatsword")
+    assert "the heavy weapon low in front after the blow" in front["positive"] and "hands on the back" not in front["negative"]
+    for i in (0, 1, 3):                                                            # only the blow's end changes
+        assert (anim.frame_prompt(spec, "attack", "up", i, 4, style, "magenta", weapon="two_handed")["positive"].split(" attacking, ")[1]
+                == anim.frame_prompt(spec, "attack", "down", i, 4, style, "magenta", weapon="two_handed")["positive"]
+                .split(" attacking, ")[1].replace("toward the camera", "away from the camera"))
+
+
 def test_the_spell_lights_up_only_when_it_is_released(data):
     spec, style = data["animations"], data["styles"]["pixel"]
     frames = [anim.frame_prompt(spec, "cast", "right", i, 4, style, "magenta") for i in range(4)]

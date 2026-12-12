@@ -135,7 +135,7 @@
     "attack": {
       "label": "Attack (experimental)", "kind": "generated", "verb": "attacking", "cycle": 0.8, "loop": false, "experimental": true, "passed": ["up", "down"],
       "battle": true, "hold": true,
-      "quality_note": "Battle wording of 2026-12-09, one table per weapon: a windup, the strike, its end and the recovery. Judged 2026-12-10 by Claude at the owner's request, from attack-qwen2511-r3: from behind and from the front pass (5 of 6 each: Garran's frame 2 from behind and Sefa's frames 1 and 2 from the front run off the edge); from the side it fails (Kael's frame 2 and Sefa's frame 3 run off the edge). Hollis still punches with the tankard in his other hand. The owner may overturn it.",
+      "quality_note": "Battle wording of 2026-12-09, one table per weapon: a windup, the strike, its end and the recovery. Judged 2026-12-10 by Claude at the owner's request, from attack-qwen2511-r3: from behind and from the front pass (5 of 6 each: Garran's frame 2 from behind and Sefa's frames 1 and 2 from the front run off the edge); from the side it fails (Kael's frame 2 and Sefa's frame 3 run off the edge). Hollis still punches with the tankard in his other hand. The owner may overturn it. From behind, the two-handed blow's end (frame 3) said 'low in front', which drew the hands and the weapon on the character's back (the owner's hero, 4 of 4 seeds, found by the owner 2026-12-11); the back view now ends the blow out to the right side, which read right on 3 of 3 seeds.",
       "weapon_poses": {
         "unarmed": {"any": {"4": [
           "winding up a punch: the weight on the back foot, one fist pulled back beside the shoulder and the other raised in front of the face",
@@ -151,6 +151,12 @@
           "lifting the heavy weapon over one shoulder with both hands, the weight on the back foot, the body coiled",
           "bringing the heavy weapon down in a wide arc with both hands, the front foot stepping {ahead}",
           "the heavy weapon low in front after the blow, both hands still on it, the knees deeply bent",
+          "hauling the heavy weapon back up toward the shoulder with both hands, the feet steadying"]},
+                       "up": {"4": [
+          "lifting the heavy weapon over one shoulder with both hands, the weight on the back foot, the body coiled",
+          "bringing the heavy weapon down in a wide arc with both hands, the front foot stepping {ahead}",
+          {"pose": "after the blow: the heavy weapon swept down and out to the right side, its blade slanting down with the tip near the ground beside the right foot, both hands on the grip beside the right hip, the knees deeply bent",
+           "avoid": "hands on the back, weapon across the back, weapon in front of the legs"},
           "hauling the heavy weapon back up toward the shoulder with both hands, the feet steadying"]}},
         "staff": {"any": {"4": [
           "drawing the staff back with both hands, its top pulled back behind the shoulder, the weight on the back foot",

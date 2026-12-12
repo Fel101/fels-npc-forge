@@ -2,6 +2,23 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.5.1 (2026-12-12)
+
+Two fixes found while making the 1.5.0 videos.
+
+### What changed for you
+
+- **A two-handed attack seen from behind ends out to the side.** "Low in front" after the blow read as toward the camera,
+  so the back view drew the hands and the weapon on the character's back (4 of 4 seeds on one hero). The back view now
+  ends the blow out to one side, where it can be seen: 0 of 3 seeds drew it on the back.
+- **Preview pages are light.** The `preview.html` that comes with an exported animation, dialog busts and a game kit now
+  shows the frames on a light checkerboard, and so does the Game kit card in both the light and the dark theme. Dark
+  outlines and dark clothes were hard to see on the old dark ground.
+
+### For other programs
+
+API 55, unchanged.
+
 ## 1.5.0 (2026-12-11)
 
 The pixel game kit: a game's field sprites, battle poses, dialog faces and item icons in its own palette and

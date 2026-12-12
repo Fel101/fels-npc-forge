@@ -365,10 +365,10 @@ def _aseprite_json(anims, size, image, count, directions, loop, fps, provenance)
 _PREVIEW = """<!doctype html>
 <meta charset="utf-8"><title>__TITLE__</title>
 <style>
-body{font:14px system-ui,sans-serif;background:#1c2028;color:#e6e9ef;margin:24px}
-h1{font-size:18px;margin:0 0 4px}p{color:#98a2b3;margin:0 0 16px}
-.grid{display:flex;flex-wrap:wrap;gap:14px}.cell{background:#262b36;border-radius:10px;padding:10px;text-align:center}
-canvas{display:block;image-rendering:pixelated;background:repeating-conic-gradient(#2c323e 0 25%,#242934 0 50%) 50%/16px 16px}
+body{font:14px system-ui,sans-serif;background:#f4f1ea;color:#1d2330;margin:24px}
+h1{font-size:18px;margin:0 0 4px}p{color:#5b6472;margin:0 0 16px}
+.grid{display:flex;flex-wrap:wrap;gap:14px}.cell{background:#fff;border:1px solid #e2dccf;border-radius:10px;padding:10px;text-align:center}
+canvas{display:block;image-rendering:pixelated;background:repeating-conic-gradient(#e6e0d2 0 25%,#f3efe6 0 50%) 50%/16px 16px}
 </style>
 <h1>__TITLE__</h1><p>Animations play at their own frame rate. Made with NPC Forge. __MODELS__</p>
 <div class="grid" id="g"></div>

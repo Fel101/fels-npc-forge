@@ -746,7 +746,7 @@ ul.plain { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
 .kit-anims { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .kit-anim { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .kit-anim canvas { display: block; image-rendering: pixelated; border-radius: 4px;
-  background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 18%, var(--panel)) 0 25%, var(--panel-2) 0 50%) 50% / 16px 16px; }
+  background: repeating-conic-gradient(#e6e0d2 0 25%, #f3efe6 0 50%) 50% / 16px 16px; }   /* light in both themes: dark outlines read on it */
 .kit-dialog h3 { margin: 4px 0 0; }
 .kit-grid { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-start; }
 .kit-field { display: flex; flex-direction: column; gap: 2px; max-width: 100%; }

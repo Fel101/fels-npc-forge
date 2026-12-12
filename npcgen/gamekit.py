@@ -769,10 +769,10 @@ def _build(lib, npc, profile, data=None, store=None, items=None, name=None, res_
 _PREVIEW = """<!doctype html>
 <meta charset="utf-8"><title>__TITLE__</title>
 <style>
-body{font:14px system-ui,sans-serif;background:#1c2028;color:#e6e9ef;margin:24px}
-h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}p,li{color:#98a2b3}p{margin:0 0 12px}
-.grid{display:flex;flex-wrap:wrap;gap:12px}.cell{background:#262b36;border-radius:10px;padding:8px;text-align:center;font-size:12px}
-canvas{display:block;image-rendering:pixelated;background:repeating-conic-gradient(#2c323e 0 25%,#242934 0 50%) 50%/16px 16px}
+body{font:14px system-ui,sans-serif;background:#f4f1ea;color:#1d2330;margin:24px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}p,li{color:#5b6472}p{margin:0 0 12px}
+.grid{display:flex;flex-wrap:wrap;gap:12px}.cell{background:#fff;border:1px solid #e2dccf;border-radius:10px;padding:8px;text-align:center;font-size:12px}
+canvas{display:block;image-rendering:pixelated;background:repeating-conic-gradient(#e6e0d2 0 25%,#f3efe6 0 50%) 50%/16px 16px}
 </style>
 <h1>__TITLE__</h1><p>At 4x, each animation at its own frame rate. Made with NPC Forge.</p>
 __LISTS__
