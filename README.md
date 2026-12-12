@@ -1,15 +1,16 @@
 # Fel's NPC Forge
 
-https://github.com/user-attachments/assets/74f88217-79e8-4c7b-b493-47fa56fd4c7f
+https://github.com/user-attachments/assets/6d094070-253b-4c4d-97c1-96083273e874
 
-*A two-minute narrated look at NPC Forge 1.2. The pictures are NPC Forge's own, and the narration is Kokoro 82M
-spoken through [Fel's Voice Lab](https://github.com/Fel101/fels-voice-lab).*
+*A three-minute narrated tutorial for NPC Forge 1.5: take one character from a saved sheet to a pixel game kit
+running in Godot.*
 
 Characters for your game, made on your own PC. Roll a character, describe one in a sentence, or import a cast list, and NPC
 Forge makes a data sheet with a personality, a portrait, expressions, a transparent full-body sprite, **walk cycles ready for
-your engine**, a **model sheet** (a turnaround for 3D work), a **rigged 3D model**, and items for them to hold and wear. The
-characters, their personalities and their dialogue need no graphics card; the pictures, animation and 3D models are drawn by
-models running in your own ComfyUI. There is no cloud and nothing to train.
+your engine**, a **pixel game kit** for Godot 4 or RPG Maker MZ, a **model sheet** (a turnaround for 3D work), a **rigged 3D
+model**, and items for them to hold and wear. The characters, their personalities and their dialogue need no graphics card;
+the pictures, animation and 3D models are drawn by models running in your own ComfyUI. There is no cloud and nothing to
+train.
 
 > **Part of Fel's Studio.** Four free apps that run on your own PC and work together. [Voice Slate](https://github.com/Fel101/fels-voice-slate)
 > records voices with consent, [Voice Lab](https://github.com/Fel101/fels-voice-lab) designs and clones voices,
