@@ -48,7 +48,8 @@ INSTRUCTIONS = (
     "forge_options (the settings, styles, ages, expressions and export formats it knows). make_characters rolls or describes "
     "characters and queues their pictures; pictures take about 30 s each on the GPU and run one at a time, so call "
     "wait_for_jobs afterwards. Then get_character or export_characters (ZIPs for Godot, Unity, Aseprite or a plain atlas, and "
-    "dialogue). Use export_card for a CHARX or PNG character card for chat apps. For a smooth side-view walk that keeps the "
+    "dialogue), or export_game_kit for a pixel game's whole set (field sprites, battle poses, dialog busts and icons) in a game "
+    "profile. Use export_card for a CHARX or PNG character card for chat apps. For a smooth side-view walk that keeps the "
     "character, make cutout_walk; redraw_walk then changes its gait or frame count in seconds, without the GPU. Nothing here makes "
     "adult content.")
 
@@ -447,8 +448,11 @@ def _schema(properties, required=()):
     return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
 
 
-WALK = {"type": "object", "properties": {"gait": {"type": "string", "enum": ["normal", "old", "brisk"]},
-                                         "frames": {"type": "integer", "enum": [12, 16, 24, 32]}}, "additionalProperties": False}
+WALK = {"type": "object", "properties": {"gait": {"type": "string", "enum": ["normal", "old", "brisk"],
+                                                  "description": "How the character walks: normal, old (a slower, shorter step) or brisk."},
+                                         "frames": {"type": "integer", "enum": [12, 16, 24, 32],
+                                                    "description": "Frames in one walk cycle: 12, 16, 24 or 32."}},
+        "additionalProperties": False}
 MAKE = {"type": "object", "description": "What to draw: portrait, sprite (transparent full body), expressions (true for the usual four, or a list), "
         "sheet (model sheet), walk_cycle (4-direction walk, each frame drawn by the AI), small_walk (the same walk with a big-headed body "
         "about 2.5 heads tall, drawn from the portrait, for field sprites of 32 px or less; export it as clip small_walk; in a request "
@@ -461,51 +465,87 @@ MAKE = {"type": "object", "description": "What to draw: portrait, sprite (transp
                        "sheet": {"type": "boolean"}, "walk_cycle": {"type": "boolean"}, "small_walk": {"type": "boolean"},
                        "cutout_walk": {"oneOf": [{"type": "boolean"}, WALK]}, "model_3d": {"type": "boolean"},
                        "best_3d": {"type": "boolean"}, "living": {"type": "boolean"}}, "additionalProperties": False}
-QUALITY = {"type": "string", "description": "draft, standard or high (forge_options lists them)."}
+QUALITY = {"type": "string", "description": "draft, standard or high (forge_options lists them). Default: the one chosen in NPC Forge."}
+IMAGE_MODEL = {"type": "string", "description": "The engine that draws pictures from words, such as the portrait: an id from forge_options "
+               "(engines.image). Default: the one chosen in NPC Forge."}
+EDIT_MODEL = {"type": "string", "description": "The engine that draws from the portrait (sprite, expressions, sheet views, walks and "
+              "poses): an id from forge_options (engines.edit). Default: the one chosen in NPC Forge."}
 WALK_MODEL = {"type": "string", "description": "The edit engine that draws a cut-out walk's step: auto (SenseNova when it is set up and "
               "the card has room, else edit_model) or an edit engine id from forge_options."}
-IDS = {"type": "array", "items": {"type": "string"}, "description": "Character ids."}
+IDS = {"type": "array", "items": {"type": "string"}, "description": "Character ids, from make_characters or list_characters."}
+NPC_ID = {"type": "string", "description": "A character id, from make_characters or list_characters."}
+JOB_IDS = {"type": "array", "items": {"type": "string"},
+           "description": "Job ids, as make_characters, generate_assets, make_item and wait_for_jobs return them."}
 
 TOOLS = [
-    ("forge_status", "Is NPC Forge ready: its version, whether ComfyUI answers, which model files each feature lacks, the queue, and the GPU: its tier (your_pc: what this card makes, and the engines it starts with), the suite lock and One model at a time (on: pictures first unload Voice Lab, Altera, LM Studio and Ollama).",
+    ("forge_status", "Check whether NPC Forge is ready to draw. Read-only. Returns its version and address, whether ComfyUI answers, "
+     "which model files each feature lacks, the queue's size, the GPU and its tier (your_pc: what this card makes and the engines it "
+     "starts with), and who holds the GPU shared with Voice Lab and Altera. With One model at a time on, a picture first unloads Voice "
+     "Lab, Altera, LM Studio and Ollama. Call it first, and again when a job fails for a missing model or an offline ComfyUI.",
      _schema({}), forge_status),
-    ("forge_options", "What NPC Forge knows: settings, art styles, genders, age groups, expressions, qualities, engines, export formats.",
+    ("forge_options", "List the ids the other tools accept. Read-only. Returns the settings (for make_characters, list_characters and "
+     "make_item), art styles, genders, age groups, expressions, qualities, image and edit engines, what make can draw, the cut-out "
+     "walk's gaits and frame counts, the export formats, the default setting and style, and the names constraints takes. Call it "
+     "before make_characters, generate_assets or export_characters whenever an id is not certain.",
      _schema({}), forge_options),
-    ("make_characters", "Make 1-50 characters for a game: rolled from a setting (narrowed by constraints) or from a description, and "
-     "queue their pictures. Returns their ids and the jobs to wait for.",
+    ("make_characters", "Make 1-50 new characters and save them in the library: rolled from a setting (narrowed by constraints), or "
+     "each rolled from a description. With make, it also queues their pictures and returns at once, without waiting for them. Returns "
+     "npc_ids, job_ids and the tool to call next (wait_for_jobs while pictures are drawing). Every call adds new characters; to draw "
+     "more for characters that exist, use generate_assets.",
      _schema({"setting": {"type": "string", "description": "A setting id from forge_options, e.g. fantasy, scifi, western."},
-              "count": {"type": "integer", "minimum": 1, "maximum": 50},
+              "count": {"type": "integer", "minimum": 1, "maximum": 50, "description": "How many characters to make (default 1)."},
               "description": {"type": "string", "description": "Optional: who to make, in words ('a grumpy dwarf blacksmith with a braided beard')."},
               "style": {"type": "string", "description": "An art style id from forge_options (pixel, semi_real, ...)."},
               "constraints": {"type": "object", "description": "Optional narrowing: gender, age_group, occupation, origin, hair_color, hair_style (ids).",
                               "additionalProperties": {"type": "string"}},
               "make": MAKE, "quality": QUALITY,
-              "image_model": {"type": "string"}, "edit_model": {"type": "string"}, "walk_model": WALK_MODEL}), make_characters),
-    ("generate_assets", "Queue more pictures (or 3D, a walk cycle, a model sheet) for characters that already exist.",
-     _schema({"npc_ids": IDS, "make": MAKE, "style": {"type": "string"}, "quality": QUALITY,
-              "image_model": {"type": "string"}, "edit_model": {"type": "string"}, "walk_model": WALK_MODEL}, ["npc_ids", "make"]),
+              "image_model": IMAGE_MODEL, "edit_model": EDIT_MODEL, "walk_model": WALK_MODEL}), make_characters),
+    ("generate_assets", "Queue more pictures, animation or 3D for characters already in the library, and return at once. Returns "
+     "job_ids: call wait_for_jobs to follow them, or cancel_jobs to stop them. Pictures take about 30 s each and run one at a time; a "
+     "3D model takes 5-30 minutes. A picture drawn again replaces the one in use, and the page keeps the old one as an earlier "
+     "version; an animation drawn again replaces the old one. To make new characters, use make_characters.",
+     _schema({"npc_ids": IDS, "make": MAKE,
+              "style": {"type": "string", "description": "An art style id from forge_options: the characters switch to it before "
+                        "drawing. Default: each character's own style."},
+              "quality": QUALITY, "image_model": IMAGE_MODEL, "edit_model": EDIT_MODEL, "walk_model": WALK_MODEL}, ["npc_ids", "make"]),
      generate_assets),
-    ("wait_for_jobs", "Wait until the named jobs (or the whole queue) finish, up to timeout_seconds (default 300, at most 900). Says each "
-     "job's status, and the reason and code of any that failed.",
-     _schema({"job_ids": {"type": "array", "items": {"type": "string"}}, "timeout_seconds": {"type": "integer", "minimum": 5, "maximum": WAIT_LIMIT}}),
+    ("wait_for_jobs", "Wait for queued jobs to finish, then report them. Read-only: it starts and stops nothing. Waits up to "
+     "timeout_seconds for the named jobs, or for the whole queue. Returns finished (true when none is waiting or running), each job's "
+     "status and steps done, the reason and code of any that failed, and the job ids it does not know. If it is still working when "
+     "the time runs out, call it again.",
+     _schema({"job_ids": {**JOB_IDS, "description": JOB_IDS["description"] + " Default: every job in the queue."},
+              "timeout_seconds": {"type": "integer", "minimum": 5, "maximum": WAIT_LIMIT,
+                                  "description": f"How long to wait, 5-{WAIT_LIMIT} s (default 300)."}}),
      wait_for_jobs),
-    ("list_characters", "The characters in the library (id, name, setting, occupation, age, what pictures they have).",
-     _schema({"setting": {"type": "string"},
+    ("list_characters", "List the characters saved in the library, optionally only one setting's or those matching some words. "
+     "Read-only. Each row has the id, name, setting, occupation, age, gender, art style, which pictures and files it has, and what its "
+     "models allow for commercial use; count says how many matched before limit. Use get_character for one character's full sheet "
+     "and file addresses.",
+     _schema({"setting": {"type": "string", "description": "Only characters of this setting (an id from forge_options)."},
               "search": {"type": "string", "description": "Words found in the name, occupation, setting, age or gender (a described "
                          "character keeps its description on its sheet, not here: use get_character)."},
-              "limit": {"type": "integer", "minimum": 1, "maximum": 500}}),
+              "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "At most this many rows (default 50)."}}),
      list_characters),
-    ("get_character", "One character: profile, personality, looks, bio, dialogue, and the address of every picture and model file.",
-     _schema({"npc_id": {"type": "string"}}, ["npc_id"]), get_character),
-    ("export_characters", "Save characters to a folder for a game: zip (everything), sheet (model sheet), busts (dialog busts from the "
-     "portrait and each expression: PNGs, a sheet, JSON and a Godot SpriteFrames), godot / unity / aseprite / atlas / "
-     "grid4 (a finished animation, clip walk by default; walk_cutout for the cut-out walk), or dialogue_json / dialogue_ink / dialogue_yarn.",
-     _schema({"npc_ids": IDS, "format": {"type": "string", "enum": list(FORMATS)},
+    ("get_character", "Read one character's full sheet: profile, personality, looks, bio and dialogue, and the address of every "
+     "picture and model file it has, served by NPC Forge on this PC. Read-only. Find the id with list_characters; to save the files "
+     "for a game, use export_characters or export_game_kit.",
+     _schema({"npc_id": NPC_ID}, ["npc_id"]), get_character),
+    ("export_characters", "Save characters' files to a folder on this PC, for a game or another program. Writes one file per "
+     "character (zip writes one npcs.zip for all of them), replacing a file of the same name; the library is not changed. Returns the "
+     "paths written. For a pixel game's whole set in a game profile, use export_game_kit; for a chat app's character card, "
+     "export_card.",
+     _schema({"npc_ids": IDS,
+              "format": {"type": "string", "enum": list(FORMATS), "description": "What to save. zip (the default): everything, in one "
+                         "npcs.zip. sheet: the model sheet. busts: dialog busts from the portrait and each expression (PNGs, a sheet, "
+                         "JSON and a Godot SpriteFrames). godot, unity, aseprite, atlas or grid4: one finished animation, named by clip. "
+                         "dialogue_json, dialogue_ink or dialogue_yarn: the dialogue."},
               "output_dir": {"type": "string", "description": "Where to write the files (made if missing)."},
-              "clip": {"type": "string"},
+              "clip": {"type": "string", "description": "For godot, unity, aseprite, atlas and grid4: the animation to save (default "
+                       "walk), such as walk_cutout, small_walk, small_idle, idle or run. get_character's files show which the "
+                       "character has."},
               "frame": {"type": ["integer", "string"], "description": "Frame size: pixels for a square frame (such as 128), or width "
                         "x height such as 16x24, which fits the figure to the frame with its feet 1px above the bottom. For busts, "
-                        "the bust's size (default 48)."},
+                        "their size (default 48)."},
               "figure_height": {"type": "number", "minimum": 4, "description": "With a width x height frame: the standing figure's "
                                 "height in pixels (default: the frame height less 2). One height keeps a character's clips the same size."},
               "fit": {"type": "boolean", "description": "With a width x height frame: shrink the figure until nothing is cut off."},
@@ -515,28 +555,72 @@ TOOLS = [
               "outline": {"type": "boolean", "description": "A 1px outline in the palette's darkest colour (or the figure's, without a palette)."},
               "mirror": {"type": "boolean", "description": "busts: a second, flipped set, for a dialog box on the other side."}},
              ["npc_ids", "output_dir"]), export_characters),
-    ("export_game_kit", "Save each character's pixel game kit, one ZIP each, in a game profile: the field sprites (walk and idle), "
-     "battle poses, dialog busts and item icons the profile asks for, a kit.json (sizes, anchors, frame rates, palette, engines, "
-     "and what is missing) and preview.html at 4x. Built-in profiles: \"16-bit, 32x48\" (Godot) and \"RPG Maker MZ\" (a $character "
-     "sheet, a face sheet and a side-view battler); a game's own are saved in NPC Forge. Says what each kit is missing.",
+    ("export_game_kit", "Save each character's pixel game kit in a game profile, one ZIP each: the field sprites (walk and idle), "
+     "battle poses, dialog busts and item icons the profile asks for, a kit.json (sizes, anchors, frame rates, palette, engines, and "
+     "what is missing) and preview.html at 4x. Built-in profiles: \"16-bit, 32x48\" (Godot) and \"RPG Maker MZ\" (a $character "
+     "sheet, a face sheet and a side-view battler); a game's own are saved in NPC Forge. The kit draws nothing: it is cut in seconds "
+     "from the pictures and animations the character has, so make those first (generate_assets). Writes <id>-kit.zip, replacing a "
+     "file of the same name. Returns each kit's file, parts, what is missing and what to look at. For one animation in another "
+     "format, use export_characters.",
      _schema({"npc_ids": IDS, "output_dir": {"type": "string", "description": "Where to write the ZIPs (made if missing)."},
               "profile": {"type": "string", "description": "A game profile's name (default \"16-bit, 32x48\")."},
-              "item_ids": {"type": "array", "items": {"type": "string"}, "description": "Items whose main pictures become the kit's icons."}},
+              "item_ids": {"type": "array", "items": {"type": "string"}, "description": "Items whose main pictures become the "
+                           "kit's icons (ids from make_item)."}},
              ["npc_ids", "output_dir"]), export_game_kit),
-    ("export_card", "Save a character card. PNG contains the portrait and character text. CHARX also carries the available art "
-     "and designed Voice Lab voice. Ask the person to use Forge's export dialog if the card needs a recorded voice.",
-     _schema({"npc_id": {"type": "string"}, "format": {"type": "string", "enum": ["charx", "png"]},
-              "output_dir": {"type": "string"}, "include_voice": {"type": "boolean"}}, ["npc_id", "output_dir"]), export_card),
-    ("make_item", "Make a game-ready 3D item (weapon, armour, hat, shoes, bag or prop) from a description: about 15-20 minutes.",
-     _schema({"family": {"type": "string"}, "kind": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"},
-              "setting": {"type": "string"}, "size_m": {"type": "number"}, "finish": {"type": "boolean"}}), make_item),
-    ("redraw_walk", "Draw a character's cut-out walk again with another gait (normal, old, brisk) or frame count (12, 16, 24, 32), from "
-     "the pieces saved when it was made: 5 to 20 seconds, no GPU. The walk must have been made first (make cutout_walk).",
-     _schema({"npc_id": {"type": "string"}, **WALK["properties"]}, ["npc_id"]), redraw_walk),
-    ("cancel_jobs", "Stop the named jobs, or every waiting and running job with all: true.",
-     _schema({"job_ids": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"}}), cancel_jobs),
+    ("export_card", "Save one character as a character card for chat apps: <id>.charx or <id>.png in output_dir, replacing a file "
+     "of the same name. A PNG card carries the portrait and the character's text; a CHARX card also carries its other pictures and "
+     "its designed Voice Lab voice, and can take a few minutes. Returns the path written. A card with a recorded voice is made in "
+     "NPC Forge's own export dialog: ask the person to use it. For game files, use export_characters.",
+     _schema({"npc_id": NPC_ID,
+              "format": {"type": "string", "enum": ["charx", "png"], "description": "charx (the default) or png."},
+              "output_dir": {"type": "string", "description": "Where to write the card (made if missing)."},
+              "include_voice": {"type": "boolean", "description": "false leaves the designed voice out of a CHARX card. Default: it "
+                                "goes in when the character has one."}}, ["npc_id", "output_dir"]), export_card),
+    ("make_item", "Make a new game-ready 3D item from a description and save it among NPC Forge's items: a picture, four views, a "
+     "3D shape, then the paint and game version. Queues the work and returns at once with item_id and job_ids; it takes about 15-20 "
+     "minutes, so call wait_for_jobs. Every call makes a new item. An item's picture can become a game kit's icon (export_game_kit's "
+     "item_ids).",
+     _schema({"family": {"type": "string", "description": "weapon (the default), armor, headwear, footwear, bag, prop or garment."},
+              "kind": {"type": "string", "description": "What it is within the family, such as sword, cutlass, helmet or boots. Optional."},
+              "name": {"type": "string", "description": "Its name, such as Spyglass. Optional."},
+              "description": {"type": "string", "description": "How it looks, in words ('curved steel blade, brass cup guard')."},
+              "setting": {"type": "string", "description": "A setting id from forge_options, for its look. Optional."},
+              "size_m": {"type": "number", "description": "Its longest side in metres; the finished model is scaled to it. Default: "
+                         "the kind's usual size."},
+              "finish": {"type": "boolean", "description": "false stops after the 3D shape, before the paint and game version "
+                         "(default true)."}}), make_item),
+    ("redraw_walk", "Draw a character's cut-out walk again with another gait or frame count, from the pieces saved when it was "
+     "made: 5 to 20 seconds, no GPU. It replaces the saved cut-out walk; draw it again to change it back. The walk must have been made "
+     "first (generate_assets with make cutout_walk). Returns the new gait, frames, frame rate, how far the figure moves each frame, "
+     "and any flags; export it with export_characters, clip walk_cutout.",
+     _schema({"npc_id": NPC_ID, **WALK["properties"]}, ["npc_id"]), redraw_walk),
+    ("cancel_jobs", "Stop queued or running jobs: the named ones, or every one with all: true. A waiting job stops at once and a "
+     "running one as soon as it can; pictures it already finished are kept, and finished jobs are not touched. The work can be queued "
+     "again with generate_assets (or Retry on the page). Returns what it stopped.",
+     _schema({"job_ids": {**JOB_IDS, "description": JOB_IDS["description"] + " When given, only these stop."},
+              "all": {"type": "boolean", "description": "true stops every waiting and running job, when job_ids is not given."}}),
+     cancel_jobs),
 ]
 HANDLERS = {name: fn for name, _, _, fn in TOOLS}
+# What each tool does to the world, for the client (MCP tool annotations). None of them reaches past this PC.
+_READ = {"readOnlyHint": True, "openWorldHint": False}
+_ADDS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
+_REPLACES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}
+ANNOTATIONS = {
+    "forge_status": {"title": "Check NPC Forge is ready", **_READ},
+    "forge_options": {"title": "List NPC Forge's ids", **_READ},
+    "make_characters": {"title": "Make characters", **_ADDS},
+    "generate_assets": {"title": "Draw more for characters", **_ADDS, "destructiveHint": True},
+    "wait_for_jobs": {"title": "Wait for jobs", **_READ},
+    "list_characters": {"title": "List characters", **_READ},
+    "get_character": {"title": "Read a character", **_READ},
+    "export_characters": {"title": "Export characters' files", **_REPLACES},
+    "export_game_kit": {"title": "Export pixel game kits", **_REPLACES},
+    "export_card": {"title": "Export a character card", **_REPLACES},
+    "make_item": {"title": "Make a 3D item", **_ADDS},
+    "redraw_walk": {"title": "Redraw a cut-out walk", **_REPLACES},
+    "cancel_jobs": {"title": "Cancel jobs", **_REPLACES},
+}
 
 
 # ---------------------------------------------------------------- the protocol
@@ -555,7 +639,8 @@ def handle(message, forge):
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": [{"name": name, "description": text, "inputSchema": schema} for name, text, schema, _ in TOOLS]}
+        result = {"tools": [{"name": name, "title": ANNOTATIONS[name]["title"], "description": text, "inputSchema": schema,
+                             "annotations": ANNOTATIONS[name]} for name, text, schema, _ in TOOLS]}
     elif method == "tools/call":
         name, arguments = params.get("name"), params.get("arguments") or {}
         if name not in HANDLERS:

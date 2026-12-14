@@ -83,7 +83,10 @@ What a picture is drawn with, and what that allows, is on each character (`list_
 
 - Agent tools use Forge's core character features. Optional add-ons require personal confirmation in the app.
 - **It does not start NPC Forge or ComfyUI**, and it does not change NPC Forge's settings. `forge_status` says what is missing.
-- **It does not delete anything.** Characters are removed in the Library tab.
+- **It does not delete characters or items.** They are removed in the Library tab. What a tool replaces, it says: an export
+  replaces a file of the same name in the folder you give, a picture drawn again keeps the old one as an earlier version, and an
+  animation drawn again (or `redraw_walk`) replaces the old one. Each tool also tells the client this in its MCP annotations
+  (read-only or not, and whether it replaces anything), so a client can ask before the ones that change things.
 
 ## Without MCP
 

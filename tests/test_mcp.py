@@ -85,6 +85,20 @@ def test_initialize_lists_thirteen_tools_each_with_a_schema():
     assert mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}, FakeForge())["error"]["code"] == -32601
 
 
+def test_every_tool_says_what_it_changes_and_describes_every_argument():
+    tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, FakeForge())["result"]["tools"]
+    for tool in tools:
+        notes = tool["annotations"]
+        assert tool["title"] == notes["title"] and notes["openWorldHint"] is False, tool["name"]
+        assert notes["readOnlyHint"] or "destructiveHint" in notes and "idempotentHint" in notes, tool["name"]
+        undescribed = [k for k, v in tool["inputSchema"]["properties"].items() if not v.get("description")]
+        assert not undescribed, (tool["name"], undescribed)
+    reading = {t["name"] for t in tools if t["annotations"]["readOnlyHint"]}
+    assert reading == {"forge_status", "forge_options", "wait_for_jobs", "list_characters", "get_character"}
+    replacing = {t["name"] for t in tools if t["annotations"].get("destructiveHint")}
+    assert replacing == {"generate_assets", "export_characters", "export_game_kit", "export_card", "redraw_walk", "cancel_jobs"}
+
+
 def test_export_card_uses_card_endpoints_and_writes_the_reply(tmp_path):
     result, forge = call("export_card", {"npc_id": "a-1", "format": "png", "output_dir": str(tmp_path)})
     assert not result["isError"]
