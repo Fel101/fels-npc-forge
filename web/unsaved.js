@@ -1,6 +1,6 @@
 // The character open in Create, while it holds something the library does not have: when to ask before it is replaced, and
 // keeping it when the page is reloaded. No view-specific rendering.
-import { S, fullName, npcPayload } from './core.js';
+import { S, api, fullName, npcPayload } from './core.js';
 
 const KEY = 'npcforge.unsaved.v1';
 
@@ -10,6 +10,25 @@ export function markEdited(path) {
   if (S.draft?.id) S.dirty = true;
   else S.edited.add(path);
 }
+
+/** Note the open character as the library has it now, so that a save can tell what was changed here from what was changed
+ *  somewhere else (another tab, an AI agent) in the meantime. */
+export function rememberSaved() {
+  S.base = S.draft?.id ? structuredClone({ sheet: npcPayload(S.draft), lines: S.draft.dialogue?.lines || null }) : null;
+}
+
+/** Save over the library's copy. Changes made somewhere else to other fields are kept; when both changed the same one, `ask`
+ *  decides, and a no saves nothing (the error says what clashed). */
+async function saveOver(path, body, ask) {
+  try { return await api('PUT', path, body); } catch (error) {
+    if (error.status !== 409) throw error;
+    if (!ask(`${error.message} Save yours over it?`)) throw new Error(`${error.message} Nothing was saved.`);
+    return api('PUT', path, { ...body, keep_mine: true });
+  }
+}
+export const saveSheet = (npc, ask = confirm) => saveOver(`/api/npcs/${npc.id}`, { ...npcPayload(npc), was: S.base?.sheet }, ask);
+export const saveLines = (npc, ask = confirm) =>
+  saveOver(`/api/npcs/${npc.id}/dialogue`, { dialogue: npc.dialogue, was: S.base?.lines || undefined }, ask);
 
 /** What to ask before the open character is replaced, or null when nothing would be lost. `rolling`: by Roll again, which
  *  keeps the locked fields and is how a rolled character nobody touched is meant to be passed over. */
@@ -38,7 +57,7 @@ export function keepUnsaved(storage = sessionStorage) {
     storage.setItem(KEY, JSON.stringify({
       // A saved character's pictures and voice are read from the library again: only what was typed is kept.
       draft: draft.id ? { id: draft.id, ...npcPayload(draft), dialogue: S.dialogueDirty ? draft.dialogue : undefined } : draft,
-      dirty: S.dirty, dialogueDirty: S.dialogueDirty, locks: [...S.locks], edited: [...S.edited], panelTab: S.panelTab,
+      base: S.base, dirty: S.dirty, dialogueDirty: S.dialogueDirty, locks: [...S.locks], edited: [...S.edited], panelTab: S.panelTab,
     }));
   } catch { /* storage unavailable or full: a reload starts empty, as before */ }
 }
@@ -59,6 +78,7 @@ export async function restoreUnsaved(load, storage = sessionStorage) {
   }
   S.draft = npc;
   S.dirty = kept.dirty === true; S.dialogueDirty = kept.dialogueDirty === true;
+  S.base = kept.base || null;
   S.locks = new Set(kept.locks); S.edited = new Set(kept.edited);
   if (kept.panelTab) S.panelTab = kept.panelTab;
   return npc;

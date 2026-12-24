@@ -555,7 +555,7 @@ export function createCreatureController({ render }) {
     const grid = !!document.querySelector('[data-grid]')?.checked;
     if (grid && !wanted.includes('concept')) { toast('Check the concept step to draw a grid of pictures', 'error'); return; }
     await api('PUT', `/api/creatures/${open.id}`, { ...readForm(), seed: open.seed });    // the editor's words are what gets made
-    const options = grid ? { seeds: randomSeeds() } : {};
+    const options = { wait_for_comfy: true, ...(grid ? { seeds: randomSeeds() } : {}) };
     if (!grid) {     // a picture grid changes no stage above the others, so it is not previewed
       const preview = await api('POST', `/api/creatures/${open.id}/make`, { request: { steps: wanted, redo }, preview: true });
       if (preview.out_of_date?.length) {     // making these leaves the stages above it changed: say so before queuing (a preview queues nothing)

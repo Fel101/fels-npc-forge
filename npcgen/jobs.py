@@ -21,7 +21,7 @@ from . import best3d, bodymaker, check3d, cleanup3d, creatures, creaturemaker, e
 from . import atomic, licences, media
 from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal, refs_for, small_body, views_for
 from .voice import steps as voice_steps
-from .comfy import Cancelled, ComfyError
+from .comfy import Cancelled, ComfyError, ComfyStopped
 from .keying import grey_png, remove_background
 from .library import now
 from .sheet import Sheeter
@@ -35,6 +35,7 @@ DEFAULT_OPTIONS = {
     "sprite_view": "front",
     "seed": None,
     "reroll": False,                 # regenerating an existing asset: use a fresh random seed
+    "wait_for_comfy": False,         # with ComfyUI closed: put the job aside until it is started, instead of failing (see WAITING_FOR_COMFY)
     "image_model": "qwen2512",       # the engine that draws from text: portraits, independent sprites (see npcgen/engines.py; Qwen-Image 2512 is Apache-2.0)
     "edit_model": "qwen2511",        # the engine that edits: photo portraits, matched sprites, expressions, sheets, animation (Qwen-Image-Edit 2511, Apache-2.0)
     "walk_model": "auto",            # the engine that draws walks: auto = SenseNova U1.6 Edit when it can run here, else edit_model (engines.walk_engine)
@@ -73,7 +74,13 @@ NOT_RUN = {                                                      # the reason a 
     "comfy_busy": "not run: ComfyUI was busy with something else",
     "comfy_down": "not run: ComfyUI could not be reached",
 }
-STEP_FIELDS = ("detail", "started_at", "last_progress_at", "attempts", "code", "holders", "device", "reason")   # what a run leaves on a step
+STEP_FIELDS = ("detail", "started_at", "last_progress_at", "attempts", "code", "holders", "device", "reason", "waited")   # what a run leaves on a step
+
+# A job whose options say `wait_for_comfy` (the page's do) does not fail when ComfyUI is closed: it is put aside until ComfyUI
+# answers, and the jobs behind it that need no ComfyUI go on. A program that does not ask for this gets comfy_down at once.
+WAITING_FOR_COMFY = "waiting for ComfyUI: start it and this goes on by itself"
+COMFY_LOOK_SECONDS = 3.0
+COMFY_WAITS = 3           # a step that ComfyUI goes away from this often is failed: it may be the step that takes ComfyUI down
 
 
 class StepSkipped(Exception):
@@ -387,6 +394,9 @@ class Jobs:
         self.retry_pause = _setting(conf, "retry_pause_seconds", 30)
         self.watch_every = _setting(conf, "watch_seconds", 5) or 5.0           # how often the watchdog looks
         self.current = None             # (job, step) the worker is running, for the watchdog
+        self.parked = []                # the jobs put aside until ComfyUI answers (still "queued"), oldest first
+        self.comfy_look = COMFY_LOOK_SECONDS
+        self._look_at = 0.0             # when to look for ComfyUI again (monotonic clock)
         self._epoch = 0                 # raised when the watchdog gives up on a stuck worker: that thread then leaves everything alone
         self._gpu_used = False          # a job ran since the last unload (kept here, not in the worker, so a replacement worker knows)
         self._restore()
@@ -426,6 +436,9 @@ class Jobs:
                         step["error"] = None
                         for stale in STEP_FIELDS:
                             step.pop(stale, None)
+                    elif step.get("status") == "pending":       # it was waiting for ComfyUI: it asks again from the start
+                        step.pop("detail", None)
+                        step.pop("waited", None)
                 job.status, job.error, job.code = "queued", None, None
                 job.resume_on_start = False
                 job.new_cancel()
@@ -539,7 +552,7 @@ class Jobs:
             raise ValueError("Save a 3D scene with a background description first")
         steps = [{"kind": "scene_background", "key": None, "label": "Generate 3D stage background",
                   "status": "pending", "error": None}]
-        engine = {key: options[key] for key in ("image_model", "engine_fallback") if options and key in options}
+        engine = {key: options[key] for key in ("image_model", "engine_fallback", "wait_for_comfy") if options and key in options}
         job = Job(None, scene["title"], steps, {"scene_background": {"prompt": scene["background_prompt"]}, **engine},
                   target_type="scene", scene_id=scene_id)
         job.on_change = self._persist
@@ -618,9 +631,10 @@ class Jobs:
                        for j in self.jobs.values())
 
     def busy(self):
-        """Whether any job is waiting or running (something else that uses ComfyUI leaves it alone then)."""
+        """Whether any job is waiting or running (something else that uses ComfyUI leaves it alone then). One that is put aside
+        until ComfyUI answers is not: it holds nothing up, and a restart keeps it."""
         with self.lock:
-            return any(j.status in ("queued", "running") for j in self.jobs.values())
+            return any(j.status in ("queued", "running") and j not in self.parked for j in self.jobs.values())
 
     @staticmethod
     def _priority(job):
@@ -637,6 +651,8 @@ class Jobs:
         with self.lock:
             targets = [self.jobs[job_id]] if job_id else list(self.jobs.values())
             for job in targets:
+                if job in self.parked:                  # (retried later, it joins the queue: it must not be in both)
+                    self.parked.remove(job)
                 if job.status == "queued":              # not started: cancel right away so the UI updates at once
                     job.cancel.set()
                     job.cancel_reason = "user"
@@ -652,7 +668,8 @@ class Jobs:
         for job in changed:
             job.touch()
 
-    def retry(self, job_id):
+    def retry(self, job_id, wait_for_comfy=False):
+        """Queue a failed or cancelled job again, from the steps it did not finish. `wait_for_comfy` adds that option to it."""
         with self.lock:
             job = self.jobs.get(job_id)
             if job is None:
@@ -675,6 +692,8 @@ class Jobs:
                     for stale in STEP_FIELDS:
                         step.pop(stale, None)
             job.status, job.error, job.code, job.stop_note = "queued", None, None, None
+            if wait_for_comfy:
+                job.options["wait_for_comfy"] = True
             job.finished = None
             job.resume_on_start = False
             job.new_cancel()
@@ -842,11 +861,16 @@ class Jobs:
         threading.current_thread().epoch = epoch
         unload_at = None                                    # when the GPU is unloaded unless another job comes first
         while True:
+            waits = [] if unload_at is None else [unload_at - time.monotonic()]
+            if self.parked:
+                self._unpark()
+                waits.append(self.comfy_look)
             try:
-                job = self.queue.get(timeout=None if unload_at is None else max(0.0, unload_at - time.monotonic()))
+                job = self.queue.get(timeout=max(0.0, min(waits)) if waits else None)
             except queue.Empty:
-                self._unload_idle()
-                unload_at = None
+                if unload_at is not None and time.monotonic() >= unload_at:
+                    self._unload_idle()
+                    unload_at = None
                 continue
             if job is None:
                 # Shutting down: leave nothing of NPC Forge's on the card. Whether a job ran is what counts, not unload_at:
@@ -872,6 +896,26 @@ class Jobs:
                 # Nothing waiting. Unload after a while rather than at once: a job started meanwhile with the same models
                 # finds them loaded (a different model still unloads them first, in gpu.claim).
                 unload_at = time.monotonic() + gpu.GATE.settings.get("unload_idle_seconds", 0)
+
+    def _unpark(self):
+        """Put the jobs that wait for ComfyUI back in the queue, in their order, once it answers."""
+        if time.monotonic() < self._look_at:
+            return
+        try:
+            online = self.comfy.health(timeout=2.0).get("online")
+        except Exception:                                   # something else answers at its address: not ComfyUI (and never let the worker die)
+            online = False
+        if not online:
+            self._look_at = time.monotonic() + self.comfy_look
+            return
+        with self.lock:
+            back, self.parked = self.parked, []
+            for job in back:
+                for step in job.steps:
+                    step.pop("detail", None)
+                self.queue.put(job, self._priority(job))
+        for job in back:
+            job.touch()
 
     def _unload_idle(self):
         engines.release(self.comfy)                         # a big engine left loaded would sit on 30 GB
@@ -923,6 +967,7 @@ class Jobs:
                         step["reason"] = job.stop_note
                 else:
                     step["status"] = "running"
+                    step.pop("detail", None)
                     step["started_at"] = step["last_progress_at"] = now()
                     job.running_step, job.alive_at, job.waiting_for = step, time.monotonic(), None
                     self.current = (job, step)
@@ -937,7 +982,14 @@ class Jobs:
                     return                                  # the watchdog gave up on this step and a new worker has the queue
                 self.current = None
                 job.running_step = None
-                if outcome[0] == "done":
+                if outcome[0] == "waiting" and (job.cancel.is_set() or self.closed):
+                    outcome = ("cancelled",)                # (cancelled, or NPC Forge closed, just as it was put aside)
+                if outcome[0] == "waiting":
+                    step["status"], step["detail"] = "pending", WAITING_FOR_COMFY
+                    step["waited"] = step.get("waited", 0) + 1
+                    job.status = "queued"
+                    self.parked.append(job)
+                elif outcome[0] == "done":
                     step["status"] = "done"
                 elif outcome[0] == "cancelled":
                     step["status"] = "cancelled"
@@ -950,10 +1002,13 @@ class Jobs:
                     if outcome[2]:                          # ComfyUI is down or taken, the GPU is taken, or there is no model to import:
                         job.stop_note = NOT_RUN.get(outcome[3], "not run: an earlier step stopped the job")
                         job.cancel.set()                    # no point trying the rest
-                step["seconds"] = round(time.time() - started, 1)
+                if outcome[0] != "waiting":
+                    step["seconds"] = round(time.time() - started, 1)
                 if tries:
                     step["attempts"] = tries + 1
             job.touch()
+            if outcome[0] == "waiting":
+                return
         with self.lock:
             states = {s["status"] for s in job.steps}
             job.status = "error" if "error" in states else "cancelled" if "cancelled" in states else "done"
@@ -965,9 +1020,9 @@ class Jobs:
 
     def _attempt(self, job, step, epoch):
         """Run one step, trying it again when the GPU hand-off failed for a reason that passes (another model was still on
-        the card): (("done",) | ("cancelled",) | ("skipped", why) | ("error", message, stop_the_job, code, extra fields),
-        the tries made after the first). A GPU that another program holds is not tried again (the gate already waited for
-        it, and such a program does not let go within minutes); a refusal that outlasts its tries stops the whole job, like
+        the card): (("done",) | ("cancelled",) | ("skipped", why) | ("error", message, stop_the_job, code, extra fields) |
+        ("waiting",) for ComfyUI to be started, the tries made after the first). A GPU that another program holds is not tried
+        again (the gate already waited for it, and such a program does not let go within minutes); a refusal that outlasts its tries stops the whole job, like
         a ComfyUI that cannot be reached, so the later steps do not each wait and fail the same way."""
         tries = 0
         while True:
@@ -989,6 +1044,9 @@ class Jobs:
                     if self._pause(job, f"{self._why(exc)}; trying again ({tries} of {self.retries})", self.retry_pause):
                         continue
                     return ("cancelled",), tries
+                if (code == "comfy_down" and not isinstance(exc, ComfyStopped) and job.options.get("wait_for_comfy") is True
+                        and step.get("waited", 0) < COMFY_WAITS):
+                    return ("waiting",), tries
                 if getattr(exc, "detail", None):
                     print(f"{exc} ({exc.detail})", file=sys.stderr)      # the system's words, kept out of the job's message
                 stop = code == "comfy_down" or code in GPU_REFUSALS or str(exc).startswith("Cannot reach") or step["kind"] == "import_3d"

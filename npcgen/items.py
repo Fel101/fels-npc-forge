@@ -318,7 +318,7 @@ def clean_options(raw, cfg):
     opt = {"best": best, "quality": quality, "three_d_quality": three_d.clean_quality(raw.get("three_d_quality", "medium")),
            "image_model": engines.clean(raw.get("image_model") or _default_engine(cfg, "image_model"), "image"),
            "edit_model": engines.clean(raw.get("edit_model") or _default_engine(cfg, "edit_model"), "edit"),
-           "reroll": raw.get("reroll") is True, "seed": None}
+           "reroll": raw.get("reroll") is True, "wait_for_comfy": raw.get("wait_for_comfy") is True, "seed": None}
     if best:
         opt.update(BEST_ENGINES)
     if raw.get("seed") not in (None, ""):

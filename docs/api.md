@@ -126,7 +126,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/gpu/free-voice-lab` | Ask the current Voice Lab GPU holder to unload after the user requests it in the picture queue. |
 | `POST` | `/api/jobs/cancel-all` | Stop every queued and running job. |
 | `POST` | `/api/jobs/{job}/cancel` | Stop one job. |
-| `POST` | `/api/jobs/{job}/retry` | Run a failed or stopped job again from its first unfinished step. |
+| `POST` | `/api/jobs/{job}/retry` | Queue a failed or cancelled job again, from the steps it did not finish. |
 
 ## Cast packs
 
@@ -160,7 +160,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/npcs` | Save a character (a rolled one, or one written by hand). |
 | `GET` | `/api/npcs/{npc}` | One character: its sheet and every asset's record. |
 | `POST` | `/api/npcs/{npc}/dialogue/generate` | Generate dialogue. |
-| `PUT` | `/api/npcs/{npc}/dialogue` | Save dialogue. |
+| `PUT` | `/api/npcs/{npc}/dialogue` | Save the dialogue pack: body {"dialogue": {...}}. |
 | `GET` | `/api/npcs/{npc}/dialogue/export/{json|ink|yarn}` | Export dialogue. |
 | `GET` | `/api/npcs/{npc}/voice/references` | Voice reference history. |
 | `POST` | `/api/npcs/{npc}/voice/references/{reference}/select` | Voice reference restore. |

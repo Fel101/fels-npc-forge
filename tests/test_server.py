@@ -1,10 +1,12 @@
 """End-to-end API tests against a real in-process server. ComfyUI is deliberately unreachable (nothing listens on
 port 9), which also lets us test the failure path of a generation job."""
 import base64
+import copy
 import importlib
 import io
 import json
 import os
+import socket
 import threading
 import time
 import urllib.error
@@ -38,10 +40,33 @@ def api(tmp_path_factory):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
-    call.app = app
+    call.app, call.httpd = app, httpd
     yield call
     httpd.shutdown()
     httpd.server_close()
+
+
+def test_a_burst_of_connections_is_never_refused(api):
+    """A browser opens several connections at once for the page's files; one refused script file leaves the page blank."""
+    host, port = api.httpd.server_address[:2]
+    refused, gate = [], threading.Event()
+
+    def connect():
+        gate.wait()
+        try:
+            socket.create_connection((host, port), 10).close()
+        except OSError as exc:
+            refused.append(exc)
+
+    for _ in range(5):
+        gate.clear()
+        threads = [threading.Thread(target=connect) for _ in range(40)]
+        for thread in threads:
+            thread.start()
+        gate.set()
+        for thread in threads:
+            thread.join()
+    assert refused == []
 
 
 def test_requests_that_did_not_come_from_our_own_page_are_refused(api):
@@ -680,6 +705,53 @@ def test_dialogue_pack_can_be_generated_edited_and_exported_without_a_text_model
     status, updated_npc = api("PUT", f"/api/npcs/{npc_id}", edited_npc)
     assert status == 200 and updated_npc["dialogue"]["stale"] is True
     api("DELETE", f"/api/npcs/{npc_id}")
+
+
+def test_two_editors_of_one_character_both_keep_their_edits_and_a_clash_is_refused(api):
+    """Two browser tabs, or a tab and an agent: the last save used to put its own copy over the other's without a word."""
+    _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
+    _, was = api("POST", "/api/npcs", draft)
+    url = f"/api/npcs/{was['id']}"
+
+    def edit(**profile):
+        return {**was, "profile": {**was["profile"], **profile}}
+
+    assert any(row["id"] == was["id"] and row["created"] == was["created"] for row in api("GET", "/api/npcs")[1])
+    assert api("PUT", url, {**edit(goal="one"), "was": was})[0] == 200
+    status, both = api("PUT", url, {**edit(quirk="two"), "was": was})
+    assert status == 200 and (both["profile"]["goal"], both["profile"]["quirk"]) == ("one", "two")
+
+    status, refused = api("PUT", url, {**edit(goal="three", age=was["profile"]["age"]), "was": was})
+    assert status == 409 and refused["error"].endswith("in the same place: goal.")
+    assert api("GET", url)[1]["profile"]["goal"] == "one"
+    status, mine = api("PUT", url, {**edit(goal="three"), "was": was, "keep_mine": True})
+    assert status == 200 and (mine["profile"]["goal"], mine["profile"]["quirk"]) == ("three", "two")
+
+    assert api("PUT", url, edit(goal="four"))[1]["profile"]["quirk"] == was["profile"]["quirk"]   # without `was`: as it always was
+    assert api("PUT", url, {**edit(), "was": "yesterday"})[0] == 400
+    assert "was" not in api("GET", url)[1]
+    api("DELETE", url)
+
+
+def test_dialogue_that_was_changed_somewhere_else_is_not_overwritten_without_a_word(api):
+    _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
+    _, saved = api("POST", "/api/npcs", draft)
+    url = f"/api/npcs/{saved['id']}/dialogue"
+    pack = api("POST", f"{url}/generate")[1]["dialogue"]
+
+    def edit(text):
+        changed = copy.deepcopy(pack)
+        changed["lines"]["greeting"][0]["text"] = text
+        return {"dialogue": changed, "was": pack["lines"]}
+
+    assert api("PUT", url, edit("One."))[0] == 200
+    assert api("PUT", url, edit("One."))[0] == 200                          # the same change twice is no clash
+    status, refused = api("PUT", url, edit("Two."))
+    assert status == 409 and "changed somewhere else" in refused["error"]
+    greeting = lambda: api("GET", f"/api/npcs/{saved['id']}")[1]["dialogue"]["lines"]["greeting"][0]["text"]  # noqa: E731
+    assert greeting() == "One."
+    assert api("PUT", url, {**edit("Two."), "keep_mine": True})[0] == 200 and greeting() == "Two."
+    api("DELETE", f"/api/npcs/{saved['id']}")
 
 
 def _photo_data_url():

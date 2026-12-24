@@ -1094,6 +1094,8 @@ def generate_dialogue(q, body, npc_id):
 
 @route("PUT", "/api/npcs/([a-z0-9-]+)/dialogue")
 def save_dialogue(q, body, npc_id):
+    """Save the dialogue pack: body {"dialogue": {...}}. With `was`, its lines as the editor opened them, a pack that was changed
+    somewhere else meanwhile is a 409, and `"keep_mine": true` saves this one."""
     load_npc(npc_id)
     try:
         payload = body.get("dialogue", body) if isinstance(body, dict) else body
@@ -1101,7 +1103,14 @@ def save_dialogue(q, body, npc_id):
     except ValueError as e:
         raise ApiError(400, str(e)) from None
     pack["npc_id"] = npc_id
-    updated = current_app().lib.update(npc_id, lambda record: record.update(dialogue=pack))
+    was = body.get("was") if isinstance(body, dict) and "dialogue" in body and body.get("keep_mine") is not True else None
+
+    def apply(record):
+        lines = (record.get("dialogue") or {}).get("lines")
+        if was is not None and lines != was and lines != pack["lines"]:
+            raise ApiError(409, "The dialogue was changed somewhere else since you opened it.")
+        record.update(dialogue=pack)
+    updated = current_app().lib.update(npc_id, apply)
     return {"dialogue": updated["dialogue"]}
 
 
@@ -1609,8 +1618,14 @@ def voice_copy(q, body, npc_id):
 
 @route("PUT", "/api/npcs/([a-z0-9-]+)")
 def update_npc(q, body, npc_id):
+    """Change a character's sheet; what was made from it is marked out of date unless `keep_fresh` names it. With `was`, the character
+    as the editor opened it, an edit made somewhere else meanwhile is kept too, field by field; a field changed in both places is
+    a 409 that names it, and `"keep_mine": true` saves this one's."""
     existing = load_npc(npc_id)
     clean = validated(roll.load_data(), body)
+    was = body.get("was")
+    if was is not None and not isinstance(was, dict):
+        raise ApiError(400, "was must be the character as you opened it")
     before = existing.get("profile") or {}
     if clean["profile"]["age"] != before.get("age"):
         clean["profile"].pop("age_source", None)            # an age set by hand is no longer a rolled one
@@ -1626,10 +1641,13 @@ def update_npc(q, body, npc_id):
         raise ApiError(400, "keep_fresh must be a list of: " + ", ".join(jobsmod.STALE_KINDS))
 
     def apply(npc):
-        profile_changed = npc.get("profile") != clean.get("profile")
-        changed = any(npc.get(k) != clean.get(k) for k in fields)
+        edited, clashes = service.merge_edit(npc, was, clean) if was is not None else (clean, [])
+        if clashes and body.get("keep_mine") is not True:
+            raise ApiError(409, f"This character was changed somewhere else since you opened it, in the same place: {', '.join(clashes)}.")
+        profile_changed = npc.get("profile") != edited.get("profile")
+        changed = any(npc.get(k) != edited.get(k) for k in fields)
         for k in fields:
-            npc[k] = clean[k]
+            npc[k] = edited[k]
         if changed:
             jobsmod.mark_assets_stale(npc, keep_fresh)
         if npc.get("dialogue") and profile_changed:
@@ -2876,8 +2894,10 @@ def cancel_job(q, body, job_id):
 
 @route("POST", "/api/jobs/([a-f0-9]+)/retry")
 def retry_job(q, body, job_id):
+    """Queue a failed or cancelled job again, from the steps it did not finish. Body {"wait_for_comfy": true}: with ComfyUI closed it
+    waits for it."""
     try:
-        return current_app().jobs.retry(job_id)
+        return current_app().jobs.retry(job_id, wait_for_comfy=isinstance(body, dict) and body.get("wait_for_comfy") is True)
     except KeyError:
         raise ApiError(404, "No job with that id") from None
     except ValueError as e:
@@ -2924,6 +2944,9 @@ def _auth_header(token):
 class NPCServer(ThreadingHTTPServer):
     """An HTTP server owns exactly one App and shuts its worker down with the socket."""
     daemon_threads = True
+    # How many connections may wait to be accepted. Python's own 5 is fewer than a browser opens at once, and Windows refuses the
+    # rest: one refused script file left the whole page blank, on 7 of 90 loads (2026-12-24).
+    request_queue_size = 128
     # The port is this NPC Forge's alone. With SO_REUSEADDR, which HTTPServer sets, Windows lets a second program of the same
     # user bind a port another one listens on, and both answer there (two Alteras did on the RTX 5070 laptop, 2026-12-05).
     # On Windows the port is claimed exclusively instead, as Voice Lab does; elsewhere SO_REUSEADDR never shares a listening

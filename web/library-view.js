@@ -1,12 +1,27 @@
 import { $, S, api, btn, debounce, h, safe, saveRecipe, toast } from './core.js';
 import { commercialDot, ratingNames } from './licences-view.js';
-import { replaceQuestion } from './unsaved.js';
+import { characterRoute } from './route.js';
+import { rememberSaved, replaceQuestion } from './unsaved.js';
 
 const Facets = window.Facets;
+
+const byName = (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base', numeric: true });
+const newest = key => (a, b) => String(b[key] || '').localeCompare(String(a[key] || ''));
+/** The orders the Library can be shown in. The server's own is the first: what changed last comes first. */
+export const SORTS = [
+  { id: 'changed', label: 'Last changed first', compare: newest('updated') },
+  { id: 'made', label: 'Newest first', compare: (a, b) => newest('created')(a, b) || newest('updated')(a, b) },
+  { id: 'name', label: 'Name, A to Z', compare: byName },
+  { id: 'young', label: 'Youngest first', compare: (a, b) => (a.age ?? 999) - (b.age ?? 999) || byName(a, b) },
+  { id: 'old', label: 'Oldest first', compare: (a, b) => (b.age ?? -1) - (a.age ?? -1) || byName(a, b) },
+];
+const SORT_KEY = 'npcforge.library.sort';
 
 export function createLibraryController({ renderTabs, updateHead, importCast, generateSelected, render, voiceBatch, voiceReview, createSceneFromPack }) {
   let packDraft = null;
   let selectedPackId = '';
+  let sort = SORTS[0];
+  try { sort = SORTS.find(order => order.id === localStorage.getItem(SORT_KEY)) || sort; } catch { /* storage unavailable: the first */ }
 
   async function refreshLibrary() {
     try { S.library = await api('GET', '/api/npcs'); } catch { return; }
@@ -100,13 +115,55 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
   function renderLibrary() {
     if (S.trashOpen && S.trash.length) return renderTrash();
     const filter = S.filter; const facets = libraryFacets();
-    const items = Facets.apply(S.library, filter, facets);
-    const ids = [...S.selected].filter(id => S.library.some(npc => npc.id === id));
-    const search = h('input', { type: 'text', placeholder: 'Search name, job, heritage, hair…', value: filter.q, 'aria-label': 'Search',
-      oninput: debounce(event => { filter.q = event.target.value; renderLibrary(); $('.lib-bar input')?.focus(); }, 250) });
+    const items = Facets.apply(S.library, filter, facets).sort(sort.compare);
+    const order = h('select', { class: 'facet', 'aria-label': 'Sort the library', onchange: event => {
+      sort = SORTS.find(choice => choice.id === event.target.value) || SORTS[0];
+      try { localStorage.setItem(SORT_KEY, sort.id); } catch { /* ignore */ }
+      renderLibrary();
+    } }, SORTS.map(choice => h('option', { value: choice.id }, choice.label)));
+    order.value = sort.id;
     $('#view').replaceChildren(h('div', { class: 'library' },
       castPackPanel(),
-      h('div', { class: 'lib-bar' }, search, h('span', { class: 'grow' }),
+      libBar(),
+      h('div', { class: 'lib-filters' }, Facets.controls(S.library, filter, facets, renderLibrary),
+        Facets.active(filter, facets) && btn('Clear filters', 'x', () => { Facets.clear(filter, facets); renderLibrary(); }, { cls: 'small ghost' }),
+        S.library.length ? [h('span', { class: 'lib-count' }, `${items.length} of ${S.library.length}`), order, selectAll(items)] : null),
+      items.length ? h('div', { class: 'lib-grid' }, items.map(libCard))
+        : h('div', { class: 'empty' }, h('h2', {}, S.library.length ? 'Nothing matches' : 'Your library is empty'),
+          h('p', {}, S.library.length ? 'Try a different search or filter.' : 'Generated NPCs are saved here as folders of PNGs plus an npc.json.'),
+          S.library.length ? null : btn('Create an NPC', 'dice', () => { S.view = 'create'; render(); }, { cls: 'primary' }))));
+  }
+
+  /** Select what the search and filters show, or, when all of it is selected, nothing. */
+  function selectAll(items) {
+    const all = items.length > 0 && items.every(npc => S.selected.has(npc.id));
+    return h('button', { type: 'button', class: 'btn small', id: 'selectAll', disabled: !items.length, onclick: () => {
+      if (all) S.selected.clear(); else for (const npc of items) S.selected.add(npc.id);
+      selectionChanged(items);
+      $('#selectAll')?.focus();
+    } }, all ? 'Select none' : `Select all ${items.length}`);
+  }
+
+  /** What depends on the selection is drawn again; the cards themselves only change their tick and outline. (Drawing 876 cards
+   *  for each tick took a quarter of a second, and the tick box lost the keyboard.) */
+  function selectionChanged(items) {
+    for (const card of document.querySelectorAll('.lib-grid .npc-card')) {
+      const on = S.selected.has(card.dataset.id);
+      card.classList.toggle('sel', on);
+      $('.pick', card).checked = on;
+    }
+    $('.lib-bar')?.replaceWith(libBar());
+    $('.cast-pack-panel')?.replaceWith(castPackPanel());
+    $('#selectAll')?.replaceWith(selectAll(items));
+  }
+
+  function libBar() {
+    const filter = S.filter;
+    const known = new Set(S.library.map(npc => npc.id));
+    const ids = [...S.selected].filter(id => known.has(id));
+    const search = h('input', { type: 'text', placeholder: 'Search name, job, heritage, hair…', value: filter.q, 'aria-label': 'Search',
+      oninput: debounce(event => { filter.q = event.target.value; renderLibrary(); $('.lib-bar input')?.focus(); }, 250) });
+    return h('div', { class: 'lib-bar' }, search, h('span', { class: 'grow' }),
         btn(ids.length ? `Export ${ids.length} selected` : 'Export selected', 'download', () => { location.href = '/api/export.zip?ids=' + ids.join(','); }, { disabled: !ids.length }),
         btn('Export all', 'download', () => { location.href = '/api/export.zip?ids=all'; }, { disabled: !S.library.length }),
         h('input', { type: 'file', id: 'cast-file', accept: '.json,.csv,.txt,application/json,text/csv', hidden: true, onchange: safe(importCast) }),
@@ -116,14 +173,7 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
         reviewCount() ? btn(`Review voices (${reviewCount()})`, 'refresh', safe(voiceReview), { title: 'Play the takes of each character and pick one (keys 1-4)' }) : null,
         btn('Delete selected', 'trash', safe(deleteSelected), { cls: 'danger', disabled: !ids.length }),
         btn(S.trash.length ? `Trash (${S.trash.length})` : 'Trash', 'trash', () => { S.trashOpen = true; renderLibrary(); },
-          { cls: 'ghost', disabled: !S.trash.length, title: S.trash.length ? 'Deleted characters wait here: bring one back, or remove it for good' : 'Nothing has been deleted' })),
-      h('div', { class: 'lib-filters' }, Facets.controls(S.library, filter, facets, renderLibrary),
-        Facets.active(filter, facets) && btn('Clear filters', 'x', () => { Facets.clear(filter, facets); renderLibrary(); }, { cls: 'small ghost' }),
-        S.library.length ? h('span', { class: 'lib-count' }, `${items.length} of ${S.library.length}`) : null),
-      items.length ? h('div', { class: 'lib-grid' }, items.map(libCard))
-        : h('div', { class: 'empty' }, h('h2', {}, S.library.length ? 'Nothing matches' : 'Your library is empty'),
-          h('p', {}, S.library.length ? 'Try a different search or filter.' : 'Generated NPCs are saved here as folders of PNGs plus an npc.json.'),
-          S.library.length ? null : btn('Create an NPC', 'dice', () => { S.view = 'create'; render(); }, { cls: 'primary' }))));
+          { cls: 'ghost', disabled: !S.trash.length, title: S.trash.length ? 'Deleted characters wait here: bring one back, or remove it for good' : 'Nothing has been deleted' }));
   }
 
   function castPackPanel() {
@@ -270,15 +320,18 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
     toast(`Imported ${result.count} NPC${result.count === 1 ? '' : 's'} into “${result.pack.name}”.`);
   }
 
-  function libCard(npc) {
+  function libCard(npc, _index, items) {
     const selected = S.selected.has(npc.id);
     const bits = [npc.has.portrait && 'portrait', npc.has.sprite && 'sprite', npc.has.expressions && `${npc.has.expressions} expression${npc.has.expressions === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
-    return h('article', { class: 'npc-card' + (selected ? ' sel' : ''), onclick: safe(() => openNpc(npc.id)) },
+    return h('article', { class: 'npc-card' + (selected ? ' sel' : ''), dataset: { id: npc.id }, onclick: safe(() => openNpc(npc.id)) },
       h('input', { type: 'checkbox', class: 'pick', checked: selected, 'aria-label': `Select ${npc.name}`, onclick: event => event.stopPropagation(),
-        onchange: event => { event.target.checked ? S.selected.add(npc.id) : S.selected.delete(npc.id); renderLibrary(); } }),
+        onchange: event => { event.target.checked ? S.selected.add(npc.id) : S.selected.delete(npc.id); selectionChanged(items); } }),
       h('div', { class: 'thumb' }, npc.thumb ? h('img', { src: `/api/npcs/${npc.id}/files/thumb.png?v=${encodeURIComponent(npc.updated)}`,
         alt: '', loading: 'lazy' }) : 'No images yet'),
-      h('div', { class: 'body' }, h('div', { class: 'name' }, npc.name), h('div', { class: 'sub' }, [npc.age, npc.occupation].filter(Boolean).join(' · ')),
+      h('div', { class: 'body' }, h('a', { class: 'name', href: characterRoute(npc.id), onclick: event => {
+        // A plain click opens it here, like the card; Ctrl, Shift or the middle button open it in a tab of its own.
+        if (event.ctrlKey || event.metaKey || event.shiftKey) event.stopPropagation(); else event.preventDefault();
+      } }, npc.name || npc.id), h('div', { class: 'sub' }, [npc.age, npc.occupation].filter(Boolean).join(' · ')),
         h('div', { class: 'row wrap', style: { gap: '4px' } }, h('span', { class: 'badge accent' }, S.cfg.styles[npc.style]?.label || npc.style || '—'),
           commercialDot(npc), bits && h('span', { class: 'cap' }, bits))));
   }
@@ -286,7 +339,7 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
   async function openNpc(id) {
     const question = replaceQuestion();
     if (question && !confirm(question)) return;
-    S.draft = await api('GET', `/api/npcs/${id}`); S.dirty = false; S.dialogueDirty = false; S.locks.clear();
+    S.draft = await api('GET', `/api/npcs/${id}`); S.dirty = false; S.dialogueDirty = false; S.locks.clear(); rememberSaved();
     if (S.cfg.settings[S.draft.setting]) S.recipe.setting = S.draft.setting;
     S.recipe.style = S.draft.style; saveRecipe();
     S.view = 'create'; render();

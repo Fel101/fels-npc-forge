@@ -68,7 +68,8 @@ export async function api(method, path, body) {
   let response;
   try { response = await fetch(path, options); } catch { throw new Error('Cannot reach the NPC server. Is it still running?'); }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `The server reported an error (code ${response.status}) and gave no details.`);
+  if (!response.ok) throw Object.assign(new Error(data.error || `The server reported an error (code ${response.status}) and gave no details.`),
+    { status: response.status });
   return data;
 }
 export const safe = fn => async (...args) => { try { return await fn(...args); } catch (error) { toast(error.message || String(error), 'error'); } };
@@ -90,6 +91,7 @@ export const S = {
   cfg: null, health: null, view: 'create', outdated: false,
   recipe: null,
   draft: null, dirty: false, dialogueDirty: false, locks: new Set(),
+  base: null,                       // the open character as the library had it when it was opened or saved (web/unsaved.js)
   edited: new Set(),                // the fields changed by hand on a character that is not in the library yet (web/unsaved.js)
   library: [], castPacks: [], filter: { q: '', setting: '', style: '' }, selected: new Set(),
   trash: [], trashOpen: false,      // the characters deleted from the library (GET /api/trash), and whether the Library shows them

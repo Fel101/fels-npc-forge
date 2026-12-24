@@ -158,8 +158,8 @@ PROBE = b"""<script>(async () => {
       button('Save').click(); await until('the save', () => badge().includes('Saved'));
       return reload();
     }
-    await until('the empty Create view', () => button('Roll NPC') && document.querySelector('.empty'));
-    r.nothingLeft = title() === undefined;
+    await until('the character the address names', title);
+    r.nothingLeft = [title(), badge().includes('Saved'), document.querySelector('#toasts').textContent];
   } catch (error) { r.error = `load ${r.load}: ` + String(error && error.stack || error); }
   ask('/__test_unsaved/' + encodeURIComponent(JSON.stringify(r)));
 })();</script>"""
@@ -232,6 +232,6 @@ def test_in_chrome_nothing_unsaved_is_lost_and_no_tab_is_taken_over(tmp_path, mo
     assert seen["voiceAtOnce"].startswith("Voice Designer")
     for shown, library, other in (seen["afterVoice"], seen["afterCreatures"]):
         assert shown.startswith("Library") and library is True and other is False
-    # a saved character's edits come back as unsaved changes; once saved, a reload brings nothing back
+    # a saved character's edits come back as unsaved changes; once saved, a reload just opens it (its address names it)
     assert seen["openedAfterYes"] == 1 and seen["savedEdit"][0] == "Orinda Test" and "Unsaved changes" in seen["savedEdit"][1]
-    assert saved == "Orinda" and seen["nothingLeft"] is True
+    assert saved == "Orinda" and seen["nothingLeft"] == ["Orinda Test", True, ""]

@@ -55,6 +55,10 @@ usable, and making an asset again clears its flag. If you know an edit does not 
 `{"npc_id": ..., "assets": {"portrait": true, "expressions": ["happy"]}, "options": {"reroll": true}}` queues those and nothing else, and the framing option
 means the description does not have to be edited at all.
 
+If a person may have the same character open, send **`was`** beside your edit: the character as you read it. What was saved in the meantime is then kept, field by field, and a field you both
+changed is a **409** that names it (`{... "keep_mine": true}` saves yours over it). Without `was` your copy replaces the whole sheet, as it always did. `PUT /api/npcs/<id>/dialogue` takes `was` too: the
+`lines` as you read them.
+
 ## A side-view walk that stays the same character (API 54)
 
 The AI walk (`walk`) draws every frame, so a character can change between frames, and its passing steps often keep the legs
@@ -180,7 +184,7 @@ GET /api/npcs/{id}/kit.zip?profile=MyGame&items=all
 | `gpu_busy` | Another program holds GPU memory on the card ComfyUI draws on. The step also has **`holders`** `[{"name": "llama-server.exe", "mb": 25190}]` (each over 1.5 GB) and **`device`** (that card's name). | Unload that program's model, or close it, then retry the job. |
 | `gpu_comfy_held` | ComfyUI kept its memory after it was told to unload everything: a model loaded in ComfyUI by hand, or, before a voice step, ComfyUI's dynamic VRAM cache (below). `device` as above. | Unload it in ComfyUI or restart ComfyUI, then retry. |
 | `comfy_busy` | ComfyUI stayed busy with a job that is not NPC Forge's, or another program held ComfyUI for 30 minutes. | Let it finish or stop it in ComfyUI, then retry. |
-| `comfy_down` | ComfyUI could not be reached. | Start ComfyUI, then retry. |
+| `comfy_down` | ComfyUI could not be reached. | Start ComfyUI, then retry, or ask for the job to wait (`wait_for_comfy`, below). |
 | `no_model` | ComfyUI has not got a model file the step needs. | Install it, or name another engine. |
 | `low_memory` | A big picture engine found too little free RAM or VRAM, after its tries. | Free some, or name a lighter engine. |
 | `stalled` | No sign of life for 45 minutes: the step was stopped (or given up on, when it would not stop). | Retry; if it happens again, look at what ComfyUI or Blender is doing. |
@@ -199,7 +203,7 @@ What it does when something goes wrong:
 | Another program holds GPU memory on ComfyUI's card (`gpu_busy`) | After the gate's 90 s the step fails **without trying again** and **the job stops**: the rest of its steps are not run (`reason` above). Before API 44 every step waited and failed the same way: ten expressions took an hour. |
 | ComfyUI keeps its memory (`gpu_comfy_held`) or ComfyUI is busy (`comfy_busy`) | The step is **tried again twice, 30 seconds apart**; if it still fails, the job stops the same way. |
 | A big engine finds too little RAM or VRAM (`low_memory`) | The step is **tried again twice, 30 seconds apart**, then fails with the reason, and the job goes on with its other steps. With `engine_fallback: false` this is what replaces a silent fallback picture. |
-| ComfyUI cannot be reached (`comfy_down`) | The step fails and the job stops. |
+| ComfyUI cannot be reached (`comfy_down`) | The step fails and the job stops. With the option **`"wait_for_comfy": true`** (the page sends it) the job is put aside instead: it is `queued`, its next step says `waiting for ComfyUI...` in `detail`, the jobs behind it go on, and it carries on by itself once ComfyUI answers. A step that ComfyUI goes away from four times fails, and so does one that ComfyUI crashes on. `POST /api/jobs/<id>/retry` takes `{"wait_for_comfy": true}` too. |
 | A step makes no sign of life for **45 minutes** | It is asked to stop and fails with *Nothing happened in this step for 45 minutes* (`stalled`). |
 | A step is cancelled and does not stop | After **2 minutes** the job is given up on (cancelled) and a new worker takes the queue: it no longer takes a restart. |
 | The server restarts | Queued jobs and **finished steps are kept** (`library/.npcforge-jobs.json` is written at every step); the step that was running starts again from its beginning. |

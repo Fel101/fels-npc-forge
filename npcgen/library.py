@@ -176,6 +176,7 @@ class Library:
             "project": str(custom.get("project") or ""), "test": bool(custom.get("test")),
             "age": p.get("age"), "gender": p.get("gender"), "occupation": p.get("occupation"),
             "setting": npc.get("setting"), "style": npc.get("style"), "updated": npc.get("updated"),
+            "created": npc.get("created"),
             "heritage": p.get("heritage") or p.get("race") or "", "ethnicity": ethnicity(p.get("heritage")),
             "hair": look.get("hair") or "", "hair_color": hair_color(look.get("hair")), "eyes": look.get("eyes") or "",
             "build": look.get("build") or "", "skin_tone": look.get("skin_tone") or "",
