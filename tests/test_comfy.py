@@ -1,5 +1,6 @@
 import json
 import multiprocessing
+import socket
 import threading
 import time
 import uuid
@@ -357,7 +358,8 @@ def test_a_request_that_gets_no_answer_says_whether_comfyui_is_busy_or_closed(mo
         assert caught.value.busy is busy and isinstance(caught.value, comfy_mod.ComfyError)
 
 
-def test_health_bounds_its_first_probe_so_a_caller_that_must_answer_quickly_can():
+def test_health_bounds_its_first_probe_so_a_caller_that_must_answer_quickly_can(monkeypatch):
+    monkeypatch.setattr(comfy_mod, "nobody_listens", lambda url: False)      # ComfyUI has its port open, and is slow to answer
     client = Comfy("http://127.0.0.1:9")
     asked = []
 
@@ -369,6 +371,26 @@ def test_health_bounds_its_first_probe_so_a_caller_that_must_answer_quickly_can(
     assert client.health(timeout=1.0)["online"] is False
     assert client.health()["online"] is False
     assert asked == [("/system_stats", 1.0), ("/system_stats", 5)]           # the default stays as it was
+
+
+def test_a_closed_port_on_this_pc_is_known_at_once_and_a_busy_program_is_not_taken_for_one():
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        port = listening.getsockname()[1]
+        listening.listen()                                                   # open, and nothing ever answers: a busy ComfyUI
+        assert comfy_mod.nobody_listens(f"http://127.0.0.1:{port}") is False
+        assert comfy_mod.nobody_listens(f"http://localhost:{port}/") is False
+    started = time.monotonic()
+    assert comfy_mod.nobody_listens(f"http://127.0.0.1:{port}") is True
+    health = Comfy(f"http://127.0.0.1:{port}").health()
+    assert time.monotonic() - started < 1.5                                  # Windows took 2 s to refuse each of them
+    assert health == {"online": False, "missing": [], "error": f"Cannot reach ComfyUI at http://127.0.0.1:{port}. Is ComfyUI running?"}
+
+
+@pytest.mark.parametrize("url", ["http://192.0.2.1:8188", "https://comfy.example", "http://127.0.0.1:notaport", ""])
+def test_a_program_that_may_be_on_another_pc_is_asked_not_guessed_at(monkeypatch, url):
+    monkeypatch.setattr(comfy_mod.socket, "create_connection", lambda *a, **k: pytest.fail("no quick look at another PC"))
+    assert comfy_mod.nobody_listens(url) is False
 
 
 # ---- a job ComfyUI will never finish ------------------------------------------------------------------------------------------

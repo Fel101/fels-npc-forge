@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image
 
 from . import gpu, headdetail
-from .comfy import ComfyError
+from .comfy import ComfyError, nobody_listens
 from .paint3d import Glb, rasterize, textured_primitives, view_fit
 
 LMSTUDIO_URL = "http://127.0.0.1:1234"
@@ -73,6 +73,8 @@ def _url(cfg):
 
 
 def _call(cfg, path, body=None, timeout=30):
+    if nobody_listens(_url(cfg)):                              # LM Studio is closed: say so without waiting to be refused
+        raise EyeError(f"Cannot reach LM Studio at {_url(cfg)}: start it, with its local server on")
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(_url(cfg) + path, data, {"Content-Type": "application/json"},
                                  method="GET" if body is None else "POST")

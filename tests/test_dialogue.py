@@ -60,7 +60,7 @@ def test_the_characters_own_pronouns_become_first_person_in_the_lines_they_speak
     text = " ".join(line["text"] for rows in lorraine["lines"].values() for line in rows)
     assert "My aim is clearing my name before the file closes." in text
     assert "Counting exits the moment I walk in" in text and "I like tending my roses" in text
-    assert "a tail I can't shake gets on my nerves" in text
+    assert "nothing gets on my nerves like a tail I can't shake" in text
     assert "the crook" in text and "Crook" not in text                       # a typed occupation reads as a common noun
     assert dialogue.first_person("winning her heart", "male") == "winning her heart"        # someone else: left alone
     assert dialogue.first_person("never turning his back on the sea", "male") == "never turning my back on the sea"
@@ -68,6 +68,32 @@ def test_the_characters_own_pronouns_become_first_person_in_the_lines_they_speak
     assert dialogue.first_person("she's never lost a bet", "female") == "I've never lost a bet"
     ministry = dialogue.generate({"profile": {"first_name": "Ada", "occupation": "Ministry clerk"}})
     assert "the Ministry clerk" in ministry["lines"]["greeting"][0]["text"]  # a capital the tables meant is kept
+
+
+@pytest.mark.parametrize("occupation, phrase", [
+    ("innkeeper", "an innkeeper"), ("blacksmith", "a blacksmith"), ("AI systems wrangler", "an AI systems wrangler"),
+    ("utility worker", "a utility worker"), ("university lecturer", "a university lecturer"), ("undertaker", "an undertaker"),
+    ("underground printer", "an underground printer"), ("unidentified stranger", "an unidentified stranger"),
+    ("one-eyed smith", "a one-eyed smith"), ("usher", "an usher"), ("Euro trader", "a Euro trader"),
+    ("heir to the mill", "an heir to the mill"), ("herbalist", "a herbalist"), ("xenobiologist", "a xenobiologist"),
+    ("FBI agent", "an FBI agent"), ("UN envoy", "a UN envoy"), ("DJ", "a DJ"), ("NASA engineer", "a NASA engineer")])
+def test_an_occupation_takes_the_article_it_sounds_like(occupation, phrase):
+    lines = dialogue.generate({"profile": {"first_name": "Ada", "occupation": occupation}})["lines"]
+    assert f"I'll see what {phrase} can do." in lines["trade"][0]["text"]
+    assert f"I'll be here if you need {phrase}." in lines["farewell"][0]["text"]
+
+
+@pytest.mark.parametrize("peeve", ["unfair guild fees", "stale bread", "people who whistle indoors", "being late"])
+def test_a_pet_peeve_reads_right_whether_it_is_one_thing_or_many(peeve):
+    trade = dialogue.generate({"profile": {"first_name": "Ada", "peeve": peeve}})["lines"]["trade"]
+    assert trade[-1]["text"] == f"One thing: nothing gets on my nerves like {peeve}, so let's keep this simple."
+
+
+def test_every_occupation_in_the_tables_gets_the_right_article():
+    from npcgen import roll
+    labels = {o["label"] for setting in roll.load_data()["settings"].values() for o in setting["occupations"]}
+    wrong = {label for label in labels if roll.article(label) != ("an" if label[0] in "aeiouA" else "a")}
+    assert wrong == {"university lecturer", "university professor", "utility worker"}       # vowels that sound like "you"
 
 
 def test_no_rolled_character_speaks_of_itself_in_the_third_person():

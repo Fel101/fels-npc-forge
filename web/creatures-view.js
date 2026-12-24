@@ -111,7 +111,7 @@ export function createCreatureController({ render }) {
     clearTimeout(timer);
     timer = null;
     const running = config().creatures.some(c => busy(c.id)) || (open && busy(open.id));
-    if (running) timer = setTimeout(() => refresh().catch(() => { /* the next poll tries again */ }), 3000);
+    if (running && S.view === 'creatures') timer = setTimeout(() => refresh().catch(() => { /* the next poll tries again */ }), 3000);
   }
 
   async function openById(id) {
@@ -135,6 +135,7 @@ export function createCreatureController({ render }) {
 
   // ---- the library -----------------------------------------------------------------------------------------------------------------------
   function renderCreatures() {
+    if (S.view !== 'creatures') return;            // an answer that comes after another tab was opened must not draw over it
     if (!data) {
       $('#view').replaceChildren(h('p', { class: 'hint' }, 'Loading the creature library…'));
       return;

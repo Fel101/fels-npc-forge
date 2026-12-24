@@ -14,6 +14,7 @@ import { openComfySetup } from './comfy-setup.js';
 import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
 import { SIDES, animationRequest, clipDefinition, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
 import { createGameKit } from './game-kit-view.js';
+import { keepLockedEdits, markEdited, replaceQuestion, restoreUnsaved, watchUnsaved } from './unsaved.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
@@ -722,7 +723,7 @@ function fieldRow(it) {
         updateMorphologyHint(origin.morphology);
       }
     }
-    if (npc.id) S.dirty = true;
+    markEdited(it.path);
     if (it.path === 'morphology' || it.path === 'profile.race') renderGallery();
     updateHead(); refreshPromptsSoon();
   };
@@ -743,8 +744,8 @@ function fieldRow(it) {
       if (!got[key]) return toast('This setting has no suggestions for that.', 'error');
       setPath(npc, it.path, got[key]);
       const box = document.getElementById(id); if (box) box.value = got[key];
-      if (npc.id) S.dirty = true;
-      refreshPromptsSoon();
+      markEdited(it.path);
+      updateHead(); refreshPromptsSoon();
     }) }, icon('dice'));
   const lock = h('button', { type: 'button', class: 'lock', 'aria-label': `Keep ${it.label} when rolling again` });
   const paint = () => {
@@ -2021,7 +2022,8 @@ async function generateSelected() {
 
 // ---------- create view: actions -------------------------------------------------------------------------------------------
 async function rollNpc() {
-  if (S.draft?.id && (S.dirty || S.dialogueDirty) && !confirm('This NPC has unsaved changes. Roll a new one anyway?')) return;
+  const question = replaceQuestion({ rolling: true });
+  if (question && !confirm(question)) return;
   const locked = presetLocks();                             // Advanced options first; a padlock on the sheet wins over them
   if (S.draft) for (const p of S.locks) { const v = getPath(S.draft, p); locked[p] = v ?? ''; }
   const freeform = S.recipe.mode === 'describe' ? S.recipe.describe.trim() : '';
@@ -2029,6 +2031,7 @@ async function rollNpc() {
   const npc = await api('POST', '/api/roll', { setting: S.recipe.setting, style: S.recipe.style, constraints: S.recipe.constraints, locked, ...(freeform ? { freeform } : {}) });
   S.draft = npc; S.dirty = false; S.dialogueDirty = false;
   if (S.draft.setting !== S.recipe.setting) S.locks.clear();
+  keepLockedEdits();
   S.view = 'create';
   if (!$('#sheet')) render(); else { renderSheet(); }
 }
@@ -2368,12 +2371,16 @@ async function init() {
   }).observe($('.topbar'), { box: 'border-box' });
   const fit = new ResizeObserver(fitTabs);
   for (const part of $('.topbar').children) fit.observe(part);
+  renderStatus();                                  // "Checking ComfyUI…" until the first answer
   refreshHealth(); setInterval(refreshHealth, 20000);
   refreshGpuLight(); setInterval(refreshGpuLight, 5000);
   document.addEventListener('visibilitychange', refreshGpuLight);
   if (!S.outdated) loadVoiceEngines().then(() => renderGallery()).catch(() => { /* the Voice card works without the labels */ });
   await refreshLibrary();
+  const kept = await restoreUnsaved(id => api('GET', `/api/npcs/${id}`));
+  watchUnsaved();
   render(); renderQueue();
+  if (kept) toast(`${fullName(kept)} is back as you left it, not saved yet.`);
   if (jobs.some(isActive)) startPolling();
   loadExtensionUi();
   loadUpdateState().then(showUpdateNotice).catch(() => { /* the page works without it */ });

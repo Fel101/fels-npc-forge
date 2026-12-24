@@ -45,6 +45,13 @@ def test_without_lm_studio_the_option_says_what_is_missing(monkeypatch):
     eyes._CHECKED.clear()
 
 
+def test_a_closed_lm_studio_is_known_without_waiting_to_be_refused(monkeypatch):
+    monkeypatch.setattr(eyes, "nobody_listens", lambda url: url == "http://127.0.0.1:1234")
+    monkeypatch.setattr(eyes.urllib.request, "urlopen", lambda *a, **k: pytest.fail("asked a closed LM Studio"))
+    with pytest.raises(eyes.EyeError, match="Cannot reach LM Studio at http://127.0.0.1:1234"):
+        eyes._call({}, "/api/v1/models")
+
+
 # ---- smoothing ------------------------------------------------------------------------------------------------------------
 
 def grid(x0, x1, y0, y1, z, n=80):

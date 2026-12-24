@@ -90,6 +90,7 @@ export const S = {
   cfg: null, health: null, view: 'create', outdated: false,
   recipe: null,
   draft: null, dirty: false, dialogueDirty: false, locks: new Set(),
+  edited: new Set(),                // the fields changed by hand on a character that is not in the library yet (web/unsaved.js)
   library: [], castPacks: [], filter: { q: '', setting: '', style: '' }, selected: new Set(),
   trash: [], trashOpen: false,      // the characters deleted from the library (GET /api/trash), and whether the Library shows them
   versionsOpen: {},                 // which pictures have their list of earlier versions open (by slot: portrait, expressions/happy...)

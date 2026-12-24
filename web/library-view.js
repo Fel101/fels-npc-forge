@@ -1,5 +1,6 @@
 import { $, S, api, btn, debounce, h, safe, saveRecipe, toast } from './core.js';
 import { commercialDot, ratingNames } from './licences-view.js';
+import { replaceQuestion } from './unsaved.js';
 
 const Facets = window.Facets;
 
@@ -283,7 +284,8 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
   }
 
   async function openNpc(id) {
-    if (S.draft?.id && (S.dirty || S.dialogueDirty) && !confirm('The NPC you are editing has unsaved changes. Open another anyway?')) return;
+    const question = replaceQuestion();
+    if (question && !confirm(question)) return;
     S.draft = await api('GET', `/api/npcs/${id}`); S.dirty = false; S.dialogueDirty = false; S.locks.clear();
     if (S.cfg.settings[S.draft.setting]) S.recipe.setting = S.draft.setting;
     S.recipe.style = S.draft.style; saveRecipe();

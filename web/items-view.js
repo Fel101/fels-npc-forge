@@ -118,6 +118,7 @@ export function createItemController({ render, afterSubmit }) {
     listTimer = setTimeout(async () => {
       if (S.view !== 'items' || form) return;
       await refresh();
+      if (S.view !== 'items' || form) return;    // (left while it was asking)
       renderItems();
       watchList(round + 1);
     }, 3000);

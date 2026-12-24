@@ -129,11 +129,24 @@ def as_list(value):
     return [str(s).strip() for s in value if str(s).strip()]
 
 
+# Words that start with a vowel but not its sound ("a uniformed guard", "a utility worker", "a one-eyed smith"), and the other
+# way round ("an heir"). "unidentified", "uninvited" and "unimportant" are not among the first.
+_SOUNDS_LIKE_YOU = re.compile(r"uni(?![dmn])|us[aeiu]|uti|eu|ewe|one\b|once\b")
+_SILENT_H = re.compile(r"hour|honest|honou?r|heir")
+# Two or three capitals are spelled out: "an FBI agent", "an MP", "a UN envoy". (Longer ones are mostly read as words: NASA.)
+_SPELLED_OUT = re.compile(r"([A-Z])[A-Z]{1,2}\b")
+
+
 def article(noun):
-    n = noun.strip().lower()
-    if n.startswith(("uni", "use", "eu", "one")):
+    """"a" or "an", as `noun` sounds."""
+    n = noun.strip()
+    spelled = _SPELLED_OUT.match(n)
+    if spelled:
+        return "an" if spelled.group(1) in "AEFHILMNORSX" else "a"
+    n = n.lower()
+    if _SOUNDS_LIKE_YOU.match(n):
         return "a"
-    return "an" if n[:1] in "aeiou" or n.startswith(("hour", "honest")) else "a"
+    return "an" if n[:1] in tuple("aeiou") or _SILENT_H.match(n) else "a"
 
 
 def age_group_for(common, age):

@@ -281,6 +281,27 @@ def _operation_lock(endpoint):
         return _OPERATION_LOCKS.setdefault(endpoint, _EndpointOperationLock(endpoint))
 
 
+LISTEN_SECONDS = 0.3
+
+
+def nobody_listens(url, seconds=LISTEN_SECONDS):
+    """Whether `url` is on this PC and no program has its port open: known in `seconds`, where asking takes about two on Windows
+    (it tries a closed port again and again before it says the connection was refused). A program that is only busy has its
+    port open, since Windows itself takes the connection. False for another PC, which may just be slow to answer: ask it."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, port = parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return False
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=seconds):
+            return False
+    except OSError:
+        return True
+
+
 class Comfy:
     def __init__(self, base_url="http://127.0.0.1:8188", models=None):
         self.base = base_url.rstrip("/")
@@ -316,9 +337,10 @@ class Comfy:
 
     # ---- status ----------------------------------------------------------
     def health(self, timeout=5):
-        """Return {online, version, gpu, missing:[...]} without raising. `timeout` bounds the first probe: with ComfyUI
-        not running, Windows refuses the connection only after about two seconds, so a caller that must answer quickly
-        asks for less."""
+        """Return {online, version, gpu, missing:[...]} without raising. `timeout` bounds the first probe, for a caller
+        that must answer quickly while ComfyUI is busy; when it is not running at all, nobody_listens says so sooner."""
+        if nobody_listens(self.base):
+            return {"online": False, "error": f"Cannot reach ComfyUI at {self.base}. Is ComfyUI running?", "missing": []}
         try:
             stats = self.get_json("/system_stats", timeout=timeout)
         except ComfyError as e:
