@@ -340,6 +340,8 @@ def normalize(data, npc):
     profile["age_group"] = age_group_for(common, profile["age"])
     if p_in.get("age_source") in AGE_SOURCES:                  # how a described character's age came about (roll_npc)
         profile["age_source"] = p_in["age_source"]
+    if isinstance(p_in.get("text_models"), list) and p_in["text_models"]:      # the text models that wrote some of the sheet (npcgen/writer.py)
+        profile["text_models"] = [_text(x, 80) for x in p_in["text_models"][:8]]
     grown = {"adult": True} if npc.get("adult") is True or setting.get("_extension_adult") else {}
     if grown and profile["age"] < ADULT_AGE:
         raise ValueError(f"This character was made as a grown adult, so the age must be {ADULT_AGE} or more")

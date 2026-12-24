@@ -79,7 +79,7 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 | Asset | How it is made |
 |---|---|
 | Data sheet | Name, age, job, looks, personality (three traits, **how they talk**, **how they come across**, quirk, goal, pet peeve, hobbies), bio: `npc.json` (plus your `custom` data) |
-| Dialogue pack | Optional local templates for greetings, idle, trade, quest and farewell lines; edit in the app and export as JSON, Ink or Yarn Spinner |
+| Dialogue pack | Optional: greetings, idle, trade, quest and farewell lines, from built-in templates or written by a text model on your PC ([writing.md](writing.md)); edit in the app and export as JSON, Ink or Yarn Spinner |
 | Portrait | Text-to-image from the description |
 | Expressions | Edited from the portrait, changing only the face (15 available) |
 | Living portrait | For companion and chat apps: the portrait with only the face blended in from ten expressions, blink and mid-word included, lined up so nothing else moves (below) |

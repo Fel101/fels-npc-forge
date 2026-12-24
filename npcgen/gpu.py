@@ -60,6 +60,8 @@ def describe(key):
     kind, what = key[0], key[1]
     if kind == "voice":
         return f"the {what} voice model"
+    if kind == "lmstudio":
+        return f"{what} in LM Studio"
     names = [str(f).rsplit("/", 1)[-1].rsplit(".", 1)[0] for f in (what or ())]
     return "ComfyUI (" + (", ".join(names[:3]) + (" ..." if len(names) > 3 else "") if names else "a graph") + ")"
 
@@ -313,7 +315,9 @@ class Gate:
         # NPC Forge's own voice worker (and the Python a venv's python.exe starts) is not in the way: the next claim stops it
         own = _own_processes() if holder is not None and holder[0] == "voice" else ()
         look = self._look(comfy, _comfy_pid(comfy), stats=stats, skip=own)
-        others = [{"name": name, "mb": mb} for name, mb in look["others"]]
+        others = [{"name": name, "mb": mb} for name, mb in look["others"]
+                  # a text model NPC Forge loaded itself (npcgen/writer.py) is not in the way either: the next claim unloads it
+                  if not (holder is not None and holder[0] == "lmstudio" and CHAT_PROGRAMS.search(name))]
         gpus = _adapters() or []
         out.update(device=look["device"], integrated=look["integrated"], total_mb=stats["total_mb"], free_mb=stats["free_mb"],
                    comfy_mb=look["comfy_mb"] if look["comfy_mb"] is not None else stats["used_mb"], holders=others,
@@ -480,7 +484,15 @@ def _process_name(pid):
     return gpumem.process_name(pid)
 
 
+def _closed(comfy):
+    """Whether ComfyUI is known to be closed: there is nothing to ask it, and each question would take two seconds to be refused."""
+    asked = getattr(comfy, "closed", None)
+    return bool(asked and asked())
+
+
 def _free(comfy):
+    if _closed(comfy):
+        return
     try:
         comfy.free_memory()
     except Exception:
@@ -491,6 +503,8 @@ def _wait_idle(comfy, seconds, cancel=None):
     """True once ComfyUI's queue is empty (or ComfyUI cannot be asked); False if it stays busy for `seconds`."""
     end = _clock() + seconds
     while True:
+        if _closed(comfy):
+            return True
         try:
             q = comfy.get_json("/queue", timeout=8)
             if not q.get("queue_running") and not q.get("queue_pending"):
@@ -507,6 +521,8 @@ def _wait_idle(comfy, seconds, cancel=None):
 def _stats(comfy):
     """ComfyUI's own reading of the GPU it draws on: {used_mb, total_mb, free_mb, name, dynamic_vram (see _dynamic_vram)}, or
     None if it cannot be read. used_mb is the whole device's (other processes count too, where the driver lets it see them)."""
+    if _closed(comfy):
+        return None
     try:
         d = comfy.get_json("/system_stats", timeout=8)
         dev = d["devices"][0]

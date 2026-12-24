@@ -18,6 +18,8 @@ can make, the quick start and how it works with the other apps of Fel's Studio.
 - [Making characters](characters.md): roll, describe or import a cast; Advanced options; personality; what you get;
   earlier versions of a picture; character cards (PNG and CHARX) and Send to Altera; the living portrait; the Library and
   its Trash.
+- [Writing with a local model](writing.md): dialogue in the character's own way of talking, and a described character's sheet
+  filled in, by a text model in LM Studio on your PC.
 - [Models](models.md): which engine draws and which one edits, what each may be used for, and the GPU switch.
 - [Animation, export and model sheets](animation-and-sheets.md): walk cycles, the cut-out walk, the export presets and
   turnarounds.

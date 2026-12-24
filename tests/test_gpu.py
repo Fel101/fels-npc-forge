@@ -209,6 +209,7 @@ def test_picture_residency_shares_or_waits_for_voice_lab(tmp_path, monkeypatch, 
     gate.configure({"gpu": {"one_model_at_a_time": exclusive, "wait_seconds": 4}})
     comfy = Comfy("http://127.0.0.1:9")
     card = FakeCard()
+    monkeypatch.setattr(comfy, "closed", lambda: False)               # (nothing listens at that address: the card stands in for it)
     monkeypatch.setattr(comfy, "get_json", card.get_json)
     monkeypatch.setattr(comfy, "free_memory", card.free_memory)
     lab = fels_suite.GpuLock("voice-lab")
@@ -346,6 +347,7 @@ def test_a_switch_change_waits_for_the_next_job_and_the_lock_is_taken_again_the_
     assert not gate.strict and gate.status()["switch"] is False
     comfy = Comfy("http://127.0.0.1:9")
     card = FakeCard()
+    monkeypatch.setattr(comfy, "closed", lambda: False)               # (nothing listens at that address: the card stands in for it)
     monkeypatch.setattr(comfy, "get_json", card.get_json)
     monkeypatch.setattr(comfy, "free_memory", card.free_memory)
     try:
@@ -365,3 +367,12 @@ def test_unload_only_contacts_the_holder_with_a_matching_address(tmp_path, monke
     holder = {"app": "voice-lab", "pid": 43210}
     monkeypatch.setattr(fels_suite, "read_address", lambda app: {"url": "http://127.0.0.1:9", "pid": 43211})
     assert suite_gpu.unload_holder(holder) == (None, {})
+
+
+def test_a_closed_comfyui_is_not_asked_three_times_before_a_voice_or_a_text(monkeypatch, gate):
+    """Each question to a closed port takes Windows two seconds to refuse, and a claim asked three."""
+    comfy = Comfy("http://127.0.0.1:9")
+    monkeypatch.setattr(comfy, "_request", lambda *a, **k: pytest.fail("asked a closed ComfyUI"))
+    monkeypatch.setattr(gpu, "_processes", lambda shared=False: [])
+    gate.claim(("voice", "qwen"), lambda: None, comfy=comfy)
+    assert gate.holder() == ("voice", "qwen")

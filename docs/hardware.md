@@ -1,7 +1,8 @@
 # What your PC can make
 
 NPC Forge works without a graphics card: characters, their personalities and backstories, dialogue packs, cast packs and
-scene scripts need none, and neither does the MCP server for AI agents. Pictures, animation and 3D models are drawn by
+scene scripts need none, and neither does the MCP server for AI agents. A text model in LM Studio can also write the
+dialogue, and that one does want a card ([writing.md](writing.md)). Pictures, animation and 3D models are drawn by
 models in [ComfyUI](https://github.com/comfyanonymous/ComfyUI), and those need a graphics card, with the PC's RAM beside it.
 
 The **Your PC** box at the top of the Models card (Models & options) reads the card ComfyUI draws on and the PC's RAM,

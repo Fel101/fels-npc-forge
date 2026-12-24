@@ -40,6 +40,7 @@
   flat cel shading (comic, chibi); if a new flat-shaded style you add does the same, give it `guided_walk: false` too).
 - **Config**: an optional `config.json`, for example
   `{"comfy_url": "http://127.0.0.1:8188", "port": 8766, "edit_cfg": 3.5, "models": {"unet": "moss_image_sft_bf16.safetensors"}}`.
+  `"writer_model"` names the LM Studio model that writes dialogue ([writing.md](writing.md)).
   Environment variables `NPCGEN_COMFY_URL`, `NPCGEN_PORT`, `NPCGEN_LIBRARY` and `NPCGEN_AUTH_TOKEN` also work.
   On a normal start, a saved port of 8765 moves to 8766 because Voice Lab uses 8765. To keep using 8765 on purpose, set
   `NPCGEN_PORT=8765` or start with `python server.py --port 8765`.

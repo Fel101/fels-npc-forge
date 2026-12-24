@@ -129,6 +129,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 GROUPS = [  # (title, path prefixes after /api/), first match wins
     ("Server, settings and the queue", ("health", "config", "gpu", "jobs", "licences", "choices", "manner")),
+    ("Writing with a local text model", ("writer", "write")),
     ("Cast packs", ("cast-packs",)),
     ("Characters", ("roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
     ("Items", ("items", "glasses", "clothing", "equip")),

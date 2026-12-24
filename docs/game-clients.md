@@ -59,6 +59,8 @@ If a person may have the same character open, send **`was`** beside your edit: t
 changed is a **409** that names it (`{... "keep_mine": true}` saves yours over it). Without `was` your copy replaces the whole sheet, as it always did. `PUT /api/npcs/<id>/dialogue` takes `was` too: the
 `lines` as you read them.
 
+A text model on the PC can write the dialogue, or fill in a described character's sheet: [writing.md](writing.md#for-other-programs-api-56).
+
 ## A side-view walk that stays the same character (API 54)
 
 The AI walk (`walk`) draws every frame, so a character can change between frames, and its passing steps often keep the legs

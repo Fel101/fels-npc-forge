@@ -18,7 +18,7 @@ import uuid
 from PIL import Image
 
 from . import best3d, bodymaker, check3d, cleanup3d, creatures, creaturemaker, engines, eyes, eyesoft, glassesoff, gpu, hairmask, hands3d, head3d, headdetail, headgraft, import3d, itemmaker, items, living, morphology, posekeys, prompts, rig3d, roll, scene_background, scene_voice, three_d
-from . import atomic, licences, media
+from . import atomic, licences, media, writer
 from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal, refs_for, small_body, views_for
 from .voice import steps as voice_steps
 from .comfy import Cancelled, ComfyError, ComfyStopped
@@ -74,7 +74,7 @@ NOT_RUN = {                                                      # the reason a 
     "comfy_busy": "not run: ComfyUI was busy with something else",
     "comfy_down": "not run: ComfyUI could not be reached",
 }
-STEP_FIELDS = ("detail", "started_at", "last_progress_at", "attempts", "code", "holders", "device", "reason", "waited")   # what a run leaves on a step
+STEP_FIELDS = ("detail", "started_at", "last_progress_at", "attempts", "code", "holders", "device", "reason", "waited", "result")   # what a run leaves on a step
 
 # A job whose options say `wait_for_comfy` (the page's do) does not fail when ComfyUI is closed: it is put aside until ComfyUI
 # answers, and the jobs behind it that need no ComfyUI go on. A program that does not ask for this gets comfy_down at once.
@@ -520,6 +520,35 @@ class Jobs:
         self._persist()
         return job.to_dict()
 
+    def submit_writing(self, kind, npc, model=None, line=None):
+        """Queue writing by a local text model (npcgen/writer.py): "write_dialogue" or "write_line" for a saved character, or
+        "write_sheet" for one that may not be saved yet, whose answer is the step's `result`."""
+        p = npc["profile"]
+        request, draft = {"model": model or None}, kind == "write_sheet"
+        if draft:
+            request["npc"] = {key: npc.get(key) for key in ("setting", "freeform", "profile", "appearance")}
+        job = Job(None if draft else npc["id"], f'{p["first_name"]} {p["last_name"]}'.strip(), writer.steps(kind, line), {"writing": request},
+                  target_type="draft" if draft else "npc")
+        job.on_change = self._persist
+        job.lock = self.lock
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("The job queue has been closed")
+            self.jobs[job.id] = job
+            finished = [k for k, j in self.jobs.items() if j.status in ("done", "error", "cancelled")]
+            for k in finished[:-30]:
+                del self.jobs[k]
+            self.queue.put(job, self._priority(job))
+        self._persist()
+        return job.to_dict()
+
+    def writing(self, npc_id, line=None):
+        """Whether this character's dialogue (or this line of it) is waiting to be written, or being written."""
+        with self.lock:
+            return any(j.npc_id == npc_id and j.status in ("queued", "running") and s["kind"] in ("write_dialogue", "write_line")
+                       and (line is None or s["kind"] == "write_dialogue" or s["key"] == line)
+                       for j in self.jobs.values() for s in j.steps)
+
     def submit_scene_voice(self, scene_id, raw):
         if self.scenes is None:
             raise RuntimeError("Scene store is unavailable")
@@ -638,8 +667,8 @@ class Jobs:
 
     @staticmethod
     def _priority(job):
-        """The voice designer's short jobs (takes, a test line) use the quick lane; everything else waits its turn."""
-        return JobQueue.QUICK if ((job.options.get("voice") or {}).get("quick")
+        """Writing and the voice designer's short jobs (takes, a test line) use the quick lane; everything else waits its turn."""
+        return JobQueue.QUICK if (job.options.get("writing") or (job.options.get("voice") or {}).get("quick")
                                   or (job.options.get("scene_voice") or {}).get("quick")) else JobQueue.NORMAL
 
     def snapshot(self):
@@ -895,7 +924,8 @@ class Jobs:
             if self.queue.empty():
                 # Nothing waiting. Unload after a while rather than at once: a job started meanwhile with the same models
                 # finds them loaded (a different model still unloads them first, in gpu.claim).
-                unload_at = time.monotonic() + gpu.GATE.settings.get("unload_idle_seconds", 0)
+                # A text model stays longer: the next line is often asked for after the last ones were read, and loading is most of the wait.
+                unload_at = time.monotonic() + max(gpu.GATE.settings.get("unload_idle_seconds", 0), writer.IDLE_SECONDS if writer.holding() else 0)
 
     def _unpark(self):
         """Put the jobs that wait for ComfyUI back in the queue, in their order, once it answers."""
@@ -920,12 +950,13 @@ class Jobs:
     def _unload_idle(self):
         engines.release(self.comfy)                         # a big engine left loaded would sit on 30 GB
         gpu.release_comfy(self.comfy)                       # one model at a time: nothing of ComfyUI's stays on the card between jobs
+        writer.release()                                    # (a text model that was loaded in LM Studio for the dialogue)
         self._gpu_used = False
 
     def _run_job(self, job):
         epoch = getattr(threading.current_thread(), "epoch", self._epoch)       # (set by _worker; a test may call this on its own)
         gpu.GATE.start_job()                                # a One model at a time change made while the last job ran applies now
-        if job.target_type in ("scene", "item", "creature"):
+        if job.target_type in ("scene", "item", "creature", "draft"):
             npc = None
         else:
             try:
@@ -1210,6 +1241,9 @@ class Jobs:
             return
         if step["kind"] in itemmaker.RUNNERS:
             itemmaker.run(self, job, step)
+            return
+        if step["kind"] in writer.RUNNERS:
+            writer.run(self, job, step)
             return
         npc = lib.get(job.npc_id)
         if step["kind"] in voice_steps.RUNNERS:

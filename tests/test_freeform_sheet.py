@@ -55,6 +55,11 @@ def test_a_job_for_a_character_without_a_surname_has_no_trailing_space(tmp_path,
     ("a she-wolf shaman, a man of few words", "male"),                   # a word inside a hyphenated compound does not count
     ("mother-of-pearl buttons on a grey coat", None),
     ("an androgynous courier", "nonbinary"),
+    ("Isolde, a one-armed ferrywoman who distrusts everyone wearing gold", "female"),      # (was rolled as a man, 2026-12-24)
+    ("two stern policewomen", "female"),
+    ("an old fisherman mending his nets", "male"),
+    ("a swordsman and a woman", "male"),
+    ("a human shaman with a talisman, a German accent and an ottoman", None),
     ("a wiry caravan runner", None),
     ("", None),
 ])

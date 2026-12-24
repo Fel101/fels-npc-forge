@@ -109,7 +109,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   `GET /api/health?identity=1` to read just that object without waiting for the ComfyUI and tool checks.
 
 
-183 routes.
+186 routes.
 
 
 ## Server, settings and the queue
@@ -127,6 +127,13 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/jobs/cancel-all` | Stop every queued and running job. |
 | `POST` | `/api/jobs/{job}/cancel` | Stop one job. |
 | `POST` | `/api/jobs/{job}/retry` | Queue a failed or cancelled job again, from the steps it did not finish. |
+
+## Writing with a local text model
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/api/writer` | The text models LM Studio has: `model` (the one that writes unless a request names another, or null), `models` and `missing`. |
+| `POST` | `/api/write/sheet` | Queue a job in which a local text model fills in what a described character's sheet leaves open: body {"npc": the character, saved or not, "model": ...}. |
 
 ## Cast packs
 
@@ -160,6 +167,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/npcs` | Save a character (a rolled one, or one written by hand). |
 | `GET` | `/api/npcs/{npc}` | One character: its sheet and every asset's record. |
 | `POST` | `/api/npcs/{npc}/dialogue/generate` | Generate dialogue. |
+| `POST` | `/api/npcs/{npc}/dialogue/write` | Queue a job in which a local text model writes the dialogue: body {"model": ...}, or one line of it again: {"line": its id}. |
 | `PUT` | `/api/npcs/{npc}/dialogue` | Save the dialogue pack: body {"dialogue": {...}}. |
 | `GET` | `/api/npcs/{npc}/dialogue/export/{json|ink|yarn}` | Export dialogue. |
 | `GET` | `/api/npcs/{npc}/voice/references` | Voice reference history. |

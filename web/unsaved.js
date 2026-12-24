@@ -26,7 +26,7 @@ async function saveOver(path, body, ask) {
     return api('PUT', path, { ...body, keep_mine: true });
   }
 }
-export const saveSheet = (npc, ask = confirm) => saveOver(`/api/npcs/${npc.id}`, { ...npcPayload(npc), was: S.base?.sheet }, ask);
+export const saveSheet = (npc, ask = confirm, extra = {}) => saveOver(`/api/npcs/${npc.id}`, { ...npcPayload(npc), was: S.base?.sheet, ...extra }, ask);
 export const saveLines = (npc, ask = confirm) =>
   saveOver(`/api/npcs/${npc.id}/dialogue`, { dialogue: npc.dialogue, was: S.base?.lines || undefined }, ask);
 

@@ -11,12 +11,13 @@
     {"id": "picture", "label": "Pictures: drawing and editing"},
     {"id": "three_d", "label": "3D models"},
     {"id": "voice", "label": "Voices"},
+    {"id": "text", "label": "Writing: dialogue and character sheets"},
     {"id": "tool", "label": "Helpers: finding joints and hair, sharpening, checking"},
     {"id": "data", "label": "Ready-made animation and body data"}
   ],
   "notes": [
     "ComfyUI (GPL-3.0) and Blender (GPL-3.0) are programs NPC Forge runs; their licences cover the programs, not what they make. Blender says what you export is yours.",
-    "LM Studio and the model you load there only write an opinion for the optional 3D check: none of it is part of a character, and its licence is whatever the model you choose carries.",
+    "LM Studio runs the text models. The one for the optional 3D check only gives an opinion: none of it is part of a character. The one that writes dialogue and fills in described characters' sheets is named in the character and counts here; a model that is not in this list counts as not cleared until you have read its own licence. The built-in dialogue templates use no model.",
     "The photo of a real person you may give NPC Forge is your responsibility: only use photos you have the right to use, of people who agreed."
   ],
   "models": [
@@ -321,6 +322,94 @@
       "licence_url": "https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE",
       "checked": "2026-11-20",
       "selectors": ["voice:drama3"]
+    },
+    {
+      "id": "qwen4-text",
+      "kind": "text",
+      "role": "creates",
+      "name": "Qwen4 35B-A3B (the default writer)",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0, as the model's own page declares: free to use commercially, with no limit on what you do with the text. The unsloth GGUF copy for LM Studio carries the same licence. Keep the licence notice with the weights if you pass them on.",
+      "used_for": "Writing dialogue and filling in a described character's sheet, when it is the model chosen under Models & options (docs/writing.md).",
+      "links": [
+        {
+          "label": "Qwen4 35B-A3B",
+          "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+        }
+      ],
+      "licence_url": "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+      "checked": "2026-12-24",
+      "selectors": [
+        "text:qwen4-35b-a3b"
+      ]
+    },
+    {
+      "id": "gemma4-26b-text",
+      "kind": "text",
+      "role": "creates",
+      "name": "Gemma 4 26B-A4B",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0, as the model's own page declares: free to use commercially, with no limit on what you do with the text. Keep the licence notice with the weights if you pass them on.",
+      "used_for": "Writing dialogue and filling in a described character's sheet, when it is the model chosen under Models & options (docs/writing.md).",
+      "links": [
+        {
+          "label": "Gemma 4 26B-A4B",
+          "url": "https://huggingface.co/google/gemma-4-26B-A4B-it"
+        }
+      ],
+      "licence_url": "https://huggingface.co/google/gemma-4-26B-A4B-it",
+      "checked": "2026-12-24",
+      "selectors": [
+        "text:gemma-4-26b-a4b"
+      ]
+    },
+    {
+      "id": "gemma4-12b-text",
+      "kind": "text",
+      "role": "creates",
+      "name": "Gemma 4 12B",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0, as the model's own page declares: free to use commercially, with no limit on what you do with the text. Keep the licence notice with the weights if you pass them on.",
+      "used_for": "Writing dialogue and filling in a described character's sheet, when it is the model chosen under Models & options (docs/writing.md).",
+      "links": [
+        {
+          "label": "Gemma 4 12B",
+          "url": "https://huggingface.co/google/gemma-4-12B-it"
+        }
+      ],
+      "licence_url": "https://huggingface.co/google/gemma-4-12B-it",
+      "checked": "2026-12-24",
+      "selectors": [
+        "text:gemma-4-12b"
+      ]
+    },
+    {
+      "id": "qwen35-9b-text",
+      "kind": "text",
+      "role": "creates",
+      "name": "Qwen3.5 9B",
+      "licence": "Apache-2.0",
+      "status": "yes",
+      "short": "Free for commercial use",
+      "summary": "Apache-2.0, as the model's own page declares: free to use commercially, with no limit on what you do with the text. Keep the licence notice with the weights if you pass them on.",
+      "used_for": "Writing dialogue and filling in a described character's sheet, when it is the model chosen under Models & options (docs/writing.md).",
+      "links": [
+        {
+          "label": "Qwen3.5 9B",
+          "url": "https://huggingface.co/Qwen/Qwen3.5-9B"
+        }
+      ],
+      "licence_url": "https://huggingface.co/Qwen/Qwen3.5-9B",
+      "checked": "2026-12-24",
+      "selectors": [
+        "text:qwen3.5-9b"
+      ]
     },
     {
       "id": "sdpose", "kind": "tool", "role": "helper",

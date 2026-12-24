@@ -152,7 +152,9 @@ def validate(pack):
                 raise ValueError("Dialogue lines must contain 1 to 500 characters")
             clean.append({"id": re.sub(r"[^a-zA-Z0-9_-]", "_", str(line_id))[:64], "text": text.strip()})
         lines[category] = clean
-    return {"version": 1, "generator": pack.get("generator", "user-edited"), "created": pack.get("created", now()),
+    models = pack.get("models")                              # the text models that wrote lines of it (npcgen/writer.py)
+    models = [str(m)[:80] for m in models[:20]] if isinstance(models, list) else []
+    return {"version": 1, "generator": pack.get("generator", "user-edited"), "created": pack.get("created", now()), **({"models": models} if models else {}),
             "npc_id": pack.get("npc_id"), "voice": pack.get("voice", {}), "stale": bool(pack.get("stale")), "lines": lines}
 
 

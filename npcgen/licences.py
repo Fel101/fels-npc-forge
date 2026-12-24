@@ -265,6 +265,13 @@ def used(npc):
     for line in (npc.get("voice_lines") or {}).values():
         if line.get("engine"):
             add(f"voice:{line['engine']}", "spoken lines")
+    listed = load()["by_selector"]
+    for what, record in (("dialogue", (npc.get("dialogue") or {}).get("models")), ("character sheet", (npc.get("profile") or {}).get("text_models"))):
+        for model in record or []:                                                 # the text models that wrote some of it (npcgen/writer.py)
+            if f"text:{model}" in listed:
+                add(f"text:{model}", what)
+            else:
+                unknown.append(f"Some of the {what} was written by '{model}', which this list does not know: read that model's own licence.")
     return made, unknown
 
 

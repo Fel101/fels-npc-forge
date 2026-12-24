@@ -15,13 +15,14 @@ import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
 import { SIDES, animationRequest, clipDefinition, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
 import { createGameKit } from './game-kit-view.js';
 import { pageTitle, parseRoute, routeOf } from './route.js';
+import { createWriter } from './writer.js';
 import { keepLockedEdits, markEdited, rememberSaved, replaceQuestion, restoreUnsaved, saveLines, saveSheet, watchUnsaved } from './unsaved.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
 // Keep in sync with API_VERSION in server.py (a test checks this).
-const REQUIRED_API = 55;
+const REQUIRED_API = 56;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
@@ -273,7 +274,7 @@ function renderSidebar() {
       r.mode === 'describe' ? h('div', { class: 'stack', style: { marginTop: '10px' } },
         h('textarea', { rows: 4, placeholder: 'e.g. a weathered lighthouse keeper in his sixties, thick wool sweater, white beard', value: r.describe,
           'aria-label': 'Describe the character', oninput: e => { r.describe = e.target.value; saveRecipe(); } }),
-        h('p', { class: 'hint' }, 'Your words drive the art. Name, age and gender are only rolled for the data sheet.'))
+        h('p', { class: 'hint' }, writer.willFill() ? 'Your words drive the art. Name, age and gender are rolled for the data sheet, and a local model fills in the rest of it.' : 'Your words drive the art. Name, age and gender are only rolled for the data sheet.'))
         : r.mode === 'photo' ? photoPicker()
         : h('p', { class: 'hint' }, 'Rolls looks, job and personality from the tables. Edit anything afterwards.')),
 
@@ -390,6 +391,7 @@ function openSettings() {
   }
   paintSettings(dlg);
   if (!dlg.open) dlg.showModal();
+  writer.refresh();
 }
 
 /** After a change: the top-bar button always, the dialog only while it is open (it is painted afresh when it opens). */
@@ -408,6 +410,7 @@ function paintSettings(dlg) {
           h('p', { class: 'hint' }, 'Used for every picture you generate from now on, single characters and batches alike.')),
         btn('Close', '', () => dlg.close(), { cls: 'small ghost' })),
       h('section', { class: 'adv-group' }, h('h4', { class: 'lbl' }, 'Models'), modelsSection()),
+      writer.settings(),
       h('section', { class: 'adv-group' }, h('h4', { class: 'lbl' }, 'Options'), optionsSection())),
     h('div', { class: 'about-foot adv-foot' },
       S.cfg.licences ? btn('Licences of every model', '', safe(() => openLicences()), { cls: 'small ghost', title: 'Which models may be used commercially, with their licences' }) : null,
@@ -577,27 +580,31 @@ const sheetGroups = npc => (npc.freeform ? [FIELDS[0], DESCRIPTION_GROUP, ...FIE
 function dialogueCard(npc) {
   if (!npc.id) return card('Dialogue pack', h('p', { class: 'hint' }, 'Save this NPC first to create and store dialogue lines.'));
   const pack = npc.dialogue;
-  const status = h('span', { class: 'hint' }, S.dialogueDirty ? 'Unsaved dialogue edits' : pack?.stale ? 'Profile changed · regenerate or keep editing' : pack ? 'Generated locally from this profile' : 'No dialogue pack yet');
+  const status = h('span', { class: 'hint' }, writer.status(npc) || (S.dialogueDirty ? 'Unsaved dialogue edits' : pack?.stale ? 'Profile changed · write it again or keep editing' : pack ? 'From the built-in templates' : 'No dialogue pack yet'));
   const save = btn('Save lines', 'save', safe(async () => { await saveDialogue(); renderSheet(); }), { cls: 'small', disabled: !pack || !S.dialogueDirty });
-  const generate = btn(pack ? 'Regenerate from profile' : 'Generate dialogue pack', 'dice', safe(async () => {
+  const generate = btn(pack ? 'Use templates again' : 'Use templates', 'dice', safe(async () => {
     if (S.dialogueDirty && !confirm('Replace the unsaved dialogue edits?')) return;
     if (S.dirty || S.pendingPhoto) await saveDraft();
     const result = await api('POST', `/api/npcs/${npc.id}/dialogue/generate`);
     S.draft.dialogue = result.dialogue; S.dialogueDirty = false;
     if (S.base) S.base.lines = structuredClone(result.dialogue.lines);
     renderSheet();
-  }), { cls: 'small' });
+  }), { cls: 'small', title: 'Fills in ready-made sentences from the sheet at once. No model is used.' });
+  const lineTools = line => {                                  // voiced clip, outdated badge, mood, Voice / Redo (web/voice-designer.js), and Rewrite
+    const tools = lineControls(line); if (tools) tools.append(...[writer.rewriteButton(line)].filter(Boolean));
+    return tools;
+  };
   const editors = pack && Object.entries(pack.lines).map(([category, rows]) =>
     h('div', { class: 'dialogue-group' }, h('h4', { class: 'lbl' }, ({ greeting: 'Greetings', idle: 'Idle', trade: 'Trade', quest: 'Quest', farewell: 'Farewells' })[category] || category),
       rows.map((line, index) => h('div', { class: 'dialogue-line' },
         h('textarea', { rows: 2, value: line.text, 'aria-label': `${category} line ${index + 1}`, oninput: e => {
           line.text = e.target.value; S.dialogueDirty = true; status.textContent = 'Unsaved dialogue edits'; save.disabled = false; updateHead();
         } }),
-        lineControls(line)))));      // voiced clip, outdated badge, mood, Voice / Redo (web/voice-designer.js)
+        lineTools(line)))));
   const exports = pack && h('div', { class: 'row wrap' }, ['json', 'ink', 'yarn'].map(format =>
     h('a', { class: 'btn small ghost', href: `/api/npcs/${npc.id}/dialogue/export/${format}`, download: '' }, `Export ${format.toUpperCase()}`)));
-  const el = card('Dialogue pack', status, h('p', { class: 'hint' }, 'Local templates use the NPC’s occupation, goal, hobbies, quirk, pet peeve and voice notes. Lines stay editable; no text model or cloud service is used. Add [laugh], [sigh] or [chuckle] where the voice should make the sound (the models that can, do).'),
-    h('div', { class: 'row wrap' }, generate, save, exports), dialogueVoiceActions(pack), editors || null);
+  const el = card('Dialogue pack', status, h('p', { class: 'hint' }, 'A local text model writes in the character’s own way of talking; the templates fill in ready-made sentences at once. Both use only the sheet, on this PC, and every line stays editable. Add [laugh], [sigh] or [chuckle] where the voice should make the sound (the models that can, do).'),
+    writer.hint(), h('div', { class: 'row wrap' }, writer.writeButton(npc), generate, save, exports), writer.newLinesNotice(npc), dialogueVoiceActions(pack), editors || null);
   el.id = 'dialogueCard';
   return el;
 }
@@ -606,6 +613,12 @@ function dialogueCard(npc) {
 function refreshDialogueCard() {
   const old = $('#dialogueCard');
   if (old && S.draft && !S.dialogueDirty && !old.contains(document.activeElement)) old.replaceWith(dialogueCard(S.draft));
+}
+
+/** After the local model wrote, or while it does: redrawn even beside a voiced line, but only `changed` lines take the box from under the cursor. */
+function redrawDialogue(changed = false) {
+  const old = $('#dialogueCard'), typing = old?.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+  if (old && S.draft && (changed || !typing)) old.replaceWith(dialogueCard(S.draft));
 }
 
 function renderSheet() {
@@ -654,7 +667,7 @@ const PANEL_TABS = [['profile', 'Profile'], ['edit', 'Edit sheet'], ['dialogue',
 function renderPanel() {
   const box = $('#profile-panel'); if (!box || !S.draft) return;
   const tab = PANEL_TABS.some(([id]) => id === S.panelTab) ? S.panelTab : 'profile';
-  const pick = id => { S.panelTab = id; renderPanel(); };
+  const pick = id => { S.panelTab = id; renderPanel(); if (id === 'dialogue') writer.refresh(); };
   box.replaceChildren(
     h('div', { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Character' }, PANEL_TABS.map(([id, label]) =>
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => pick(id) }, label))),
@@ -662,7 +675,7 @@ function renderPanel() {
 }
 
 function sheetForm(npc) {
-  return h('div', {},
+  return h('div', {}, npc.freeform ? writer.sheetNoteBox(npc) : null,
     h('p', { class: 'hint', style: { margin: '0 0 12px' } }, npc.freeform
       ? 'Character made from a description: the description is the art prompt. Name and age only appear on the data sheet. The Gender is added to the art prompt unless your description already says one.'
       : 'Edit anything. Use the padlock to keep a field when you roll again.'),
@@ -681,7 +694,7 @@ function profileSummary(npc, onEdit) {
   };
   const section = (title, body) => body ? h('div', { class: 'profile-section' }, h('h4', { class: 'lbl' }, title), body) : null;
   const gender = (st.genders || S.cfg.genders).find(g => g.id === p.gender)?.label;
-  return h('div', { class: 'profile' },
+  return h('div', { class: 'profile' }, npc.freeform ? writer.sheetNoteBox(npc) : null,
     h('p', { class: 'profile-who' }, [gender, p.age ? `age ${p.age}` : '', st.has_races ? p.race : p.heritage, p.occupation].filter(shown).join(' · ')),
     shown(p.bio) ? h('p', { class: 'profile-bio' }, text(p.bio)) : h('p', { class: 'hint' }, 'No bio yet. Write one under Edit sheet.'),
     section('Traits', (p.personality || []).length ? h('div', { class: 'chips' }, p.personality.map(t => h('span', { class: 'chip static' }, t))) : null),
@@ -2037,11 +2050,13 @@ async function rollNpc() {
   const freeform = S.recipe.mode === 'describe' ? S.recipe.describe.trim() : '';
   if (S.recipe.mode === 'describe' && !freeform) return toast('Describe the character first.', 'error');
   const npc = await api('POST', '/api/roll', { setting: S.recipe.setting, style: S.recipe.style, constraints: S.recipe.constraints, locked, ...(freeform ? { freeform } : {}) });
+  writer.dropSheet(S.draft);
   S.draft = npc; S.dirty = false; S.dialogueDirty = false;
   if (S.draft.setting !== S.recipe.setting) S.locks.clear();
   keepLockedEdits();
   S.view = 'create';
   if (!$('#sheet')) render(); else { renderSheet(); }
+  if (freeform) writer.fillSheet({ unasked: true }).catch(error => toast(error.message, 'error'));      // (the character is there at once; the rest follows)
 }
 
 async function saveDraft() {
@@ -2188,7 +2203,8 @@ const { afterSubmit, renderQueue, startPolling } = createQueueController({ openN
     itemController.onJobChange(job);
     if (job.status === 'done') gameKit.itemsChanged();      // a finished item job may have made its main picture
   },
-  onNpcJobChange: job => voiceWorkspace.onJobChange(job) });
+  openDraft: () => { S.view = 'create'; render(); },
+  onNpcJobChange: job => Promise.all([voiceWorkspace.onJobChange(job), writer.onJobChange(job)]) });
 const { voiceCard, onDraftChanged: onVoiceChanged, loadEngines: loadVoiceEngines, lineControls, dialogueVoiceActions,
   openBatch: openVoiceBatch, openReview: openVoiceReview } =
   createVoiceDesigner({ afterSubmit, renderGallery, saveDraft, openWorkspace: id => voiceWorkspace.openTab(id) });
@@ -2196,6 +2212,7 @@ const voiceWorkspace = createVoiceDesigner({ afterSubmit, renderGallery, saveDra
 const sceneController = createSceneController({ render, afterSubmit, openNpc });
 const itemController = createItemController({ render, afterSubmit });
 const creatureController = createCreatureController({ render });
+const writer = createWriter({ afterSubmit, renderSidebar, renderPanel, updateHead, redrawDialogue, refreshLibrary, renderSettings, saveDraft, saveDialogue, openSettings });
 const gameKit = createGameKit({ rerender: () => renderGallery() });      // the pixel game kit card (web/game-kit-view.js)
 
 // ---------- boot ----------------------------------------------------------------------------------------------------------------------------
@@ -2436,6 +2453,7 @@ async function init() {
   for (const part of $('.topbar').children) fit.observe(part);
   renderStatus();                                  // "Checking ComfyUI…" until the first answer
   refreshHealth(); setInterval(refreshHealth, 20000);
+  writer.refresh();
   refreshGpuLight(); setInterval(refreshGpuLight, 5000);
   document.addEventListener('visibilitychange', refreshGpuLight);
   if (!S.outdated) loadVoiceEngines().then(() => renderGallery()).catch(() => { /* the Voice card works without the labels */ });
@@ -2450,7 +2468,7 @@ async function init() {
     await openRoute(to).catch(error => toast(to.id ? 'That character is not in the library any more.' : error.message, 'error'));
   booted = true; syncRoute(true);
   addEventListener('popstate', safe(followAddress));
-  if (kept) toast(`${fullName(kept)} is back as you left it, not saved yet.`);
+  if (kept) { writer.catchUp(); toast(`${fullName(kept)} is back as you left it, not saved yet.`); }
   if (jobs.some(isActive)) startPolling();
   loadExtensionUi();
   loadUpdateState().then(showUpdateNotice).catch(() => { /* the page works without it */ });

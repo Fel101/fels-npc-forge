@@ -1,4 +1,5 @@
 import { $, S, api, btn, h, isActive, safe, toast } from './core.js';
+import { writtenText } from './writer.js';
 
 // On a wide screen the queue is a column beside the page (it never covers anything), shown unless it was hidden. On a narrower
 // one it floats over the page, so it starts closed there; the Queue button in the top bar opens it, and so does a new job,
@@ -29,7 +30,10 @@ export function waitingLabel(job) {
   return waits ? waits[0].toUpperCase() + waits.slice(1) : 'Waiting';
 }
 
-export function createQueueController({ openNpc, openScene, onSceneJobChange, openItem, onItemJobChange, onNpcJobChange, renderGallery, refreshLibrary,
+/** What a finished job is told as. Writing says what was written (web/writer.js); the rest is ready to look at. */
+const finished = job => writtenText(job) || `${job.npc_name} is ready`;
+
+export function createQueueController({ openNpc, openDraft, openScene, onSceneJobChange, openItem, onItemJobChange, onNpcJobChange, renderGallery, refreshLibrary,
   setupForMissing }) {
   try { for (const id of JSON.parse(read(DISMISSED_KEY)) || []) S.dismissed.add(id); } catch { /* unreadable: nothing is dismissed */ }
   function dismiss(jobs) {
@@ -39,12 +43,13 @@ export function createQueueController({ openNpc, openScene, onSceneJobChange, op
   }
   wide.addEventListener('change', () => { hidden = startsHidden(); renderQueue(); });
 
-  function afterSubmit(result) {
+  /** `quiet`: a job that shows how it goes in its own place, and does not open a queue that was hidden. */
+  function afterSubmit(result, { quiet = false } = {}) {
     for (const job of result.jobs) {
       S.jobs = S.jobs.filter(existing => existing.id !== job.id).concat(job);
       S.seen[job.id] = job.version;
     }
-    if (!phone.matches) setHidden(false);
+    if (!phone.matches && !quiet) setHidden(false);
     renderQueue(); startPolling(); refreshLibrary();
   }
 
@@ -53,6 +58,8 @@ export function createQueueController({ openNpc, openScene, onSceneJobChange, op
       'aria-label': `Open scene ${job.npc_name}`, onclick: safe(() => openScene(job.scene_id)) }, 'SC');
     if (job.target_type === 'item') return h('button', { type: 'button', class: 'job-thumb', title: 'Open this item',
       'aria-label': `Open item ${job.npc_name}`, onclick: safe(() => openItem(job.item_id)) }, 'IT');
+    if (job.target_type === 'draft') return h('button', { type: 'button', class: 'job-thumb', title: 'Go to Create',
+      'aria-label': `Go to ${job.npc_name} in Create`, onclick: safe(openDraft) }, 'Aa');
     const row = S.library.find(npc => npc.id === job.npc_id);
     const initials = (job.npc_name || '?').split(/\s+/).map(word => word[0]).join('').slice(0, 2).toUpperCase();
     return h('button', { type: 'button', class: 'job-thumb', title: 'Open this NPC', 'aria-label': `Open ${job.npc_name}`, onclick: safe(() => openNpc(job.npc_id)) },
@@ -61,7 +68,8 @@ export function createQueueController({ openNpc, openScene, onSceneJobChange, op
 
   function jobCard(job) {
     const kindName = { scene: 'scene', item: 'item' }[job.target_type] || 'NPC';
-    const openTarget = () => job.target_type === 'scene' ? openScene(job.scene_id) : job.target_type === 'item' ? openItem(job.item_id) : openNpc(job.npc_id);
+    const openTarget = () => job.target_type === 'scene' ? openScene(job.scene_id) : job.target_type === 'item' ? openItem(job.item_id)
+      : job.target_type === 'draft' ? openDraft() : openNpc(job.npc_id);
     const current = job.steps.find(step => step.status === 'running');
     const label = { queued: waitingLabel(job), running: current ? current.label + (current.detail ? ` (${current.detail})` : '') : 'Working',
       done: 'Done', error: 'Finished with errors', cancelled: 'Cancelled' }[job.status];
@@ -119,14 +127,14 @@ export function createQueueController({ openNpc, openScene, onSceneJobChange, op
         if (job.target_type === 'scene') Promise.resolve(onSceneJobChange(job)).catch(() => {});
         else if (job.target_type === 'item') Promise.resolve(onItemJobChange(job)).catch(() => {});
         else {
-          libraryChanged = true; if (S.draft?.id === job.npc_id) draftChanged = true;
+          if (job.target_type !== 'draft') { libraryChanged = true; if (S.draft?.id === job.npc_id) draftChanged = true; }
           if (onNpcJobChange) Promise.resolve(onNpcJobChange(job)).catch(() => {});
         }
       }
       if (!isActive(job) && !S.notified.has(job.id)) {
         S.notified.add(job.id);
         if (job.status === 'error') toast(`${job.npc_name}: ${job.error}`, 'error');
-        else if (job.status === 'done') toast(`${job.npc_name} is ready`);
+        else if (job.status === 'done') toast(finished(job));
       }
     }
     S.jobs = jobs;

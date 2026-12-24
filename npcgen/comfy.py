@@ -335,6 +335,10 @@ class Comfy:
     def get_json(self, path, timeout=30):
         return json.loads(self._request("GET", path, timeout=timeout))
 
+    def closed(self):
+        """Whether no program answers at ComfyUI's address on this PC, known without the two seconds a refused question takes."""
+        return nobody_listens(self.base)
+
     # ---- status ----------------------------------------------------------
     def health(self, timeout=5):
         """Return {online, version, gpu, missing:[...]} without raising. `timeout` bounds the first probe, for a caller
