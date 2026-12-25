@@ -197,7 +197,7 @@ PROBE = r"""<script>(async () => {
       const first = card('Bea Test'), grid = $('.lib-grid'), box = first.querySelector('.pick');
       box.focus(); box.click(); await sleep(50);
       r.tick = [card('Bea Test') === first, $('.lib-grid') === grid, document.activeElement === box, first.classList.contains('sel'), !!button('Export 1 selected')];
-      const search = $('.lib-bar input[type=text]'); search.value = 'test'; search.dispatchEvent(new Event('input', { bubbles: true }));
+      const search = $('.lib-bar input[type=text]'); search.value = 'map seller'; search.dispatchEvent(new Event('input', { bubbles: true }));
       await until('the search', () => names().length === 3);
       button('Select all 3').click(); r.selectAll = [all('.pick').filter(p => p.checked).length, !!button('Export 3 selected'), document.activeElement.id];
       button('Select none').click(); r.selectNone = [all('.pick').filter(p => p.checked).length, button('Export selected').disabled];

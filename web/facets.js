@@ -4,6 +4,7 @@
 // A facet is { key, any, values(row) -> [strings], label?(value) -> text, order? -> [values in display order] }.
 // The value chosen for a facet lives in filter[key] ('' = any) and the search words in filter.q. Only values that exist in the
 // list are offered, each with how many characters it shows given the OTHER choices, so a choice never leads to an empty page.
+// What the rows do not carry can be looked through elsewhere: filter.found = { row id: { words: [the words of filter.q found there] } }.
 (function () {
   'use strict';
 
@@ -36,16 +37,22 @@
     return words.filter(w => w != null && w !== '').join(' ').toLowerCase();
   }
 
+  // The search words that are nowhere in what the row itself shows
+  function missing(n, filter, facets) {
+    const words = String(filter.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return words;
+    const text = haystack(n, facets);
+    return words.filter(w => !text.includes(w));
+  }
+
   // skip: a facet key to leave out (used to count what a facet's own values would show)
   function matches(n, filter, facets, skip) {
     for (const f of facets) {
       const want = filter[f.key];
       if (f.key !== skip && want && !list(f.values(n)).includes(want)) return false;
     }
-    const words = String(filter.q || '').toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return true;
-    const text = haystack(n, facets);
-    return words.every(w => text.includes(w));
+    const elsewhere = (filter.found && filter.found[n.id] && filter.found[n.id].words) || [];
+    return missing(n, filter, facets).every(w => elsewhere.includes(w));
   }
 
   const apply = (rows, filter, facets) => rows.filter(n => matches(n, filter, facets));
@@ -83,8 +90,9 @@
   const active = (filter, facets) => Boolean(String(filter.q || '').trim()) || facets.some(f => filter[f.key]);
   function clear(filter, facets) {
     filter.q = '';
+    filter.found = null;
     for (const f of facets) filter[f.key] = '';
   }
 
-  window.Facets = { AGE_BANDS, TRAITS, ageBand, matches, apply, options, controls, active, clear };
+  window.Facets = { AGE_BANDS, TRAITS, ageBand, matches, missing, apply, options, controls, active, clear };
 })();

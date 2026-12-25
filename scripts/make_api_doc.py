@@ -72,6 +72,12 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 57.** `GET /api/search?q=words` looks through what is written about the characters (bio, description, manner, outfit,
+  dialogue): `found` has, by character id, the `words` each one has and the `parts` they are in (`label`, `text`, `words`).
+  `POST /api/backup` puts the whole library in one ZIP in the folder that `POST /api/backup/folder` saved;
+  `GET /api/backup?progress=1` follows it (`run.state`: `copying`, `checking`, `done`, `failed` or `stopped`), and
+  `POST /api/backup/stop` ends it.
+- **API 56.** A local text model writes dialogue and a described character's sheet ([writing.md](writing.md#for-other-programs-api-56)).
 - **API 55.** The pixel game kit. `GET /api/npcs/{npc}/kit.zip?profile=<name>` writes one character's kit in a game
   profile: `field/`, `battle/`, `busts/` and `icons/` (with `items=a,b,c` or `all`), a `kit.json` (sizes, anchors, frame
   rates, palette, engines, and what is `missing` and what to look at, `notes`), a Godot SpriteFrames per part and
@@ -128,10 +134,10 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 """
 
 GROUPS = [  # (title, path prefixes after /api/), first match wins
-    ("Server, settings and the queue", ("health", "config", "gpu", "jobs", "licences", "choices", "manner")),
+    ("Server, settings and the queue", ("health", "config", "backup", "gpu", "jobs", "licences", "choices", "manner")),
     ("Writing with a local text model", ("writer", "write")),
     ("Cast packs", ("cast-packs",)),
-    ("Characters", ("roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
+    ("Characters", ("search", "roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
     ("Items", ("items", "glasses", "clothing", "equip")),
     ("The pixel game kit", ("game-profiles", "palettes")),
     ("3D import", ("import-3d",)),

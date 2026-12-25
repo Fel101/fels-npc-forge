@@ -80,6 +80,13 @@ def list_npcs(q, body):
     return cards
 
 
+@route("GET", "/api/search")
+def search_library(q, body):
+    """Look for `?q=words` in what is written about the characters: their bio, manner, looks, description and dialogue. Answers
+    {"words", "found": {id: {"words", "parts": [{"label", "text", "words"}]}}}: which of the words each character has, and where."""
+    return current_app().lib.search(q.get("q", [""])[0], hidden=roll.hidden_setting_ids())
+
+
 @route("GET", "/api/npcs/([a-z0-9-]+)/licences")
 def npc_licences(q, body, npc_id):
     """Which models made this character's pictures, 3D model and voice, what each is licensed for, and the worst of them as the verdict."""

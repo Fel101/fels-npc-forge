@@ -436,24 +436,27 @@ Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true; ShowInTaskbar = $false}
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = 'Choose the folder ComfyUI is installed in (it has the models and custom_nodes folders)'
-$dialog.ShowNewFolderButton = $false
+$dialog.Description = '{title}'
+$dialog.ShowNewFolderButton = ${new}
 if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }
 $owner.Dispose()
 """
 PICK_TK = ("import tkinter, tkinter.filedialog as f; r = tkinter.Tk(); r.withdraw(); r.attributes('-topmost', True); "
-           "print(f.askdirectory(title='Choose the folder ComfyUI is installed in') or '', end='')")
+           "print(f.askdirectory(title='{title}') or '', end='')")
+PICK_COMFY = "Choose the folder ComfyUI is installed in (it has the models and custom_nodes folders)"
 _run = subprocess.run              # tests replace this
 
 
-def pick_folder():
-    """Open this computer's own folder picker and return the folder chosen, or None when it was closed without one. Raises
-    SetupError when this computer has no picker NPC Forge can open."""
+def pick_folder(title=PICK_COMFY, new_folder=False):
+    """Open this computer's own folder picker and return the folder chosen, or None when it was closed without one. `title` is
+    what it asks (without quote marks: it becomes part of a script). Raises SetupError when this computer has no picker NPC
+    Forge can open."""
     if sys.platform == "win32":
-        commands = [["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", PICK_WINDOWS]]
+        commands = [["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command",
+                     PICK_WINDOWS.replace("{title}", title).replace("{new}", "true" if new_folder else "false")]]
     else:
-        commands = [["zenity", "--file-selection", "--directory", "--title=Choose the folder ComfyUI is installed in"],
-                    [sys.executable, "-c", PICK_TK]]
+        commands = [["zenity", "--file-selection", "--directory", f"--title={title}"],
+                    [sys.executable, "-c", PICK_TK.replace("{title}", title)]]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for command in commands:
         try:

@@ -22,7 +22,7 @@ import { keepLockedEdits, markEdited, rememberSaved, replaceQuestion, restoreUns
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
 // Keep in sync with API_VERSION in npcgen/api/core.py (a test checks this).
-const REQUIRED_API = 56;
+const REQUIRED_API = 57;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);

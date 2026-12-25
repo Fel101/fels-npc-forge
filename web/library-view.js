@@ -1,3 +1,4 @@
+import { openBackup } from './backup-view.js';
 import { $, S, api, btn, debounce, h, safe, saveRecipe, toast } from './core.js';
 import { commercialDot, ratingNames } from './licences-view.js';
 import { characterRoute } from './route.js';
@@ -17,14 +18,35 @@ export const SORTS = [
 ];
 const SORT_KEY = 'npcforge.library.sort';
 
+/** The text with the words marked where they begin a word (as npcgen/textsearch.py finds them), as nodes. */
+function marked(text, words) {
+  const some = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|');
+  return some ? text.split(new RegExp(`(?<![\\p{L}\\p{N}_])(${some})`, 'iu')).map((part, at) => (at % 2 ? h('mark', {}, part) : part)) : [text];
+}
+
 export function createLibraryController({ renderTabs, updateHead, importCast, generateSelected, render, voiceBatch, voiceReview, createSceneFromPack }) {
   let packDraft = null;
   let selectedPackId = '';
   let sort = SORTS[0];
   try { sort = SORTS.find(order => order.id === localStorage.getItem(SORT_KEY)) || sort; } catch { /* storage unavailable: the first */ }
 
+  // One search box for as long as the page is open: what is drawn around it may be drawn again while somebody types in it.
+  const search = h('input', { type: 'text', maxLength: 200, 'aria-label': 'Search', value: S.filter.q, oninput: debounce(async () => {
+    const q = S.filter.q = search.value;
+    await searchTexts();
+    if (S.filter.q === q) renderResults();
+  }, 250) });
+
+  /** Draw something that moves the search box, and leave the keyboard and the cursor where they were. */
+  function keepTyping(draw) {
+    const typing = document.activeElement === search; const { selectionStart, selectionEnd } = search;
+    draw();
+    if (typing && search.isConnected) { search.focus({ preventScroll: true }); search.setSelectionRange(selectionStart, selectionEnd); }
+  }
+
   async function refreshLibrary() {
     try { S.library = await api('GET', '/api/npcs'); } catch { return; }
+    await searchTexts();
     if (!S.outdated) {
       try { S.trash = await api('GET', '/api/trash'); } catch { S.trash = []; }
       if (!S.trash.length) S.trashOpen = false;
@@ -36,6 +58,16 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
     renderTabs();
     updateHead?.();                                       // (the open character's commercial-use badge reads the new list)
     if (S.view === 'library') renderLibrary();
+  }
+
+  // What is written about the characters (bio, manner, dialogue) is not in the list the page has: the server looks through it.
+  async function searchTexts() {
+    const q = S.filter.q;
+    let found = null;
+    if (q.trim() && !S.outdated) {
+      try { found = (await api('GET', '/api/search?q=' + encodeURIComponent(q))).found; } catch { /* names, jobs and looks still match */ }
+    }
+    if (S.filter.q === q) S.filter.found = found;
   }
 
   function libraryFacets() {
@@ -114,24 +146,28 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
 
   function renderLibrary() {
     if (S.trashOpen && S.trash.length) return renderTrash();
+    keepTyping(() => $('#view').replaceChildren(h('div', { class: 'library' }, castPackPanel(), libBar(), h('div', { class: 'lib-results' }))));
+    renderResults();
+  }
+
+  /** The filters and the cards. The bar above them stays as it is, so the search box keeps what is typed while an answer is awaited. */
+  function renderResults() {
     const filter = S.filter; const facets = libraryFacets();
     const items = Facets.apply(S.library, filter, facets).sort(sort.compare);
     const order = h('select', { class: 'facet', 'aria-label': 'Sort the library', onchange: event => {
       sort = SORTS.find(choice => choice.id === event.target.value) || SORTS[0];
       try { localStorage.setItem(SORT_KEY, sort.id); } catch { /* ignore */ }
-      renderLibrary();
+      renderResults();
     } }, SORTS.map(choice => h('option', { value: choice.id }, choice.label)));
     order.value = sort.id;
-    $('#view').replaceChildren(h('div', { class: 'library' },
-      castPackPanel(),
-      libBar(),
-      h('div', { class: 'lib-filters' }, Facets.controls(S.library, filter, facets, renderLibrary),
-        Facets.active(filter, facets) && btn('Clear filters', 'x', () => { Facets.clear(filter, facets); renderLibrary(); }, { cls: 'small ghost' }),
+    $('.lib-results')?.replaceChildren(
+      h('div', { class: 'lib-filters' }, Facets.controls(S.library, filter, facets, renderResults),
+        Facets.active(filter, facets) && btn('Clear filters', 'x', () => { Facets.clear(filter, facets); search.value = ''; renderResults(); }, { cls: 'small ghost' }),
         S.library.length ? [h('span', { class: 'lib-count' }, `${items.length} of ${S.library.length}`), order, selectAll(items)] : null),
       items.length ? h('div', { class: 'lib-grid' }, items.map(libCard))
         : h('div', { class: 'empty' }, h('h2', {}, S.library.length ? 'Nothing matches' : 'Your library is empty'),
           h('p', {}, S.library.length ? 'Try a different search or filter.' : 'Generated NPCs are saved here as folders of PNGs plus an npc.json.'),
-          S.library.length ? null : btn('Create an NPC', 'dice', () => { S.view = 'create'; render(); }, { cls: 'primary' }))));
+          S.library.length ? null : btn('Create an NPC', 'dice', () => { S.view = 'create'; render(); }, { cls: 'primary' })));
   }
 
   /** Select what the search and filters show, or, when all of it is selected, nothing. */
@@ -152,20 +188,19 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
       card.classList.toggle('sel', on);
       $('.pick', card).checked = on;
     }
-    $('.lib-bar')?.replaceWith(libBar());
+    keepTyping(() => $('.lib-bar')?.replaceWith(libBar()));
     $('.cast-pack-panel')?.replaceWith(castPackPanel());
     $('#selectAll')?.replaceWith(selectAll(items));
   }
 
   function libBar() {
-    const filter = S.filter;
     const known = new Set(S.library.map(npc => npc.id));
     const ids = [...S.selected].filter(id => known.has(id));
-    const search = h('input', { type: 'text', placeholder: 'Search name, job, heritage, hair…', value: filter.q, 'aria-label': 'Search',
-      oninput: debounce(event => { filter.q = event.target.value; renderLibrary(); $('.lib-bar input')?.focus(); }, 250) });
+    search.placeholder = S.outdated ? 'Search name, job, heritage, hair…' : 'Search names, looks, bios, dialogue…';
     return h('div', { class: 'lib-bar' }, search, h('span', { class: 'grow' }),
         btn(ids.length ? `Export ${ids.length} selected` : 'Export selected', 'download', () => { location.href = '/api/export.zip?ids=' + ids.join(','); }, { disabled: !ids.length }),
         btn('Export all', 'download', () => { location.href = '/api/export.zip?ids=all'; }, { disabled: !S.library.length }),
+        btn('Back up…', 'save', safe(openBackup), { disabled: S.outdated, title: S.outdated ? 'Needs the updated server: restart NPC Forge' : 'Save a copy of the whole library as one ZIP, on another drive for example' }),
         h('input', { type: 'file', id: 'cast-file', accept: '.json,.csv,.txt,application/json,text/csv', hidden: true, onchange: safe(importCast) }),
         btn('Import cast', 'plus', () => $('#cast-file').click(), { disabled: S.outdated, title: S.outdated ? 'Needs the updated server: restart NPC Forge' : 'Create characters from a JSON or CSV file' }),
         btn(ids.length ? `Generate for ${ids.length}` : 'Generate for selected', 'zap', safe(generateSelected), { disabled: !ids.length || S.outdated, title: 'Generate the assets ticked in the Create tab for the selected characters' }),
@@ -323,6 +358,8 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
   function libCard(npc, _index, items) {
     const selected = S.selected.has(npc.id);
     const bits = [npc.has.portrait && 'portrait', npc.has.sprite && 'sprite', npc.has.expressions && `${npc.has.expressions} expression${npc.has.expressions === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    const hit = S.filter.found?.[npc.id];                 // where the search words are when the card itself does not show them
+    const unseen = hit ? Facets.missing(npc, S.filter, libraryFacets()) : [];
     return h('article', { class: 'npc-card' + (selected ? ' sel' : ''), dataset: { id: npc.id }, onclick: safe(() => openNpc(npc.id)) },
       h('input', { type: 'checkbox', class: 'pick', checked: selected, 'aria-label': `Select ${npc.name}`, onclick: event => event.stopPropagation(),
         onchange: event => { event.target.checked ? S.selected.add(npc.id) : S.selected.delete(npc.id); selectionChanged(items); } }),
@@ -332,6 +369,8 @@ export function createLibraryController({ renderTabs, updateHead, importCast, ge
         // A plain click opens it here, like the card; Ctrl, Shift or the middle button open it in a tab of its own.
         if (event.ctrlKey || event.metaKey || event.shiftKey) event.stopPropagation(); else event.preventDefault();
       } }, npc.name || npc.id), h('div', { class: 'sub' }, [npc.age, npc.occupation].filter(Boolean).join(' · ')),
+        unseen.length ? hit.parts.filter(part => part.words.some(word => unseen.includes(word))).slice(0, 2).map(part =>
+          h('p', { class: 'found-text' }, h('b', {}, `${part.label}: `), marked(part.text, part.words))) : null,
         h('div', { class: 'row wrap', style: { gap: '4px' } }, h('span', { class: 'badge accent' }, S.cfg.styles[npc.style]?.label || npc.style || '—'),
           commercialDot(npc), bits && h('span', { class: 'cap' }, bits))));
   }

@@ -55,6 +55,12 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 57.** `GET /api/search?q=words` looks through what is written about the characters (bio, description, manner, outfit,
+  dialogue): `found` has, by character id, the `words` each one has and the `parts` they are in (`label`, `text`, `words`).
+  `POST /api/backup` puts the whole library in one ZIP in the folder that `POST /api/backup/folder` saved;
+  `GET /api/backup?progress=1` follows it (`run.state`: `copying`, `checking`, `done`, `failed` or `stopped`), and
+  `POST /api/backup/stop` ends it.
+- **API 56.** A local text model writes dialogue and a described character's sheet ([writing.md](writing.md#for-other-programs-api-56)).
 - **API 55.** The pixel game kit. `GET /api/npcs/{npc}/kit.zip?profile=<name>` writes one character's kit in a game
   profile: `field/`, `battle/`, `busts/` and `icons/` (with `items=a,b,c` or `all`), a `kit.json` (sizes, anchors, frame
   rates, palette, engines, and what is `missing` and what to look at, `notes`), a Godot SpriteFrames per part and
@@ -109,7 +115,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
   `GET /api/health?identity=1` to read just that object without waiting for the ComfyUI and tool checks.
 
 
-186 routes.
+191 routes.
 
 
 ## Server, settings and the queue
@@ -118,6 +124,10 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 |---|---|---|
 | `GET` | `/api/health` | Whether ComfyUI answers, which model files and nodes each feature lacks, the GPU, its tier (`your_pc`) and the voice engines. |
 | `GET` | `/api/config` | Everything the page needs to draw itself: settings, styles, engines, qualities, licences, defaults, `version`. |
+| `GET` | `/api/backup` | The folder backups go into, the newest one there, the library's size, and the backup being made. |
+| `POST` | `/api/backup` | Make a backup now, in the folder chosen before: one ZIP with the whole library and the settings. |
+| `POST` | `/api/backup/stop` | Stop the backup that is being made and remove what was written of it. |
+| `POST` | `/api/backup/folder` | Where backups go: {"folder": "E:/Backups"}, {"pick": true} to choose it with this computer's own folder picker (refused when NPC Forge needs a password, as the picker would open on the server's screen), or {"folder": null} to forget it. |
 | `GET` | `/api/choices` | What each character-sheet field can be in a setting, for the Advanced options popup (roll.field_choices). |
 | `POST` | `/api/manner` | Suggest how a character talks and comes across, from their traits: {setting, traits: [...]} -> {speech, demeanor}. |
 | `GET` | `/api/jobs` | The queue: every job with its steps, status and `code`. |
@@ -163,6 +173,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/roll` | Roll a character: body {setting, locks, seed, ...}; nothing is saved. |
 | `POST` | `/api/preview` | The prompts a character would send, without drawing anything. |
 | `GET` | `/api/npcs` | The library. |
+| `GET` | `/api/search` | Look for `?q=words` in what is written about the characters: their bio, manner, looks, description and dialogue. |
 | `GET` | `/api/npcs/{npc}/licences` | Which models made this character's pictures, 3D model and voice, what each is licensed for, and the worst of them as the verdict. |
 | `GET` | `/api/trash` | The characters deleted from the library, newest first. |
 | `POST` | `/api/trash/{folder}/restore` | Restore npc. |

@@ -13,7 +13,7 @@ import zipfile
 
 from PIL import Image
 
-from . import atomic, licences, media
+from . import atomic, licences, media, textsearch
 from .errors import NotFound
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9\-]{1,80}$")
@@ -158,6 +158,7 @@ class Library:
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._index = {}
+        self._texts = {}                          # id -> what is written about the character, for `search` (npcgen/textsearch.py)
         self._ordered = None
         self._rated = None                        # the licence list's stamp the rows were rated against
         self.history_keep = HISTORY_KEEP         # (the app sets it from config.json)
@@ -205,23 +206,43 @@ class Library:
         """Rescan disk explicitly (startup/import recovery). Normal writes update the index incrementally."""
         with self.lock:
             self._rated = licences.stamp()
-            fresh = {}
+            fresh, texts = {}, {}
             for folder in self.root.iterdir():
                 path = folder / "npc.json"
                 if not path.exists():
                     continue
                 try:
                     npc = json.loads(atomic.read_text(path))
-                    fresh[npc["id"]] = self._summary(npc)
+                    row = self._summary(npc)
+                    texts[npc["id"]] = textsearch.texts(npc)
+                    fresh[npc["id"]] = row
                 except (KeyError, ValueError, TypeError, AttributeError, UnicodeError, OSError):
                     continue
-            self._index = fresh
+            self._index, self._texts = fresh, texts
             self._ordered = None
             return self.list()
 
     def _index_npc(self, npc):
         self._index[npc["id"]] = self._summary(npc)
+        self._texts[npc["id"]] = textsearch.texts(npc)
         self._ordered = None
+
+    def _forget(self, npc_id):
+        self._index.pop(npc_id, None)
+        self._texts.pop(npc_id, None)
+        self._ordered = None
+
+    def search(self, query, hidden=()):
+        """Look through what is written about the characters (bio, manner, looks, dialogue) for the words of `query`:
+        {"words": [the words], "found": {id: textsearch.look(...)}}, with every character that has one of them or
+        more. Characters of a setting in `hidden` are left out."""
+        wanted, found = textsearch.words(query), {}
+        with self.lock:
+            for npc_id, rows in self._texts.items() if wanted else ():
+                hit = textsearch.look(rows, wanted)
+                if hit and self._index[npc_id]["setting"] not in hidden:
+                    found[npc_id] = hit
+        return {"words": wanted, "found": found}
 
     # ---- paths ---------------------------------------------------------------------------------------------
     def _dir(self, npc_id):
@@ -290,8 +311,7 @@ class Library:
                 raise FileNotFoundError(npc_id)
             if not trash:
                 shutil.rmtree(source)
-                self._index.pop(npc_id, None)
-                self._ordered = None
+                self._forget(npc_id)
                 return
             trash = self.root / TRASH
             trash.mkdir(exist_ok=True)
@@ -300,8 +320,7 @@ class Library:
             while target.exists():
                 target, n = trash / f"{npc_id}--{stamp}-{n}", n + 1
             atomic.replace(source, target)
-            self._index.pop(npc_id, None)
-            self._ordered = None
+            self._forget(npc_id)
 
     @staticmethod
     def _trash_row(folder):

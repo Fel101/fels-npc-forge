@@ -34,6 +34,7 @@ npcgen/roll.py         weighted rolling, locks, freeform     npcgen/cast.py     
 npcgen/prompts.py      every prompt                          npcgen/anim.py      animation: measure, align, generate
 npcgen/comfy.py        ComfyUI client and graph builders     npcgen/export.py    engine presets
 npcgen/keying.py       backdrop removal                      npcgen/jobs.py      the one-GPU job worker: plans, queue, watchdog
+npcgen/textsearch.py  the Library's search in bios, dialogue  npcgen/backup.py  the library as one ZIP
 npcgen/picture_steps.py  the steps that draw a character      npcgen/model_steps.py  the steps that make its 3D model and head
 npcgen/sheet.py        model sheets: prompts, alignment      npcgen/head3d.py    the detailed head: close-ups, framing
 npcgen/headgraft.py    the head's face laid over the body's    npcgen/items.py     items: kinds, prompts, steps, scaling

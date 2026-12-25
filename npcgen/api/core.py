@@ -6,7 +6,7 @@ CURRENT_APP = contextvars.ContextVar("npcforge_app", default=None)
 
 # Bump when web/app.js starts needing something an older server does not provide; the page compares it with its own
 # REQUIRED_API and switches the newer features off (with a banner) instead of crashing. A test keeps the two in sync.
-API_VERSION = 56             # 56: a local text model writes dialogue and a described sheet (docs/writing.md); jobs that wait for ComfyUI; `was` on a save
+API_VERSION = 57             # 57: GET /api/search and /api/backup (docs/files.md); 56: a local text model writes dialogue and a described sheet (docs/writing.md); jobs that wait for ComfyUI; `was` on a save
 
 
 class ApiError(Exception):
