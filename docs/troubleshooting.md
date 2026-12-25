@@ -3,6 +3,10 @@
 - **A yellow banner says the page is newer than the server.** The server is a long-running process, while the web page is read
   from disk on every request, so after you update the code an already-running server is still the old version. Close its
   window and start it again (`start.bat`). A job in progress is stopped and resumes from its first unfinished step when the server starts again; letting the queue finish first saves that step's work.
+- **"NPC Forge's page could not start".** A part of the page did not arrive, or NPC Forge did not answer in 15 seconds; the
+  message says which. The page has already tried a second time by itself. Press **Try again**; if the message comes back, look
+  in NPC Forge's window for an error, then close it and start it again. After "no answer" the page goes on waiting, and the
+  message goes away by itself if the answer still comes. Unsaved work is brought back once the page starts.
 - **"An older NPC Forge (1.0) is running".** The launcher opens that copy. Close its window and run `start.bat` again to use
   the updated copy.
 - **"Could not start NPC Forge on …".** Close the app using that port and try again. To run a second copy, set

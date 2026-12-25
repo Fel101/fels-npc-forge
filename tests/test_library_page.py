@@ -56,6 +56,7 @@ PROBE = r"""<script>(async () => {
 })();</script>"""
 
 
+@pytest.mark.usefixtures("page_start")
 def test_in_chrome_the_library_is_searched_and_backed_up(tmp_path, monkeypatch):
     from test_walk_page import _chrome
     chrome = _chrome()

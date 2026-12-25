@@ -2440,9 +2440,11 @@ function loadExtensionUi() {
 }
 
 async function init() {
+  pageStart.step = 'the settings';                 // (what the page was waiting for, should it never be drawn: see index.html)
   applyConfig(await api('GET', '/api/config'));
   S.recipe = loadRecipe();
   if (S.outdated) { S.recipe.mode = 'roll'; S.recipe.anim.on = false; S.recipe.sheet.on = false; }
+  pageStart.step = 'the queue';
   const jobs = await api('GET', '/api/jobs').catch(() => []);
   for (const j of jobs) { S.seen[j.id] = j.version; if (!isActive(j)) S.notified.add(j.id); }
   S.jobs = jobs;
@@ -2458,11 +2460,14 @@ async function init() {
   document.addEventListener('visibilitychange', refreshGpuLight);
   if (!S.outdated) loadVoiceEngines().then(() => renderGallery()).catch(() => { /* the Voice card works without the labels */ });
   history.scrollRestoration = 'manual';                    // (the page draws itself after the browser would have scrolled)
+  pageStart.step = 'the library';
   await refreshLibrary();
+  pageStart.step = 'the unsaved character';
   const kept = await restoreUnsaved(id => api('GET', `/api/npcs/${id}`));
   watchUnsaved();
   const setup = location.hash === SETUP_COMFYUI_HASH, to = parseRoute(location.hash);
   render(); renderQueue();
+  pageStart.done();
   // What the address names is opened, unless that is the unsaved character that just came back.
   if (to && !(kept && to.view === 'create' && (!to.id || to.id === kept.id)))
     await openRoute(to).catch(error => toast(to.id ? 'That character is not in the library any more.' : error.message, 'error'));
@@ -2480,4 +2485,4 @@ async function init() {
 
 const SETUP_COMFYUI_HASH = '#setup-comfyui';
 
-init().catch(e => { document.body.replaceChildren(h('pre', { style: { padding: '24px' } }, 'The NPC Forge page could not start: ' + e.message)); });
+init().catch(e => { console.error(e); pageStart.fail(e.message); });
