@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from npcgen import cleanup3d, cli, config, headgraft, posekeys, rig3d, roll, service
+from npcgen import cleanup3d, cli, config, hands3d, headgraft, posekeys, rig3d, roll, service
 from npcgen.comfy import Cancelled, ComfyError
 from npcgen.jobs import Jobs
 from test_cleanup3d import png, world  # noqa: F401  (world is a fixture)
@@ -554,6 +554,12 @@ def _give_a_head(lib, npc_id):
     lib.update(npc_id, lambda n: n["assets"].update(head_3d={"file": "head_3d.glb", "created": "c9"}))
 
 
+@pytest.fixture(autouse=True)
+def sdpose_is_there(monkeypatch):
+    """Every clean-up looks for the pictures' hands with it, and notes on the step when it cannot (tests/test_hands3d.py)."""
+    monkeypatch.setattr(hands3d, "availability", lambda cfg, comfy: {"missing": []})
+
+
 def _refine(lib, npc_id):
     job = types.SimpleNamespace(npc_id=npc_id, cancel=threading.Event(), cache={}, ref=None, options={"quality": "standard", "seed": None})
     step = {"kind": "refine_3d", "key": "head", "label": "x"}
@@ -562,7 +568,7 @@ def _refine(lib, npc_id):
 
 
 def _fake_refine(head_report, got):
-    def fake(cfg, model, views, faces=None, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None):
+    def fake(cfg, model, views, faces=None, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None, poses=None):
         got["head"] = head
         return b"game", None, {"inner_skin": {"faces_before": 10, "faces_removed": 2}, "game_version": {"faces_after": 8},
                                "paint": {"views": {}}, "head": head_report}
@@ -651,7 +657,7 @@ def test_a_model_made_without_the_glasses_is_cleaned_up_and_painted_from_the_cop
     _bare_model_and_head(lib, npc_id)
     seen = {}
 
-    def fake(cfg, model, views, faces=None, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None):
+    def fake(cfg, model, views, faces=None, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None, poses=None):
         seen["views"] = views
         return b"game", None, {"inner_skin": {"faces_before": 10, "faces_removed": 2}, "game_version": {"faces_after": 8},
                                "paint": {"views": {}}, "head": {"fit": {"points": 31}, "patch_faces": 40000}}

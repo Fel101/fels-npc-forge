@@ -255,7 +255,8 @@ vertex):
   points SDPose was unsure of. The model as generated (700k faces) has fingers to spare.
 - Where a hand rests against the clothes, the clean-up painted the hand onto the clothes behind it (the pictures show the
   hand there), so fingers that curl or an arm that swings leaves painted fingers on the trousers (Devi, Airi). That is for
-  the painting step to fix, not the rig: with Clean hands it is (the pictures' hands are kept off what lies behind them).
+  the painting step to fix, not the rig, and since 2026-12-24 it does, wherever SDPose is installed
+  ([model-cleanup.md](model-cleanup.md)): clean such a model up again.
 
 2026-09-27, the same five with the animation library (medium skeleton, SDPose, `rig3d.run` as the app calls it):
 
@@ -357,8 +358,6 @@ from the file, and a game wants to know them:
 - Facial expressions (brows, eyelids, cheeks, lip corners) and eyes that look around: the generated face has no eyeballs,
   and its eyes are paint, so they need the face rebuilt (separate eyeballs) before bones can move them (the "high" tier).
 - Coat chains, and chains of spring bones on a model generated from pictures: a designed body's Long hair and its skirt or dress can carry them; nothing else does.
-- Painting the body behind a resting hand from the other pictures without Clean hands (see the painted fingers above), and
-  behind a forearm held against the body (an orange stripe of Clara's arm on her skirt).
 - Shoulder helper bones (or dual-quaternion skinning) for arms raised above the shoulder.
 - Other body plans (taur, quadruped, merfolk, serpentine); `rig3d.SUPPORTED_MORPHOLOGIES` blocks them.
 - Props for the library's clips that hold something (sword, shield, pistol, torch, lantern, a carried box): the hands
@@ -371,7 +370,8 @@ from the file, and a game wants to know them:
 - A cape follows the back and the legs, as a long skirt does; it has no bones of its own, so it does not swing or fall. Where an
   arm is lowered from the model's pose, the edge that was hidden behind it shows.
 - A wide sleeve can still tear: on Bram's robe the arm clean-up cuts 1,035 faces at the sleeves' hems.
-- A second hand painted on the clothes by the clean-up stays visible; only the rig no longer takes it for the real one.
+- A model cleaned up before 2026-12-24 may still show the second hand; the rig only no longer takes it for the real one. Clean it
+  up again to be rid of it ([model-cleanup.md](model-cleanup.md)).
 - Where a hand was welded to the clothes, part of the clothes still follows the arm (a sheet of Clara's skirt when she
   picks something up) unless the model has Clean hands: the arm clean-up judges the arm's allowance from the front outline
   and from 2 cm around the hand's keypoints, and the clothes around a fused hand fall inside both.

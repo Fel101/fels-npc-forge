@@ -118,7 +118,8 @@ def remove_inner_skin(model_glb, report=None):
     return glb.dumps()
 
 
-def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None):
+def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=None, eyes=None, hair=None, hands=None, head=None,
+           poses=None):
     """The whole clean-up of a generated model: inner skin removed, painted from `views` ({sheet view: PNG bytes}; None
     skips painting), then the game version made in Blender. Returns (GLB bytes, poster PNG bytes or None, report).
 
@@ -128,7 +129,10 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
     `hair` (npcgen/hairmask.finder), the model's hair is painted only from hair in the pictures (paint3d.paint). With
     `hands` (npcgen/hands3d.Finder), the hands are found first (npcgen/hands3d.find), the pictures' fingers are not
     painted onto what lies behind them, and the game version's hands are replaced by clean five-finger ones in the
-    pictures' skin colour; if that fails the game version keeps its own hands and report["hands"] says why. With `head`
+    pictures' skin colour; if that fails the game version keeps its own hands and report["hands"] says why. With `poses` (a
+    hands3d.Finder too) the hands are found for the painting alone, and the model keeps its own: without it, a hand a side
+    picture draws lower than the model holds its own was painted on the clothes. If that fails the model is painted all the
+    same and report["hands_pictures"] says why. With `head`
     (npcgen/headgraft.Attacher), the game version's face is replaced by the detailed head's, last of all (npcgen/headgraft.py); if
     that fails the game version keeps its own face and report["head"] says why.
 
@@ -145,13 +149,16 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
     report["inner_skin"]["seconds"] = round(time.monotonic() - started, 1)
     check()
     keys, hand_points, skin, hand_pixels = None, None, None, None
-    if hands is not None:
+    finder = hands if hands is not None else poses if views else None
+    if finder is not None:
         started = time.monotonic()
         try:
-            keys = hands3d.find(cfg, model, hands, cancel=cancel)
-            hand_points = hands3d.points(keys, paint3d.all_triangles(paint3d.Glb(model))[0])
+            keys = hands3d.find(cfg, model, finder, cancel=cancel)
+            positions = paint3d.all_triangles(paint3d.Glb(model))[0]
+            hand_points = hands3d.points(keys, positions)
             if views:
-                skin, hand_pixels, report["hands_pictures"] = hands3d.picture_hands(hands, views)
+                skin, hand_pixels, report["hands_pictures"] = hands3d.picture_hands(
+                    finder, views, hands3d.hand_heights(hand_points, positions))
                 unsure = hands3d.unprotected(hand_points)
                 if unsure:                           # the pictures' masks would take the paint off that forearm
                     hand_pixels = None
@@ -161,7 +168,7 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
         except Cancelled:
             raise
         except ComfyError as e:                      # the rest of the clean-up is still worth having
-            report["hands"] = {"error": str(e)}
+            report["hands" if hands is not None else "hands_pictures"] = {"error": str(e)}
             keys = hand_points = skin = hand_pixels = None     # and the model keeps its own hands
         report["hands_found_seconds"] = round(time.monotonic() - started, 1)
         check()
@@ -207,7 +214,7 @@ def refine(cfg, model_glb, views=None, faces=GAME_FACES, cancel=None, closeups=N
                          cancel=cancel, timeout=LOD_TIMEOUT_SECONDS)
         report["game_version"] = json.loads(lod_report.read_text("utf-8")) if lod_report.exists() else {}
         game, still = out.read_bytes(), poster.read_bytes() if poster.exists() else None
-    if keys is not None:
+    if hands is not None and keys is not None:
         check()
         started = time.monotonic()
         game, new_still, report["hands"] = hands3d.try_replace(cfg, game, keys, cancel=cancel, skin=skin)

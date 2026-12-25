@@ -14,7 +14,8 @@ from .library import now
 from .picture_steps import step_seed
 
 Making = collections.namedtuple("Making", "graph timeout nodes info")    # what a generator runs: nodes = the ones that save (model, preview)
-Extras = collections.namedtuple("Extras", "closeups face eyes eye_info hair head hands")      # what a clean-up was asked to do besides
+# what a clean-up was asked to do besides; poses and no_poses: the hands found for the painting alone, or why they cannot be
+Extras = collections.namedtuple("Extras", "closeups face eyes eye_info hair head hands poses no_poses")
 
 
 def run(worker, job, step, npc):
@@ -277,7 +278,7 @@ def _import(worker, job, step, npc):
 def _extras(worker, job, npc, wanted, original, pictures):
     """Get ready what the clean-up was asked to do besides: smooth eye rings, a sharper face, matched hair, the detailed head, clean hands."""
     cfg, comfy, lib = worker.cfg, worker.comfy, worker.lib
-    closeups, face, located, eye_info, hair, attacher, hands = None, None, None, None, None, None, None
+    closeups, face, located, eye_info, hair, attacher, hands, poses, no_poses = (None,) * 9
     shutil.rmtree(lib.resolve(job.npc_id, "model_3d_head"), ignore_errors=True)
     if "eyes" in wanted:
         if "front" not in pictures:
@@ -312,10 +313,13 @@ def _extras(worker, job, npc, wanted, original, pictures):
         if missing_pose:
             raise ComfyError(f"Clean hands needs {' and '.join(missing_pose)}")
         hands = hands3d.Finder(comfy, job.npc_id, cancel=job.cancel)
-    return Extras(closeups, face, located, eye_info, hair, attacher, hands)
+    elif pictures:                                          # not asked for, so never a reason to stop
+        no_poses = " and ".join(hands3d.availability(cfg, comfy)["missing"]) or None
+        poses = None if no_poses else hands3d.Finder(comfy, job.npc_id, cancel=job.cancel)
+    return Extras(closeups, face, located, eye_info, hair, attacher, hands, poses, no_poses)
 
 
-def _refined(step, npc, report, game_faces, pictures, face, eye_info, attacher):
+def _refined(step, npc, report, game_faces, pictures, face, eye_info, attacher, no_poses=None):
     """What is written down about a clean-up. Says on the step what was left as it was."""
     game = report.get("game_version", {})
     refined_info = {"created": now(), "faces": game.get("faces_after"), "faces_requested": game_faces,
@@ -329,6 +333,13 @@ def _refined(step, npc, report, game_faces, pictures, face, eye_info, attacher):
     if hair_report:
         refined_info["hair"] = {"model": hairmask.CHECKPOINT, "licence": hairmask.LICENCE,
                                 "hair_texels": hair_report.get("texels", 0), "texels_refused": hair_report.get("refused", 0)}
+    drawn = report.get("hands_pictures")
+    failed = no_poses or (drawn or {}).get("error")
+    if failed:                            # the rest of the clean-up is kept; a hand in a side picture may be on the clothes
+        refined_info["drawn_hands"] = {"error": failed}
+        step["note"] = f"Hands the pictures draw in front of the clothes may be painted on them ({'missing: ' if no_poses else ''}{failed})"
+    elif drawn:
+        refined_info["drawn_hands"] = {"seen": drawn.get("hands_seen", 0), "pose_model": posekeys.CHECKPOINT}
     hands_report = report.get("hands")
     if hands_report is not None:
         if "error" in hands_report:       # the rest of the clean-up is kept; the model keeps its own hands
@@ -375,7 +386,8 @@ def _refine(worker, job, step, npc):
     game_faces = cleanup3d.clean_faces(opt.get("game_faces"))
     refined, poster, report = cleanup3d.refine(cfg, original, pictures or None, faces=game_faces, cancel=job.cancel, closeups=extra.closeups,
                                                eyes=extra.eyes, hair=extra.hair, hands=extra.hands,
-                                               **({"head": attacher} if attacher is not None else {}))
+                                               **({"head": attacher} if attacher is not None else {}),
+                                               **({"poses": extra.poses} if extra.poses is not None else {}))
     if eye_info:
         eye_info.update({k: v for k, v in report.get("eyes", {}).items() if k != "seconds"})
     if face:
@@ -395,7 +407,7 @@ def _refine(worker, job, step, npc):
     lib.write_asset(job.npc_id, "model_3d.glb", refined)
     if poster:
         lib.write_asset(job.npc_id, "model_3d_preview.png", media.label(poster, model_names, ai_generated=generated))
-    refined_info = _refined(step, npc, report, game_faces, pictures, face, eye_info, attacher)
+    refined_info = _refined(step, npc, report, game_faces, pictures, face, eye_info, attacher, extra.no_poses)
 
     def apply(n):
         meta = n["assets"]["model_3d"]

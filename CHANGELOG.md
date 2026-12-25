@@ -35,6 +35,10 @@ backs it all up, and a round of fixes stops the page from losing your work.
   clothes, from the side pictures, and the skeleton step took that one for the real hand and cut the real one off; a long cape
   came apart along both arms and was lifted by a wave. On the three models this happened to, 2,022, 102 and 88 faces were cut
   before and none are now. Give such a model its skeleton again to repair it ([rigging](docs/rigging.md)).
+- **No second hand painted on the clothes.** The side pictures' arms hang straight down, so **Clean up + paint from pictures**
+  could paint a spare hand and forearm on a tunic, an apron or a skirt. It now finds the hands first and paints around them, half a
+  minute to a minute more. It needs SDPose in ComfyUI, as the skeleton does; without it the job says so and paints as before.
+  Clean up an older model again to be rid of its spare hand ([how it works](docs/model-cleanup.md)).
 - **Better grammar in the dialogue templates:** "an innkeeper", "an FBI agent". A described ferrywoman or fisherman now gets the
   gender the word says.
 

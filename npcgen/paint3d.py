@@ -58,6 +58,9 @@ HAND_REACH = 0.035       # metres: across a picture, how far from the model's ha
 HAND_NEAR = 0.15         # metres: unseen surface this near a hand takes the painted colour around it, not the generator's
 FOREARM_ZONE = 0.045     # metres: surface this close to the elbow-to-wrist line is the forearm itself (it is thicker)
 FOREARM_REACH = 0.045    # metres: across a picture, how far from that line the picture's forearm may be drawn
+GLOVE = (0.09, 0.01)     # metres: surface this close to a hand's bones, and no more than this behind them as a picture sees it,
+                         # is the hand's own too (a thick glove)...
+SLEEVE = (0.12, 0.04)    # ...and to the arm's two bones (a rolled or a wide sleeve, which hangs a little behind the arm)
 HAND_FACING = -0.3       # within a bone's zone, surface is the hand (or forearm) itself only where it faces away from
                          # the bone (the cosine between its normal and the way out from the bone above this): clothes
                          # the generator pressed against a hand lie within its zone too, but face it
@@ -510,70 +513,65 @@ def texel_samples(pos, nrm, uv, tri, size, with_triangles=False):
     return (pix, p, n, t) if with_triangles else (pix, p, n)
 
 
-def uv_islands(tri, count):
-    """A label per triangle: triangles sharing a vertex share a label. glTF gives a vertex its own copy on each side of
-    a UV seam, so a label is a UV island: one piece of surface, laid out in one piece of the texture."""
-    label = np.arange(count)
+def _surface_fill(pos, tri, points, at, colour, gap, known, height, smooth=200):
+    """Colours for the texels `gap`, run on from the `known` texels of the same surface: (colours (N, 3), found). points and
+    at: where each texel lies and in which triangle (texel_samples); colour: the texels' colours. The known texels' colours go
+    to their triangles' corners, are handed on from corner to corner across the gap and then smoothed, the gap's edge held
+    still. Corners in the same place are one corner, so it crosses the seams of the texture layout: a gap on Corwin's tunic
+    lies in hundreds of its pieces, and filled piece by piece it came out as a patchwork. It never jumps to another surface
+    close by (behind Imani's hand the thigh's colour, not her forearm's). Not found: a surface with nothing known on it."""
+    out, found = np.zeros((len(points), 3)), np.zeros(len(points), bool)
+    holes, sources = np.flatnonzero(gap), np.flatnonzero(known)
+    if not len(holes) or not len(sources):
+        return out, found
+    _key, first, corner = np.unique(np.round(pos / (height * 1e-6)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    place, tri = pos[first], corner.reshape(-1)[tri]
+
+    def shares(sel):
+        """The texels' barycentric weights in their triangles."""
+        p0 = place[tri[at[sel], 0]]
+        u, v, w = place[tri[at[sel], 1]] - p0, place[tri[at[sel], 2]] - p0, points[sel] - p0
+        uu, uv, vv, wu, wv = ((x * y).sum(1) for x, y in ((u, u), (u, v), (v, v), (w, u), (w, v)))
+        det = np.maximum(uu * vv - uv * uv, 1e-30)
+        b1, b2 = (vv * wu - uv * wv) / det, (uu * wv - uv * wu) / det
+        share = np.clip(np.stack([1 - b1 - b2, b1, b2], 1), 1e-3, 1)
+        return share / share.sum(1, keepdims=True)
+
+    def summed(where, rows, size):
+        return np.stack([np.bincount(where, rows[:, k], size) for k in range(3)], 1)
+    share, corners = shares(sources), tri[at[sources]]
+    weight = sum(np.bincount(corners[:, k], share[:, k], len(place)) for k in range(3))
+    value = sum(summed(corners[:, k], colour[sources] * share[:, k:k + 1], len(place)) for k in range(3))
+    value /= np.maximum(weight, 1e-12)[:, None]
+    have = weight > 0
+    wanted = np.zeros(len(place), bool)
+    wanted[tri[at[holes]]] = True
+    todo = wanted & ~have
+    edges = np.concatenate([tri[:, [i, j]] for i, j in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2))])
+    edges = edges[todo[edges[:, 1]] & (have | wanted)[edges[:, 0]]]
+    used, local = np.unique(edges, return_inverse=True)       # from here on, only the corners in and around the gap
+    here, there = local.reshape(-1, 2).T
+    v, h, free, n = value[used], have[used], todo[used], len(used)
     while True:
-        low = label[tri].min(1)
-        before = label.copy()
-        for k in range(3):
-            np.minimum.at(label, tri[:, k], low)
-        label = label[label]                          # shortcut chains of labels
-        if np.array_equal(label, before):
-            return label[tri[:, 0]]
-
-
-def _island_fill(image, fill, island, known, rounds=120, smooth=12):
-    """Colours for the texels `fill` of an image (th x tw x 3, float), run on from the `known` texels of the same UV
-    island (`island`: a label per texel, -1 where none): peeled in from the edge of the gap a texel at a time, then
-    smoothed. Texture-space neighbours in one island are surface neighbours, so the gap continues the surface it is in
-    (behind Imani's hand the thigh's colour), not the nearest surface in space (her forearm, a few centimetres away).
-    Texels whose island has nothing known near them keep their colour. Only the gap's own texels are worked on (the
-    gaps lie all over the texture, and working on the whole box around them took 45 s on Natalie; this takes a second
-    or two)."""
-    th, tw = fill.shape
-    gap = np.flatnonzero(fill)
-    if not len(gap):
-        return image
-    V = image.reshape(th * tw, -1).astype(np.float32)
-    L = island.ravel()
-    have = known.ravel() & ~fill.ravel() & (L >= 0)
-    y, x = np.divmod(gap, tw)
-    steps = []                                       # each gap texel's 4 neighbours, and whether each is in its island
-    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        ny, nx = y + dy, x + dx
-        inside = (ny >= 0) & (ny < th) & (nx >= 0) & (nx < tw)
-        n = np.where(inside, ny * tw + nx, gap)
-        steps.append((n, inside & (L[n] == L[gap])))
-
-    def neighbours(sel):
-        """The summed colour and the count of the `have` neighbours in the same island of the gap texels `sel`."""
-        acc, cnt = np.zeros((len(sel), V.shape[1]), np.float32), np.zeros(len(sel), np.float32)
-        for n, same in steps:
-            ok = same[sel] & have[n[sel]]
-            acc += V[n[sel]] * ok[:, None]
-            cnt += ok
-        return acc, cnt
-    todo = np.ones(len(gap), bool)
-    for _ in range(rounds):
-        sel = np.flatnonzero(todo)
-        if not len(sel):
-            break
-        acc, cnt = neighbours(sel)
-        ready = cnt > 0
+        live = h[here]
+        count = np.bincount(there[live], minlength=n)
+        ready = free & ~h & (count > 0)
         if not ready.any():
             break
-        V[gap[sel[ready]]] = acc[ready] / cnt[ready][:, None]
-        have[gap[sel[ready]]] = True
-        todo[sel[ready]] = False
-    done = np.flatnonzero(~todo)
-    for _ in range(smooth):                          # soften the peeling's streaks, the gap's edge held still
-        acc, cnt = neighbours(done)
-        V[gap[done]] = np.where(cnt[:, None] > 0, acc / np.maximum(cnt, 1)[:, None], V[gap[done]])
-    out = image.copy()
-    out.reshape(th * tw, -1)[gap[done]] = V[gap[done]]
-    return out
+        v[ready] = summed(there[live], v[here[live]], n)[ready] / count[ready][:, None]
+        h = h | ready
+    live = h[here]
+    here, there = here[live], there[live]
+    count, free = np.bincount(there, minlength=n), free & h
+    for _ in range(smooth):
+        v[free] = summed(there, v[here], n)[free] / count[free][:, None]
+    value[used], have[used] = v, h
+    share, corners = shares(holes), tri[at[holes]]
+    share = share * have[corners]
+    total = share.sum(1)
+    out[holes] = np.einsum("nk,nkd->nd", share, value[corners]) / np.maximum(total, 1e-12)[:, None]
+    found[holes] = total > 0
+    return out, found
 
 
 def view_xy(points, view, fit):
@@ -673,11 +671,11 @@ def _hair_masks(find, views, pictures, pos, tri, report):
 
 
 def _mask_at(mask, px, py):
-    """The Mask's value where points fall in the picture (px, py); False outside it."""
+    """The Mask's value (true or false, or a small number) where points fall in the picture (px, py); 0 outside it."""
     x, y = (px - mask.x0) * mask.zoom, (py - mask.y0) * mask.zoom
     h, w = mask.array.shape
     inside = (x >= 0) & (y >= 0) & (x < w) & (y < h)
-    return inside & mask.array[np.clip(y.astype(np.int64), 0, h - 1), np.clip(x.astype(np.int64), 0, w - 1)]
+    return inside * mask.array[np.clip(y.astype(np.int64), 0, h - 1), np.clip(x.astype(np.int64), 0, w - 1)]
 
 
 def project(points, normals, pos, tri, view, rgb, fit, height_m, zoom=1):
@@ -743,6 +741,21 @@ def _hand_bones(hands):
     return bones, middles
 
 
+def _arm_bones(hands):
+    """Each arm's forearm and upper arm (wrist to elbow to shoulder, the 22nd and 23rd points) in _hand_bones' form: what the
+    arm's own sleeve is known by."""
+    return [(np.asarray(p[i], float), np.asarray(p[j], float), FOREARM_REACH, FOREARM_ZONE)
+            for p in hands.values() for i, j in ((21, 0), (22, 21))
+            if len(p) > max(i, j) and np.isfinite(p[i]).all() and np.isfinite(p[j]).all()]
+
+
+def _own_arm(points, normals, hand_bones, arm_bones, toward, scale, sleeve=True):
+    """Which points are the model's own glove, or where `sleeve` (one for all or one each) its sleeve, as a picture taken from
+    `toward` sees them (GLOVE, SLEEVE)."""
+    return (_near_bones(points, hand_bones, scale, GLOVE[0], normals, toward, GLOVE[1])
+            | (_near_bones(points, arm_bones, scale, SLEEVE[0], normals, toward, SLEEVE[1]) & sleeve))
+
+
 def _in_box(coords, order, keyed, lo, hi):
     """Indices of the rows of `coords` (N x k) within the box lo..hi on every axis. order sorts the rows by their first
     column and keyed is that column sorted, so a box costs a binary search and its own rows, not a pass over all N."""
@@ -751,11 +764,12 @@ def _in_box(coords, order, keyed, lo, hi):
     return idx[np.all((c >= lo) & (c <= hi), axis=1)]
 
 
-def _near_bones(points, bones, scale, reach=None, normals=None):
+def _near_bones(points, bones, scale, reach=None, normals=None, toward=None, behind=0.0):
     """Which points lie within `reach` metres (default: each bone's own zone) of any of the bones. scale: model units per
     metre. With `normals` (one per point), only points whose surface faces away from that bone count (HAND_FACING): the
-    hand's own surface, not the clothes against it. Each bone looks only at the points in a box around it (a point
-    outside it is further than that)."""
+    hand's own surface, not the clothes against it. With `toward` (the way to a camera), only points no more than `behind`
+    metres behind that bone, seen from there, count: an arm's sleeve lies round it, the clothes it hangs over further back.
+    Each bone looks only at the points in a box around it (a point outside it is further than that)."""
     out = np.zeros(len(points), bool)
     if not len(points) or not bones:
         return out
@@ -775,6 +789,8 @@ def _near_bones(points, bones, scale, reach=None, normals=None):
         hit = d < r
         if normals is not None:
             hit &= (normals[idx] * away).sum(1) > HAND_FACING * d
+        if toward is not None:
+            hit &= dot3(away, toward) > -behind * scale
         out[idx] |= hit
     return out
 
@@ -838,12 +854,15 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
     (clay_view); where the model has hair, a picture that shows no hair there (a generator's fringe hanging lower than the
     picture's) gives it no colour, and hair left unpainted takes the colour of the painted hair nearby. Model skin is left
     alone, so a painted-on hairline (short hair the shape does not show) still comes from the pictures.
-    `hands` ({side: 21 points in the model's frame, NaN where unsure}, npcgen/hands3d.points): the hands are about to be
-    replaced, and a picture gives no colour to surface it shows a hand in front of (_behind_hands): the pictures' fingers
-    are longer than the generator's mitten, and landed on the clothes behind it as finger-shaped skin.
-    `hand_pixels` ({view: boolean mask of the picture}, npcgen/hands3d.picture_hands): where each picture itself shows a
-    hand; that picture gives no colour there either, but to the model's own hand (within HAND_ZONE of its bones and
-    facing away from them, HAND_FACING)."""
+    `hands` ({side: 21 points, elbow and shoulder in the model's frame, NaN where unsure}, npcgen/hands3d.points): a picture
+    gives no colour to surface it shows a hand in front of (_behind_hands): the pictures' fingers are longer than the
+    generator's mitten, and landed on the clothes behind it as finger-shaped skin.
+    `hand_pixels` ({view: mask of the picture}, npcgen/hands3d.picture_hands): where each picture itself shows a hand or
+    forearm (1), or a hand somewhere else than the model has its own (2); that picture gives no colour there either, but to
+    the model's own arm: what lies within HAND_ZONE of its bones and faces away from them (HAND_FACING), and its glove and
+    sleeve (_own_arm; not its sleeve where a hand is drawn elsewhere: Bram's back picture has his hands on his hips). The
+    side pictures' arms hang straight down, the model's stand out as in the front one, so their hands fell on the clothes,
+    lower down."""
     glb = Glb(model_glb)
     prims = textured_primitives(glb)
     if not prims:
@@ -869,6 +888,7 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
         report["views"][view]["trust"] = round(trust, 2)
     hair_masks = _hair_masks(hair, views, pictures, all_pos, tri_all, report) if hair is not None else {}
     bones, middles = _hand_bones(hands) if hands else ([], [])
+    arm_bones = _arm_bones(hands) if hands else []
     hand_only = _hand_bones({side: np.asarray(p, float)[:21] for side, p in hands.items()})[0] if hands else []
     hand_pixels = {v: Mask(m, 0, 0, 1.0) for v, m in (hand_pixels or {}).items() if v in pictures}
     if bones or hand_pixels:
@@ -899,28 +919,33 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
             entry["weight"] = np.zeros(th * tw, np.float64)
         if bones or hand_pixels:
             pix, points, normals, t = texel_samples(pos, nrm, uv, tri, (tw, th), with_triangles=True)
-            base = entry.get("islands_seen", 0)
-            entry.setdefault("island", []).append(uv_islands(tri, len(pos))[t] + base)
-            entry["islands_seen"] = base + len(pos)
+            meshes = entry.setdefault("mesh", [])
+            entry.setdefault("at", []).append(t + sum(len(m[1]) for m in meshes))
+            meshes.append((pos, tri + sum(len(m[0]) for m in meshes)))
         else:
             pix, points, normals = texel_samples(pos, nrm, uv, tri, (tw, th))
         normals = _smooth_normals(points, normals, height)
         seen = [(layer, *project(points, normals, all_pos, tri_all, *layer[:3], height, layer[3])) for layer in layers]
         if bones or hand_pixels:
-            lost = np.zeros(len(points))
+            lost, clear = np.zeros(len(points)), np.zeros(len(points))
             for (view, _rgb, fit, zoom), _colour, weight in seen:
                 if zoom == 1:
                     behind = _behind_hands(points, bones, middles, VIEWS[view][1], height / 1.7, normals)
+                    drawn = np.zeros(len(points), np.uint8)
                     if view in hand_pixels:
-                        shown = np.flatnonzero(_mask_at(hand_pixels[view], *view_xy(points, view, fit)) & (weight > 0))
-                        own = (_near_bones(points[shown], bones, height / 1.7, normals=normals[shown]) if bones
-                               else np.zeros(len(shown), bool))
-                        behind[shown[~own]] = True
+                        drawn = _mask_at(hand_pixels[view], *view_xy(points, view, fit)).astype(np.uint8)
+                        shown = np.flatnonzero((drawn > 0) & (weight > 0))
+                        behind[shown[~_near_bones(points[shown], bones, height / 1.7, normals=normals[shown])]] = True
                     behind &= weight > 0
+                    shown = np.flatnonzero(behind)
+                    behind[shown[_own_arm(points[shown], normals[shown], hand_only, arm_bones, VIEWS[view][1], height / 1.7,
+                                          sleeve=drawn[shown] < 2)]] = False
                     lost += np.where(behind, weight, 0)
                     weight[behind] = 0
                     report["hands"][view] = report["hands"].get(view, 0) + int(behind.sum())
-            np.add.at(entry.setdefault("behind_hand", np.zeros(len(entry["weight"]))), pix, lost)
+                clear = np.maximum(clear, weight / fit.trust)
+            for key, value in (("behind_hand", lost), ("clear", clear)):
+                np.add.at(entry.setdefault(key, np.zeros(len(entry["weight"]))), pix, value)
         hairy, known, refused = np.zeros(len(points), bool), np.zeros(len(points), bool), np.zeros(len(points))
         if hair_masks:
             # A picture's colour is refused where the model, drawn as that picture sees it, has hair and the picture has
@@ -965,7 +990,6 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
         pix, first = np.unique(pix, return_index=True)
         points = points[first]
         normals = np.concatenate(entry["normals"])[first] if "normals" in entry else None
-        islands = np.concatenate(entry["island"])[first] if "island" in entry else None
         hairy = np.concatenate(entry["hair"])[first]
         known = np.concatenate(entry["hair_known"])[first]
         if hairy.any() and not known.all():
@@ -989,8 +1013,9 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
             # painted surface around it, and so does surface near a hand that no picture sees: the generator's own colour
             # there has the hand in it too (pink blocks on Devi's trousers, orange ones on Mabel's dress, from its coarse
             # colour grid), and a picture that sees the surface only edge-on gave Laura's coat a dark patch behind each
-            # hand from its outline.
-            lost = entry["behind_hand"][pix]
+            # hand from its outline. How well a picture sees it is judged by its angle alone: a side picture that matches the
+            # model's outline badly (Linnet's) counts for little, and her whole apron's side was filled in.
+            lost, clear = entry["behind_hand"][pix], entry["clear"][pix]
             scale = height / 1.7
             near = np.zeros(len(pix), bool)
             # the model's own hand is painted, but gives no colour to what lies behind it: it is 1 or 2 cm in front, the
@@ -1001,14 +1026,11 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
                 near[close] = (_near_bones(points[close], bones, scale, HAND_NEAR)
                                & ~_near_bones(points[close], bones, scale, normals=normals[close]))
                 own[close] = _near_bones(points[close], hand_only, scale, normals=normals[close])
-            hid = (lost > 0) & (wsum < FULL_WEIGHT)
-            covered = hid | (near & (alpha[:, 0] < 1))
-            if covered.any():
-                fill = _fill_colour(points, (alpha[:, 0] >= SEEN_ALPHA) & (lost == 0) & ~own, projected, height,
-                                    smooth=True)
-                hidden[covered] = fill[covered]
-                alpha[hid] = 0
-                report["hands"]["filled"] = report["hands"].get("filled", 0) + int(covered.sum())
+            hid = (lost > 0) & (clear < FULL_WEIGHT)
+            covered = hid | (near & (clear < FULL_WEIGHT))
+            around = (alpha[:, 0] >= SEEN_ALPHA) & ~covered & ~own
+            alpha[hid] = 0
+            report["hands"]["filled"] = report["hands"].get("filled", 0) + int(covered.sum())
         colour = alpha * projected + (1 - alpha) * hidden
         if hair_masks:
             # Texels a picture paints with what lies behind the model's hair (and hair no picture sees at all) take the
@@ -1033,18 +1055,18 @@ def paint(model_glb, views, report=None, debug=None, closeups=None, blank=False,
                 colour[turn] = (1 - changed[turn, None]) * colour[turn] + changed[turn, None] * instead[turn]
             report["hair"]["texels"] = report["hair"].get("texels", 0) + int(hairy.sum())
             report["hair"]["refused"] = report["hair"].get("refused", 0) + int((changed > 0.5).sum())
+        if "behind_hand" in entry and covered.any():
+            # the texels a hand hid run on from the rest of their own surface; a surface with nothing else painted takes the
+            # nearest painted colour in space
+            mesh = [np.concatenate(part) for part in zip(*entry["mesh"])]
+            run_on, found = _surface_fill(*mesh, points, np.concatenate(entry["at"])[first], colour, covered, around, height)
+            colour[found] = run_on[found]
+            alone = covered & ~found
+            if alone.any():
+                some = np.flatnonzero(alone | around)
+                colour[alone] = _fill_colour(points[some], around[some], projected[some], height, smooth=True)[alone[some]]
         new = old.copy()
         new[pix] = colour
-        if islands is not None and "behind_hand" in entry and covered.any():
-            # the texels a hand hid run on from the rest of their own surface (_island_fill); the fill above is only
-            # what an island with nothing else painted keeps
-            grid = np.full(th * tw, -1, np.int64)
-            grid[pix] = islands
-            gap, good = np.zeros(th * tw, bool), np.zeros(th * tw, bool)
-            gap[pix[covered]] = True
-            good[pix[(alpha[:, 0] >= SEEN_ALPHA) & ~covered & ~own]] = True
-            new = _island_fill(new.reshape(th, tw, 3), gap.reshape(th, tw), grid.reshape(th, tw),
-                               good.reshape(th, tw)).reshape(-1, 3)
         covered = np.zeros(th * tw, bool)
         covered[pix] = True
         # UV padding takes the new colour of the island next to it, so texture filtering never pulls in the old one
