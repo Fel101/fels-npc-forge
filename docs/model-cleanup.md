@@ -82,6 +82,9 @@ On all four the model's own hands, cuffs and sleeves keep their paint. Clean han
 the paint off sleeves too (torn colours on Bram's, smooth patches on Alaric's) and left a brown smear on Bram's back; it now uses
 these. Where the arm covered the clothes in every picture their
 colour is a guess: a soft patch without folds or straps (brown beside Corwin's left scabbard, a hand's height of Bram's cords).
+A surface that every other picture sees only edge-on is filled in too, even where that edge-on colour was right: a steep fold on the
+back of Corwin's cloak, beside the elbow, got a dark spot of about 2 by 6 cm. The angle alone cannot tell it from the dark patches
+edge-on pictures left on Laura's coat, so the rule stays.
 
 ### Raised views (`front_high`, `back_high`)
 
