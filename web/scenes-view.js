@@ -657,7 +657,7 @@ export function createSceneController({ render, afterSubmit, openNpc }) {
   async function generateBackground() {
     if (dirty()) return toast('Save the scene before generating its background', 'error');
     // The picture is drawn with the engine the Models panel names (and its fallback switch); a recipe without them leaves it to the server's defaults.
-    const o = S.recipe?.options || {}, options = {};
+    const o = S.recipe?.options || {}, options = { wait_for_comfy: true };
     if (o.image_model) options.image_model = o.image_model;
     if (typeof o.engine_fallback === 'boolean') options.engine_fallback = o.engine_fallback;
     const result = await api('POST', `/api/scenes/${draft.id}/background`, { options });

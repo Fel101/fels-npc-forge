@@ -3,6 +3,7 @@ import pathlib
 import threading
 
 from . import config as cfgmod
+from .backup import Backups
 from .comfy import Comfy, LockBusy, _operation_lock
 from .comfy_setup import Installer
 from .jobs import Jobs
@@ -62,6 +63,7 @@ class App:
             self.dressings = Dressings(self.items, self.lib, cfg=self.cfg)                              # (the same, for clothes tried on a body: started by the first fit)
             self.scene_jobs = SceneRenderJobs(self.scenes)
             self.comfy_setup = Installer()            # Set up ComfyUI: one install at a time, in a thread of its own
+            self.backups = Backups(library_path)      # and one backup of the library at a time
         except BaseException:
             self._library_lock.release()
             with _ACTIVE_LIBRARIES_LOCK:
@@ -82,6 +84,7 @@ class App:
         if not self.closed:
             self.closed = True
             self.comfy_setup.stop()                  # a download keeps what arrived; the next Install carries on
+            self.backups.close()                     # a backup that is not whole is removed
             try:
                 try:
                     self.scene_jobs.close()

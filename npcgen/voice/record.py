@@ -27,6 +27,7 @@ import uuid
 
 from ..library import now
 from . import describe, engines
+from ..errors import NotFound
 
 REFERENCE = "voice/reference.wav"
 MODES = ("design", "stock", "upload", "copy")
@@ -292,7 +293,7 @@ def restore_reference(lib, npc_id, reference_id):
         v = voice_of(npc)
         saved = next((item for item in v.get("reference_history", []) if item["id"] == reference_id), None)
         if saved is None:
-            raise KeyError(reference_id)
+            raise NotFound(reference_id)
         snapshot = saved["voice_snapshot"]
         clean_settings(snapshot, npc)
         if saved.get("kind") == "model_preset":
@@ -329,7 +330,7 @@ def select_take(lib, npc_id, take_id, review="picked"):
         v = voice_of(npc)
         take = next((t for t in v["takes"] if t.get("id") == take_id), None)
         if take is None:
-            raise KeyError(take_id)
+            raise NotFound(take_id)
         data = lib.read_asset(npc["id"], take["file"])
         retained = [candidate for session in v.get("comparisons", []) for candidate in session["candidates"] if candidate["id"] == take_id]
         if any(candidate["sha256"] != hashlib.sha256(data).hexdigest() for candidate in retained):

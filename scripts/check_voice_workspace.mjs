@@ -29,6 +29,7 @@ function fixture(connected = true) {
   const records = Object.fromEntries(['a', 'b'].map(id => [id, { id, profile: { first_name: id.toUpperCase(), last_name: 'Actor', age: 30 },
     setting: 'fantasy', style: 'render3d', assets: {}, voice: { engine: 'qwen', mode: 'design', description: 'Saved ' + id,
       language: 'English', takes: [], settings: {} }, dialogue: { lines: {} } }]));
+  let waitForLab = null;
   const S = { view: 'create', draft: { id: 'unfinished', profile: { first_name: 'Unsaved' }, dialogue: { text: 'Keep me' } },
     dirty: true, dialogueDirty: true, pendingPhoto: { file: 'photo' }, jobs: [], library: [] };
   const root = h('main', { id: 'view' });
@@ -43,6 +44,7 @@ function fixture(connected = true) {
   const api = async (method, path, body) => {
     requests.push({ method, path, body: body && structuredClone(body) });
     if (path === '/api/voice/engines') return structuredClone(catalog);
+    if (path === '/api/voice/lab' && waitForLab) await waitForLab;
     if (path === '/api/voice/lab') return connected ? { connected, voices: [linked] }
       : { connected, message: 'Start Voice Lab to design and use voices in NPC Forge.' };
     const [, id, suffix = ''] = path.match(/^\/api\/npcs\/([^/]+)(.*)$/) || [];
@@ -80,7 +82,8 @@ function fixture(connected = true) {
   };
   const edit = value => { const node = $('#voiceDesc'); node.value = value; node.oninput({ target: node }); };
   return { S, workspace, records, catalog, linked, requests, errors, submitted, $, root, click, edit,
-    blockSave: fn => { beforeSave = fn; }, blockCopy: fn => { beforeCopy = fn; } };
+    blockSave: fn => { beforeSave = fn; }, blockCopy: fn => { beforeCopy = fn; },
+    blockLab: promise => { waitForLab = promise; } };
 }
 
 test('opening Voice Designer keeps unfinished Create and dialogue edits intact', async () => {
@@ -136,6 +139,37 @@ test('offline Voice Lab leaves saved audio and voice pack available', async () =
   assert.ok(f.root.all().some(node => node.tag === 'audio'));
   assert.ok(f.root.all().some(node => node.tag === 'a' && node.textContent === 'Download voice pack'));
   assert.ok(!f.root.all().some(node => node.textContent === 'Make this voice in Voice Lab'));
+});
+
+test('the tab opens before Voice Lab answers, and its part follows', async () => {
+  const f = fixture(false); let answer;
+  f.blockLab(new Promise(resolve => { answer = resolve; }));
+  const opened = f.workspace.openTab('a');
+  assert.equal(f.S.view, 'voices');                                  // at once, before any answer
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(f.$('#voiceDesc') === null && /Looking for Voice Lab/.test(f.root.textContent), true);
+  assert.match(f.root.textContent, /A Actor/);
+  answer(); await opened;
+  assert.match(f.root.textContent, /Start Voice Lab to design and use voices in NPC Forge/);
+  assert.doesNotMatch(f.root.textContent, /Looking for Voice Lab/);
+});
+
+test('an answer that comes after another tab was opened does not bring Voice Designer back', async () => {
+  const f = fixture(false); let answer;
+  f.blockLab(new Promise(resolve => { answer = resolve; }));
+  const opened = f.workspace.openTab('a');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  f.S.view = 'library'; f.root.replaceChildren('The library');
+  answer(); await opened;
+  assert.equal(f.S.view, 'library'); assert.equal(f.root.textContent, 'The library');
+});
+
+test('leaving while the character list is still being read leaves the other tab alone', async () => {
+  const f = fixture();
+  const opened = f.workspace.openTab('a');                           // nothing has answered yet
+  f.S.view = 'library'; f.root.replaceChildren('The library');
+  await opened;
+  assert.equal(f.S.view, 'library'); assert.equal(f.root.textContent, 'The library');
 });
 
 test('voice edits and audition text survive switching characters and tabs', async () => {

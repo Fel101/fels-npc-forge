@@ -322,7 +322,7 @@ def torso(co, J, H, hip_z, shoulder_z, neck_z, top):
 LIMBS = {"upperarm": "shoulder", "lowerarm": "elbow", "hand": "wrist", "thigh": "hip", "calf": "knee", "foot": "ankle"}
 
 
-def keypoint_joints(K, J, levels, sil, tracks, co, H, notes):
+def keypoint_joints(K, J, levels, sil, tracks, co, H, notes, between=None):
     """Move the joints to where SDPose sees them (rig_keypoints.py): arms, legs and feet, the hand's end at the middle
     knuckle, and the hip, shoulder and neck heights the spine is built from. A limb whose points score low, or come out
     in the wrong order, keeps its outline joints. On Laura (a long-sleeved dress) the outline had the wrists at her
@@ -351,6 +351,8 @@ def keypoint_joints(K, J, levels, sil, tracks, co, H, notes):
     hands = {}
     for side in "lr":
         if (side, "arm") in used:
+            if arm_before_cape(K, J, side, sil.z(tracks[side][0]), co, H, between):
+                levels.setdefault("cape_behind_arms", []).append(side)
             J[f"lowerarm_{side}"].y += 0.01 * H       # a hint of bend so an elbow folds the right way, as the outline rig
             hands[side] = pts = K.hand(side)
             knuckle, ks = pts[9]                       # the middle finger's knuckle ends the hand bone
@@ -710,7 +712,7 @@ def idle_note(names):
     return f"{len(names)} bone{'s' if len(names) != 1 else ''} move{'' if len(names) != 1 else 's'} nothing (no skin weights): {shown}"
 
 
-def skin(body, arm, H, sil, tracks, shape=None, medium=None, hands=None, new_hands=None):
+def skin(body, arm, H, sil, tracks, shape=None, medium=None, hands=None, new_hands=None, lines=None):
     """Bone-heat weights on a clean watertight proxy, copied back to the textured mesh by nearest surface.
 
     The proxy is a voxel remesh, which needs a closed surface: a cleaned-up game version has open edges where its hidden
@@ -740,7 +742,7 @@ def skin(body, arm, H, sil, tracks, shape=None, medium=None, hands=None, new_han
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.modifier_apply(modifier="weights")
     given = new_hand_weights(body, new_hands, H) if new_hands else 0
-    freed = keep_arms_off_body(body, arm, sil, tracks, H, hands, keep=clean_hand_vertices(body) if new_hands else None)
+    freed, cape = keep_arms_off_body(body, arm, sil, tracks, H, hands, keep=clean_hand_vertices(body) if new_hands else None, lines=lines)
     if new_hands:
         freed += clothes_off_new_hands(body, arm, new_hands, H)
     apart, leg_cut = keep_legs_apart(body, arm, H)
@@ -753,7 +755,7 @@ def skin(body, arm, H, sil, tracks, shape=None, medium=None, hands=None, new_han
         shared = medium_weights(body, H, *medium)
     bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
     bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
-    cut = cut_arm_bridges(body, sil, tracks)
+    cut = cut_arm_bridges(body, sil, tracks, cape)
     unweighted = sum(1 for v in body.data.vertices if not any(g.weight > 0 for g in v.groups))
     group_names = {g.index: g.name for g in body.vertex_groups}
     used = {group_names[g.group] for v in body.data.vertices for g in v.groups if g.weight > 0.01}
@@ -767,6 +769,7 @@ def skin(body, arm, H, sil, tracks, shape=None, medium=None, hands=None, new_han
             "proxy_pieces_dropped": dropped, "bones_without_weights": empty, "bones_moving_nothing": idle,
             "unweighted_vertices": unweighted, "arm_weights_removed_from": freed, "hand_body_faces_cut": cut,
             "other_leg_weights_removed_from": apart, "leg_to_leg_faces_cut": leg_cut,
+            **({"cape_vertices": int(cape.sum())} if cape.any() else {}),
             **({"clean_hand_vertices": given} if new_hands else {}),
             **({"medium_weighted_vertices": shared} if shared else {})}
 
@@ -873,11 +876,14 @@ def to_body_bones(body, arm, orphan):
             groups[name].add(sel, 1.0, "REPLACE")
 
 
-def cut_arm_bridges(body, sil, tracks):
+def cut_arm_bridges(body, sil, tracks, soft=None):
     """Delete faces joining an arm to the body below the armpit.
 
     Image-to-3D models often weld a resting hand to the hip or skirt it touches. Those faces would stretch into a strand
-    the moment the arm moves; nothing else below the armpit connects an arm to the torso."""
+    the moment the arm moves; nothing else below the armpit connects an arm to the torso. soft: vertices judged by the cape's
+    rule (ClothBehind). It lets go of the arm gradually, so a face with all its corners there is cloth between the two, not a
+    weld, and stays (its faces are up to 3 cm long, so half a weight across one is no hard edge); a hand welded to the cape is
+    still cut."""
     arm_ids = {g.index for g in body.vertex_groups if g.name.rsplit("_", 1)[0] in ARM_BONES + ARM_EXTRAS}
     armpit_z = min(sil.z(tracks[side][0]) for side in tracks)
     n = len(body.data.vertices)
@@ -890,8 +896,8 @@ def cut_arm_bridges(body, sil, tracks):
     doomed = []
     for f in bm.faces:
         ids = [v.index for v in f.verts]
-        w = arm_w[ids]
-        if w.max() - w.min() > 0.5 and max(v.co.z for v in f.verts) < armpit_z:      # a hard edge left by the cleanup
+        w = arm_w[ids]                                  # over 0.5 across one face: a hard edge left by the cleanup
+        if w.max() - w.min() > 0.5 and max(v.co.z for v in f.verts) < armpit_z and not (soft is not None and soft[ids].all()):
             doomed.append(f)
     bmesh.ops.delete(bm, geom=doomed, context="FACES_ONLY")
     bm.to_mesh(body.data)
@@ -1079,7 +1085,152 @@ def near_hand(p, hand, r):
     return d < r
 
 
-def keep_arms_off_body(body, arm, sil, tracks, H, hands=None, keep=None):
+def arm_lines(J, tracks, capes):
+    """{side: the joints of an arm with a cape behind it, from the shoulder down, as numpy rows (x, y, z)}, ending where its
+    track ends (the lowest finger)."""
+    lines = {}
+    for side in capes:
+        track = tracks[side][1]
+        line = [np.array(J[f"{b}_{side}"], dtype=float) for b in ("upperarm", "lowerarm", "hand", "hand_end")]
+        if track and track[-1][0] < line[-1][2]:
+            line.append(np.array([track[-1][1], line[-1][1], track[-1][0]]))
+        lines[side] = np.array(line)
+    return lines
+
+
+CLOTH_BEHIND = 0.055       # metres (on a 1.7 m figure) from the middle of an arm: where a cape's cloth may begin behind it
+CLOTH_CELL = 0.02          # the size of the squares the cloth is followed in
+
+
+def caped_armpit(line, armpit_z, H):
+    """The armpit's height on the side of a cape: where the outline found it, unless that is no place for one. A cape fills the
+    gap under the arm that the outline looks for: it put Corwin's armpits at his belt and above his shoulder."""
+    shoulder = line[0][2]
+    return armpit_z if 0.02 * H <= shoulder - armpit_z <= 0.16 * H else shoulder - 0.06 * H
+
+
+def edge_middles(body, co):
+    """The middle of every edge: a cleaned-up mesh has points too far apart to follow its cloth from."""
+    edges = np.empty(len(body.data.edges) * 2, dtype=np.int64)
+    body.data.edges.foreach_get("vertices", edges)
+    edges = edges.reshape(-1, 2)
+    return (co[edges[:, 0]] + co[edges[:, 1]]) / 2
+
+
+class ClothBehind:
+    """The cloth behind one arm, below the armpit, as rows of squares seen from behind: how far it goes on, in one piece, from
+    the middle of the back.
+
+    From the front a cape is in the same place as the arm, so the arm's outline cannot tell them apart: a wave lifted a piece
+    of Corwin's cape. Seen from above they are apart: the cape is one stretch of cloth from the middle of the back to behind
+    the arm.
+    line: the arm's joints from the shoulder down, (x, y, z) each; sign: +1 for the character's left arm (+X), -1 for the
+    right; between: more points of the same mesh (edge_middles), only to see the cloth by."""
+
+    def __init__(self, co, line, sign, armpit_z, H, between=None):
+        line = np.asarray(line, dtype=float)
+        self.s, self.cell, self.armpit_z, self.wrist_z = H / 1.7, CLOTH_CELL * H / 1.7, armpit_z, line[2, 2]
+        order = np.argsort(line[:, 2])
+        self.zs, self.xs, self.ys, self.sign = line[order, 2], sign * line[order, 0], line[order, 1], sign
+        self.seen_by = co if between is None else np.vstack([co, between])
+        self.shape = int(armpit_z / self.cell) + 2, int(np.abs(self.seen_by[:, 0]).max() / self.cell) + 3
+        self.heights = (np.arange(self.shape[0]) + 0.5) * self.cell
+
+    def place(self, co):
+        """(across from the middle towards the arm, height, how far behind the arm, row, column) of points."""
+        x, z = self.sign * co[:, 0], co[:, 2]
+        row = np.clip((z / self.cell).astype(int), 0, self.shape[0] - 1)
+        col = np.clip((np.abs(x) / self.cell).astype(int), 0, self.shape[1] - 1)
+        return x, z, co[:, 1] - np.interp(z, self.zs, self.ys), row, col
+
+    def reach(self, least, own=True):
+        """For each row, how many squares the cloth at least this far (metres) behind the arm goes on for, from the middle of the
+        back towards this arm (own) or the other one."""
+        x, z, behind, row, col = self.place(self.seen_by)
+        pick = (z < self.armpit_z) & (behind > least * self.s) & ((x >= 0) == own)
+        seen = np.zeros(self.shape, dtype=bool)
+        seen[row[pick], col[pick]] = True
+        seen[:, 1:-1] |= seen[:, :-2] & seen[:, 2:]             # one empty square is a gap between vertices, not an edge
+        seen[1:-1] |= seen[:-2] & seen[2:]
+        seen[:, 0] |= seen[:, 1]
+        return np.argmin(seen, axis=1)
+
+    def is_cape(self):
+        """A cape has cloth 8 cm or more behind the arm for at least 10 cm of the arm's height, from the armpit on, and stays as
+        wide for 30 cm below the armpit. A back ends before the arm begins, hips are behind a wrist only, and a wide sleeve
+        joins the back of its robe under the armpit but hangs apart from it lower down."""
+        reach = self.reach(CLOTH_BEHIND + 0.025) * self.cell
+        below = self.heights < self.armpit_z
+        met = below & (self.heights > self.wrist_z) & (reach >= np.interp(self.heights, self.zs, self.xs))
+        if met.sum() * self.cell < 0.1 * self.s or self.heights[met].max() < self.armpit_z - 0.1 * self.s:
+            return False
+        hangs = (self.heights < self.heights[met].max()) & (self.heights > self.armpit_z - 0.3 * self.s)
+        return bool((reach[hangs] >= reach[met].min() - 0.04 * self.s).all())
+
+    def keep(self, co):
+        """How much of its weight on this arm each vertex may keep (0 to 1) when a cape hangs behind it; NaN where a cape makes no
+        difference. The cloth lets go of the arm gradually, over 15 cm below the armpit and 8 cm behind the arm, so nothing
+        tears. A cape also hides how wide the arm is, so down to the wrist everything else is judged the same way, by how far it
+        is from the arm's line towards the body (a band of a guessed width cut Corwin's sleeves at the elbow). From 5 cm below
+        the fingers nothing on that side follows the arm."""
+        x, z, behind, row, col = self.place(co)
+        own = x >= 0
+        cloth = (z < self.armpit_z) & (behind > CLOTH_BEHIND * self.s) & (
+            col <= np.where(own, self.reach(CLOTH_BEHIND)[row], self.reach(CLOTH_BEHIND, own=False)[row]))
+        lets_go = 1 - smoothstep(0.0, 0.15 * self.s, self.armpit_z - z)
+        slope = (np.interp(z + self.cell, self.zs, self.xs) - np.interp(z - self.cell, self.zs, self.xs)) / (2 * self.cell)
+        inward = (np.interp(z, self.zs, self.xs) - x) / np.sqrt(1 + slope ** 2)         # at right angles to the arm
+        off = np.maximum(behind, inward)
+        near = np.where(own, 1 - smoothstep(CLOTH_BEHIND * self.s, (CLOTH_BEHIND + 0.08) * self.s, off), 0.0)
+        sleeve = own & (z < self.armpit_z) & (z > self.wrist_z)
+        keep = np.where(cloth | sleeve, lets_go + (1 - lets_go) * near, np.nan)
+        keep[own & (z < self.zs[0] - 0.05 * self.s)] = 0.0
+        return keep
+
+    def hand(self, co):
+        """Points in and beyond the arm, as the front view sees it: a thumb stands off the hand, and past the hand is only air."""
+        x, z, *_ = self.place(co)
+        return x >= np.interp(z, self.zs, self.xs) - (CLOTH_BEHIND + 0.02) * self.s
+
+
+def arm_before_cape(K, J, side, armpit_z, co, H, between=None):
+    """Is there a cape behind this arm (ClothBehind.is_cape)? If so, its elbow and wrist are moved to the middle of the arm:
+    they were put halfway between the arm and the cape. This is asked once, here, with the arm where it really is."""
+    depths = {bone: K.front_depth(J[f"{bone}_{side}"]) for bone in ("lowerarm", "hand")}
+    line = np.array([list(J[f"{bone}_{side}"]) for bone in ("upperarm", "lowerarm", "hand", "hand")], dtype=float)
+    line[1:, 1] = depths["lowerarm"], depths["hand"], depths["hand"]
+    line[3] += (line[2] - line[1]) * 0.05 * H / max(1e-6, float(np.linalg.norm(line[2] - line[1])))
+    if not ClothBehind(co, line, 1 if side == "l" else -1, caped_armpit(line, armpit_z, H), H, between).is_cape():
+        return False
+    for bone, y in depths.items():
+        J[f"{bone}_{side}"].y = y
+    return True
+
+
+def share_with_body(body, arm, side, keep):
+    """Take the weight a cape's vertices may not keep on an arm (ClothBehind) and give it to the body's bones, each the more
+    the nearer it is, so the cloth has no seam where one bone's part ends. Returns the vertices changed."""
+    held = group_weights(body, [f"{b}_{side}" for b in ARM_BONES])
+    total = sum(held.values())
+    idx = np.flatnonzero(np.nan_to_num(keep, nan=1.0) * total < total - 1e-4)
+    if not len(idx):
+        return idx
+    for name, w in held.items():
+        set_weights(body, name, idx, w[idx] * keep[idx])
+    pts = verts(body)[idx]
+    pull = {}
+    for name in BODY_BONES:
+        a, c = np.array(arm.data.bones[name].head_local), np.array(arm.data.bones[name].tail_local)
+        f = np.clip(((pts - a) @ (c - a)) / max(1e-9, (c - a) @ (c - a)), 0, 1)
+        pull[name] = 1.0 / np.maximum(np.linalg.norm(pts - (a + f[:, None] * (c - a)), axis=1), 0.01) ** 4
+    every = sum(pull.values())
+    has = group_weights(body, BODY_BONES)
+    for name in BODY_BONES:
+        set_weights(body, name, idx, has[name][idx] + total[idx] * (1 - keep[idx]) * pull[name] / every)
+    return idx
+
+
+def keep_arms_off_body(body, arm, sil, tracks, H, hands=None, keep=None, lines=None):
     """Below the armpit, arm bones may only move vertices inside that arm's own silhouette.
 
     A hand hanging against a hip pouch or skirt is one surface in the voxel proxy, so bone heat gives the pouch to the
@@ -1087,13 +1238,16 @@ def keep_arms_off_body(body, arm, sil, tracks, H, hands=None, keep=None):
     hands: SDPose's hand points per side; vertices within 2 cm of that hand's skeleton always stay the arm's. On Airi's
     game version the fingers curl in front of her coat, outside the arm's outline band, and lost their arm weights; the
     welded-hand cut then took 155 faces out of her hands. keep: vertices that always stay the arm's (the clean hands:
-    clean_hand_vertices), whatever the outline says."""
+    clean_hand_vertices), whatever the outline says. lines: arm_lines(), the arms with a cape behind them (ClothBehind).
+    Returns (how many vertices lost arm weights, which vertices the cape's rule judged)."""
     co = verts(body)
     n = len(co)
     groups = {g.name: g for g in body.vertex_groups}
     rows = np.clip((co[:, 2] / sil.cell).astype(int), 0, len(sil.runs) - 1)
     margin = 2 * sil.cell
     strip = np.zeros(n, dtype=bool)
+    cape = np.zeros(n, dtype=bool)
+    between = edge_middles(body, co) if lines else None
     for side, sign in (("l", 1), ("r", -1)):
         armpit, track = tracks[side]
         lo = np.full(len(sil.runs), np.nan)
@@ -1113,6 +1267,19 @@ def keep_arms_off_body(body, arm, sil, tracks, H, hands=None, keep=None):
         if hands and side in hands:
             check = np.flatnonzero(below_armpit & ~allowed)
             allowed[check[near_hand(co[check], hands[side], 0.02 * H / 1.7)]] = True
+        if lines and side in lines:
+            cloth = ClothBehind(co, lines[side], sign, caped_armpit(lines[side], sil.z(armpit), H), H, between)
+            below_armpit = co[:, 2] < cloth.armpit_z
+            allowed |= cloth.hand(co)
+            share = cloth.keep(co)
+            if keep is not None:
+                share[keep] = np.nan
+            if hands and side in hands:
+                check = np.flatnonzero(~np.isnan(share))
+                share[check[near_hand(co[check], hands[side], 0.02 * H / 1.7)]] = np.nan
+            strip[share_with_body(body, arm, side, share)] = True
+            cape |= ~np.isnan(share)
+            allowed |= ~np.isnan(share)
         arm_ids = {groups[f"{b}_{side}"].index for b in ARM_BONES if f"{b}_{side}" in groups}
         candidates = np.flatnonzero(below_armpit & ~allowed).tolist()
         idx = [i for i in candidates if any(ge.group in arm_ids and ge.weight > 0 for ge in body.data.vertices[i].groups)]
@@ -1124,7 +1291,7 @@ def keep_arms_off_body(body, arm, sil, tracks, H, hands=None, keep=None):
     # vertices left with no weight at all go to the closest of a few body bones
     idx = np.flatnonzero(strip)
     to_body_bones(body, arm, [i for i in idx.tolist() if not any(ge.weight > 0 for ge in body.data.vertices[i].groups)])
-    return int(strip.sum())
+    return int(strip.sum()), cape
 
 
 LEG_BONES = ("thigh", "calf", "foot", "ball")
@@ -1582,7 +1749,7 @@ def main():
             keys = json.load(fh)
         co = verts(source)
         K = rk.Keypoints(keys, source, co, lambda x, z, r: depth(co, x, z, r))
-        hands, notes = keypoint_joints(K, J, levels, sil, tracks, co, H, notes)
+        hands, notes = keypoint_joints(K, J, levels, sil, tracks, co, H, notes, edge_middles(source, co))
     elif o["skeleton"] == "medium":
         raise SystemExit("The medium skeleton needs the pose keypoints: its fingers and jaw are placed from them")
     # the clean hands' own joints: exact, not read off renders, so the outline rig (no keypoints) takes them too; there
@@ -1618,7 +1785,8 @@ def main():
         if medium[2] is not None:
             mouth["edges_cut"], cut = part_lips(body, medium[2], J["jaw"], H)
             medium = medium + (cut if mouth["edges_cut"] else None,)
-    weights = skin(body, arm, H, sil, tracks, shape, medium, hands, new_hands)
+    weights = skin(body, arm, H, sil, tracks, shape, medium, hands, new_hands,
+                   arm_lines(J, tracks, levels.get("cape_behind_arms", ())))
     if weights["proxy_attempts"] > 1:
         notes.append(f"skin weights worked out on a copy at height/{weights['proxy_divisions']} (the first size defeated Blender's bone heat)")
     notes += [n for n in (idle_note(weights["bones_moving_nothing"]),) if n]

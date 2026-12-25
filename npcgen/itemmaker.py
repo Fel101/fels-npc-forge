@@ -11,8 +11,8 @@ import time
 from . import cleanup3d, engines, items, licences, media, three_d
 from .comfy import ComfyError
 from .library import now
+from .picture_steps import ENGINE_NOTE
 
-ENGINE_NOTE = "Drawn with the built-in engine instead: "      # (the same words as npcgen/jobs.py, which imports this file)
 SIZE = (1024, 1024)                                           # every item picture: square, so the Edit model keeps the frame
 RAW_FILE = "model_3d_original.glb"                            # the generator's own shape, kept for painting it again
 SHAPE_TIMEOUT = 3600

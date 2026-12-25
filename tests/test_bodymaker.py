@@ -441,7 +441,9 @@ def test_only_a_local_extension_can_change_what_a_body_wears(tmp_path, monkeypat
     calls.clear()
     bodymaker.build({}, {"base": FEMALE}, "low")
     assert [kinds for _, kinds in calls] == [["briefs", "bandeau"]] * 2                                        # None puts the default back
-    for place in ("web/app.js", "server.py", "npcgen/service.py", "npcgen/cli.py"):                             # and nothing a person can reach has a way to ask for it
+    api = sorted(str(p.relative_to(config.ROOT)) for p in (config.ROOT / "npcgen" / "api").glob("*.py"))
+    assert len(api) > 10
+    for place in ("web/app.js", "server.py", "npcgen/service.py", "npcgen/cli.py", *api):                             # and nothing a person can reach has a way to ask for it
         assert "set_dressing" not in (config.ROOT / place).read_text("utf-8"), place
     assert "underwear" not in json.dumps(sorted(bodymaker.REQUEST_FIELDS))
     assert "wear" not in bodymaker.REQUEST_FIELDS                                                              # (and the choice of clothes a local extension may add is its own: see below)

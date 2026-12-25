@@ -21,6 +21,7 @@ from PIL import Image
 from . import equip, facefit, facescan, glbmerge, itemposter, items
 from . import atomic, licences, media
 from .library import ID_RE, now
+from .errors import NotFound
 
 PROMPT_FIELDS = ("family", "kind", "description", "setting", "look")      # what the pictures are drawn from
 ASSET_KINDS = ("hero", "views", "high", "model_3d")
@@ -85,7 +86,7 @@ class ItemStore:
     # ---- paths --------------------------------------------------------------------------------------------------------------------
     def _dir(self, item_id):
         if not ID_RE.match(item_id or ""):
-            raise KeyError(item_id)
+            raise NotFound(item_id)
         return self.root / item_id
 
     def resolve(self, item_id, rel):
@@ -93,7 +94,7 @@ class ItemStore:
         base = self._dir(item_id).resolve()
         path = (base / str(rel).replace("\\", "/")).resolve()    # (a backslash is a separator on every system, as on Windows)
         if not path.is_relative_to(base):
-            raise KeyError(rel)
+            raise NotFound(rel)
         return path
 
     # ---- records --------------------------------------------------------------------------------------------------------------------
@@ -118,7 +119,7 @@ class ItemStore:
     def get(self, item_id):
         path = self._dir(item_id) / "item.json"
         if not path.exists():
-            raise KeyError(item_id)
+            raise NotFound(item_id)
         return json.loads(atomic.read_text(path))
 
     def save(self, item):
@@ -314,7 +315,7 @@ class ItemStore:
         """Drop the saved fit on one character. Raises KeyError when there is none."""
         def apply(item):
             if npc_id not in (item.get("fits") or {}):
-                raise KeyError(npc_id)
+                raise NotFound(npc_id)
             del item["fits"][npc_id]
             if not item["fits"]:
                 del item["fits"]
@@ -421,7 +422,7 @@ class ItemStore:
         """Drop what is kept for one character. Raises KeyError when there is nothing."""
         def apply(item):
             if npc_id not in (item.get("equips") or {}):
-                raise KeyError(npc_id)
+                raise NotFound(npc_id)
             del item["equips"][npc_id]
             if not item["equips"]:
                 del item["equips"]
@@ -442,12 +443,12 @@ class ItemStore:
     def delete_asset(self, item_id, kind):
         """Remove the main picture, the four views, the high-angle views or the 3D model with its files. What was made from it is marked out of date."""
         if kind not in ASSET_KINDS:
-            raise KeyError(kind)
+            raise NotFound(kind)
 
         def apply(item):
             assets = item.setdefault("assets", {})
             if assets.pop(kind, None) is None:
-                raise KeyError(kind)
+                raise NotFound(kind)
             if kind == "hero":
                 self.resolve(item_id, "hero.png").unlink(missing_ok=True)
                 for view in (*(assets.get("views") or {}).values(), *(assets.get("high") or {}).values()):

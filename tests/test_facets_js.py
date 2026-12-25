@@ -38,6 +38,9 @@ const out = {
   label_words: ids({ q: 'photorealistic blonde' }),
   band_words: ids({ q: '30-39' }),
   nothing: ids({ q: 'zzz' }),
+  found: ids({ q: 'blonde ferry', found: { b: { words: ['ferry'] }, c: { words: ['ferry'] } } }),      // (ferry is in a bio, which the rows do not have)
+  found_old: ids({ q: 'lantern', found: { b: { words: ['ferry'] } } }),
+  missing: F.missing(rows[1], { q: 'Blonde ferry' }, facets),
   male: ids({ gender: 'Male' }),
   hair_options_all: opts({}, 'hair_color'),
   hair_options_photoreal: opts({ style: 'photoreal' }, 'hair_color'),
@@ -45,9 +48,9 @@ const out = {
   chosen_with_no_match: opts({ heritage: 'Japanese', hair_color: 'Blonde' }, 'hair_color'),
   active: [F.active({ q: '' }, facets), F.active({ q: ' ' }, facets), F.active({ q: 'x' }, facets), F.active({ eyes: 'blue' }, facets)],
 };
-const f = { q: 'abc', style: 'pixel', eyes: 'gray' };
+const f = { q: 'abc', style: 'pixel', eyes: 'gray', found: { a: { words: ['abc'] } } };
 F.clear(f, facets);
-out.cleared = [f.q, f.style, f.eyes, F.active(f, facets)];
+out.cleared = [f.q, f.style, f.eyes, F.active(f, facets), f.found];
 console.log(JSON.stringify(out));
 """
 
@@ -74,6 +77,7 @@ def test_search_words_all_have_to_match_and_cover_what_the_facets_show(out):
     assert out["words"] == "c"                                                          # heritage and hair colour, as words
     assert out["label_words"] == "be"                                                   # "Photorealistic" is the label of the style, not its id
     assert out["band_words"] == "b"
+    assert out["found"] == "b" and out["found_old"] == "" and out["missing"] == ["ferry"]     # what only the server can see counts for that word alone
 
 
 def test_only_values_that_exist_are_offered_with_counts_that_respect_the_other_choices(out):
@@ -85,4 +89,4 @@ def test_only_values_that_exist_are_offered_with_counts_that_respect_the_other_c
 
 def test_clearing_resets_the_search_and_every_choice(out):
     assert out["active"] == [False, False, True, True]
-    assert out["cleared"] == ["", "", "", False]
+    assert out["cleared"] == ["", "", "", False, None]

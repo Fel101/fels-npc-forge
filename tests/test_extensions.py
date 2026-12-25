@@ -1,5 +1,4 @@
 """Local extensions: a git-ignored folder can add API routes and a page. Nothing is loaded unless main() asks for it."""
-import importlib
 import json
 import os
 import pathlib
@@ -11,14 +10,17 @@ import urllib.request
 
 import pytest
 
+from npcgen.api import core, extension_host, serving
+
 
 class ServerHarness:
+    """The extension host, with the web server and the route table beside it."""
     def __init__(self, module):
         self.module = module
         self.app = None
 
     def __getattr__(self, name):
-        return getattr(self.module, name)
+        return getattr(next((place for place in (self.module, core, serving) if hasattr(place, name)), self.module), name)
 
     @property
     def LIB(self):
@@ -32,7 +34,7 @@ class ServerHarness:
 def server(tmp_path_factory):
     os.environ["NPCGEN_LIBRARY"] = str(tmp_path_factory.mktemp("library"))
     os.environ["NPCGEN_COMFY_URL"] = "http://127.0.0.1:9"
-    return ServerHarness(importlib.import_module("server"))
+    return ServerHarness(extension_host)
 
 
 @pytest.fixture
@@ -49,6 +51,14 @@ def running(server):
     server.app = None
     del server.ROUTES[routes_before:]
     server.reset_extensions()
+
+
+def test_an_addons_own_tests_find_what_they_need_in_server_py():
+    """They import server, start the app from it, register the add-on and clear up afterwards."""
+    import server
+    assert server.ROUTES is core.ROUTES and server.API_VERSION == core.API_VERSION
+    for name in ("App", "create_server", "load_extensions", "make_host", "reset_extensions"):
+        assert callable(getattr(server, name)), name
 
 
 def fetch(base, path, method="GET", body=None, headers=None):
@@ -302,7 +312,7 @@ def test_a_switch_that_breaks_counts_as_off(server, running, tmp_path):
 def test_registering_a_page_again_without_a_switch_removes_the_old_switch(server, tmp_path):
     server.add_page("demo", "One", tmp_path, visible=lambda: False)
     server.add_page("demo", "Two", tmp_path)
-    assert server._shown("demo")
+    assert server.shown("demo")
     server.reset_extensions()
 
 

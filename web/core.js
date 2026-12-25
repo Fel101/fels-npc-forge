@@ -68,7 +68,8 @@ export async function api(method, path, body) {
   let response;
   try { response = await fetch(path, options); } catch { throw new Error('Cannot reach the NPC server. Is it still running?'); }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `The server reported an error (code ${response.status}) and gave no details.`);
+  if (!response.ok) throw Object.assign(new Error(data.error || `The server reported an error (code ${response.status}) and gave no details.`),
+    { status: response.status });
   return data;
 }
 export const safe = fn => async (...args) => { try { return await fn(...args); } catch (error) { toast(error.message || String(error), 'error'); } };
@@ -87,9 +88,11 @@ const OLD_ENGINE_DEFAULTS = { image_model: 'mage', edit_model: 'mage', engine_fa
 const DEFAULTS_STAMP = 'defaults-2026-11-30';
 const OLD_DEFAULTS = { three_d_hunyuan_source: 'sprite', three_d_idol_source: 'sprite' };
 export const S = {
-  cfg: null, health: null, view: 'create', outdated: false,
+  cfg: null, health: null, writer: null, view: 'create', outdated: false,
   recipe: null,
   draft: null, dirty: false, dialogueDirty: false, locks: new Set(),
+  base: null,                       // the open character as the library had it when it was opened or saved (web/unsaved.js)
+  edited: new Set(),                // the fields changed by hand on a character that is not in the library yet (web/unsaved.js)
   library: [], castPacks: [], filter: { q: '', setting: '', style: '' }, selected: new Set(),
   trash: [], trashOpen: false,      // the characters deleted from the library (GET /api/trash), and whether the Library shows them
   versionsOpen: {},                 // which pictures have their list of earlier versions open (by slot: portrait, expressions/happy...)
@@ -113,6 +116,7 @@ function defaultRecipe() {
       gait: 'normal', cutout_frames: 24 },                    // the cut-out walk's own (web/walk-view.js)
     sheet: { on: false, views: (S.cfg.sheet?.views || []).map(view => view.id), pose: S.cfg.sheet?.default_pose || '' },
     voice: { on: false, engine: 'qwen', takes: 3, lines: false },
+    writer: { model: '', describe: true },                     // which local text model writes ('': the server's pick), and whether it fills in a described sheet
   };
 }
 
@@ -122,7 +126,7 @@ export function loadRecipe() {
     const saved = JSON.parse(localStorage.getItem(LS_KEY));
     if (saved && typeof saved === 'object') {
       const recipe = { ...base, ...saved, assets: { ...base.assets, ...saved.assets }, options: { ...base.options, ...saved.options },
-        constraints: { ...base.constraints, ...saved.constraints }, anim: { ...base.anim, ...saved.anim }, sheet: { ...base.sheet, ...saved.sheet }, voice: { ...base.voice, ...saved.voice },
+        constraints: { ...base.constraints, ...saved.constraints }, anim: { ...base.anim, ...saved.anim }, sheet: { ...base.sheet, ...saved.sheet }, voice: { ...base.voice, ...saved.voice }, writer: { ...base.writer, ...saved.writer },
         presets: saved.presets && typeof saved.presets === 'object' && !Array.isArray(saved.presets) ? saved.presets : {} };
       if (!S.cfg.sheet?.poses.some(pose => pose.id === recipe.sheet.pose)) recipe.sheet.pose = base.sheet.pose;
       if (!S.cfg.settings[recipe.setting]) recipe.setting = base.setting;

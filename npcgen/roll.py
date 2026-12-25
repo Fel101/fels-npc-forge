@@ -129,11 +129,24 @@ def as_list(value):
     return [str(s).strip() for s in value if str(s).strip()]
 
 
+# Words that start with a vowel but not its sound ("a uniformed guard", "a utility worker", "a one-eyed smith"), and the other
+# way round ("an heir"). "unidentified", "uninvited" and "unimportant" are not among the first.
+_SOUNDS_LIKE_YOU = re.compile(r"uni(?![dmn])|us[aeiu]|uti|eu|ewe|one\b|once\b")
+_SILENT_H = re.compile(r"hour|honest|honou?r|heir")
+# Two or three capitals are spelled out: "an FBI agent", "an MP", "a UN envoy". (Longer ones are mostly read as words: NASA.)
+_SPELLED_OUT = re.compile(r"([A-Z])[A-Z]{1,2}\b")
+
+
 def article(noun):
-    n = noun.strip().lower()
-    if n.startswith(("uni", "use", "eu", "one")):
+    """"a" or "an", as `noun` sounds."""
+    n = noun.strip()
+    spelled = _SPELLED_OUT.match(n)
+    if spelled:
+        return "an" if spelled.group(1) in "AEFHILMNORSX" else "a"
+    n = n.lower()
+    if _SOUNDS_LIKE_YOU.match(n):
         return "a"
-    return "an" if n[:1] in "aeiou" or n.startswith(("hour", "honest")) else "a"
+    return "an" if n[:1] in tuple("aeiou") or _SILENT_H.match(n) else "a"
 
 
 def age_group_for(common, age):
@@ -327,6 +340,8 @@ def normalize(data, npc):
     profile["age_group"] = age_group_for(common, profile["age"])
     if p_in.get("age_source") in AGE_SOURCES:                  # how a described character's age came about (roll_npc)
         profile["age_source"] = p_in["age_source"]
+    if isinstance(p_in.get("text_models"), list) and p_in["text_models"]:      # the text models that wrote some of the sheet (npcgen/writer.py)
+        profile["text_models"] = [_text(x, 80) for x in p_in["text_models"][:8]]
     grown = {"adult": True} if npc.get("adult") is True or setting.get("_extension_adult") else {}
     if grown and profile["age"] < ADULT_AGE:
         raise ValueError(f"This character was made as a grown adult, so the age must be {ADULT_AGE} or more")

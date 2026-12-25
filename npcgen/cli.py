@@ -1127,7 +1127,7 @@ def main(argv=None):
     app = None
     try:
         if argv[:2] == ["body", "use"] and extension_dir.is_dir():
-            from server import load_extensions
+            from .api.extension_host import load_extensions
             app = App()
             load_extensions(extension_dir, app=app)
         data = roll.load_data()

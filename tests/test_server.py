@@ -1,10 +1,12 @@
 """End-to-end API tests against a real in-process server. ComfyUI is deliberately unreachable (nothing listens on
 port 9), which also lets us test the failure path of a generation job."""
 import base64
+import copy
 import importlib
 import io
 import json
 import os
+import socket
 import threading
 import time
 import urllib.error
@@ -38,10 +40,33 @@ def api(tmp_path_factory):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
-    call.app = app
+    call.app, call.httpd = app, httpd
     yield call
     httpd.shutdown()
     httpd.server_close()
+
+
+def test_a_burst_of_connections_is_never_refused(api):
+    """A browser opens several connections at once for the page's files; one refused script file leaves the page blank."""
+    host, port = api.httpd.server_address[:2]
+    refused, gate = [], threading.Event()
+
+    def connect():
+        gate.wait()
+        try:
+            socket.create_connection((host, port), 10).close()
+        except OSError as exc:
+            refused.append(exc)
+
+    for _ in range(5):
+        gate.clear()
+        threads = [threading.Thread(target=connect) for _ in range(40)]
+        for thread in threads:
+            thread.start()
+        gate.set()
+        for thread in threads:
+            thread.join()
+    assert refused == []
 
 
 def test_requests_that_did_not_come_from_our_own_page_are_refused(api):
@@ -113,7 +138,7 @@ def test_character_card_endpoints_and_altera_inbox(api, monkeypatch, tmp_path):
 def test_character_audition_api_validates_before_queueing_and_keeps_partial_reports(api, monkeypatch):
     from npcgen.voice import audio, record
     import numpy as np
-    server = importlib.import_module('server')
+    from npcgen.api import voices
     _, draft = api('POST', '/api/roll', {'setting': 'modern', 'style': 'semi_real'})
     _, npc = api('POST', '/api/npcs', draft)
     path = f'/api/npcs/{npc["id"]}/voice/auditions'
@@ -127,7 +152,7 @@ def test_character_audition_api_validates_before_queueing_and_keeps_partial_repo
     api.app.lib.update(npc['id'], install)
     assert api('POST', path, {'names': []})[0] == 400
     captured = []
-    monkeypatch.setattr(server, '_voice_job', lambda npc_id, request: captured.append(request) or {'id': 'audition-test', 'total': 4})
+    monkeypatch.setattr(voices, '_voice_job', lambda npc_id, request: captured.append(request) or {'id': 'audition-test', 'total': 4})
     status, queued = api('POST', path, {'names': 'Vael'})
     assert status == 200 and queued['job']['total'] == 4 and len(captured[0]['tests']) == 4
     suite = queued['npc']['voice']['auditions'][0]
@@ -142,8 +167,9 @@ def test_character_audition_api_validates_before_queueing_and_keeps_partial_repo
 
 
 def test_importing_server_does_not_create_an_application_singleton(api):
+    from npcgen.api import core
     server = importlib.import_module("server")
-    assert not hasattr(server, "APP") and not hasattr(server, "LIB") and server._CURRENT_APP.get() is None
+    assert not hasattr(server, "APP") and not hasattr(server, "LIB") and core.CURRENT_APP.get() is None
 
 
 def test_non_loopback_requires_authentication_and_never_exposes_the_token(tmp_path):
@@ -360,11 +386,29 @@ def test_identity_health_does_not_need_comfyui(api, monkeypatch):
     assert health["fels"]["app"] == "npc-forge"
 
 
+def test_only_a_missing_record_is_not_found_and_a_bug_is_reported_as_one(api, monkeypatch, capsys):
+    """Any KeyError used to answer 404 "Not found: 'x'", so a mistake in the code looked like a character that does not exist."""
+    from npcgen.errors import NotFound
+    for path in ("/api/jobs/abc123/cancel", "/api/jobs/abc123/retry", "/api/scenes/jobs/abc123/cancel"):
+        assert api("POST", path)[0] == 404
+    assert api("GET", "/api/scenes/jobs/abc123")[0] == 404
+    assert api("POST", "/api/scenes/no-such-scene/frames") == (404, {"error": "Not found: no-such-scene"})
+
+    def missing():
+        raise NotFound("the lamp")
+    monkeypatch.setattr(api.app.lib, "trashed", missing)
+    assert api("GET", "/api/trash") == (404, {"error": "Not found: the lamp"})
+    assert "Traceback" not in capsys.readouterr().err
+    monkeypatch.setattr(api.app.lib, "trashed", lambda: {}["folder"])
+    code, answer = api("GET", "/api/trash")
+    assert code == 500 and answer["error"] == "Server error: KeyError: 'folder'"
+    assert "Traceback" in capsys.readouterr().err
+
+
 def test_gpu_light_reads_the_live_suite_lock_without_comfyui(api, monkeypatch, tmp_path):
-    from npcgen import fels_suite
+    from npcgen import fels_suite, gpu
 
     monkeypatch.setenv("FELS_SUITE_DIR", str(tmp_path))
-    server = importlib.import_module("server")
 
     def unexpected_check(*args, **kwargs):
         pytest.fail("The GPU light must not contact ComfyUI")
@@ -380,7 +424,7 @@ def test_gpu_light_reads_the_live_suite_lock_without_comfyui(api, monkeypatch, t
     forge = fels_suite.GpuLock("npc-forge")
     free = {"holders": [], "alone": None}
     with monkeypatch.context() as scoped:
-        scoped.setattr(server.gpu, "check", unexpected_check)
+        scoped.setattr(gpu, "check", unexpected_check)
         assert status() == free
         try:
             assert lab.acquire("Kokoro 82M", timeout=0)
@@ -682,6 +726,53 @@ def test_dialogue_pack_can_be_generated_edited_and_exported_without_a_text_model
     api("DELETE", f"/api/npcs/{npc_id}")
 
 
+def test_two_editors_of_one_character_both_keep_their_edits_and_a_clash_is_refused(api):
+    """Two browser tabs, or a tab and an agent: the last save used to put its own copy over the other's without a word."""
+    _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
+    _, was = api("POST", "/api/npcs", draft)
+    url = f"/api/npcs/{was['id']}"
+
+    def edit(**profile):
+        return {**was, "profile": {**was["profile"], **profile}}
+
+    assert any(row["id"] == was["id"] and row["created"] == was["created"] for row in api("GET", "/api/npcs")[1])
+    assert api("PUT", url, {**edit(goal="one"), "was": was})[0] == 200
+    status, both = api("PUT", url, {**edit(quirk="two"), "was": was})
+    assert status == 200 and (both["profile"]["goal"], both["profile"]["quirk"]) == ("one", "two")
+
+    status, refused = api("PUT", url, {**edit(goal="three", age=was["profile"]["age"]), "was": was})
+    assert status == 409 and refused["error"].endswith("in the same place: goal.")
+    assert api("GET", url)[1]["profile"]["goal"] == "one"
+    status, mine = api("PUT", url, {**edit(goal="three"), "was": was, "keep_mine": True})
+    assert status == 200 and (mine["profile"]["goal"], mine["profile"]["quirk"]) == ("three", "two")
+
+    assert api("PUT", url, edit(goal="four"))[1]["profile"]["quirk"] == was["profile"]["quirk"]   # without `was`: as it always was
+    assert api("PUT", url, {**edit(), "was": "yesterday"})[0] == 400
+    assert "was" not in api("GET", url)[1]
+    api("DELETE", url)
+
+
+def test_dialogue_that_was_changed_somewhere_else_is_not_overwritten_without_a_word(api):
+    _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
+    _, saved = api("POST", "/api/npcs", draft)
+    url = f"/api/npcs/{saved['id']}/dialogue"
+    pack = api("POST", f"{url}/generate")[1]["dialogue"]
+
+    def edit(text):
+        changed = copy.deepcopy(pack)
+        changed["lines"]["greeting"][0]["text"] = text
+        return {"dialogue": changed, "was": pack["lines"]}
+
+    assert api("PUT", url, edit("One."))[0] == 200
+    assert api("PUT", url, edit("One."))[0] == 200                          # the same change twice is no clash
+    status, refused = api("PUT", url, edit("Two."))
+    assert status == 409 and "changed somewhere else" in refused["error"]
+    greeting = lambda: api("GET", f"/api/npcs/{saved['id']}")[1]["dialogue"]["lines"]["greeting"][0]["text"]  # noqa: E731
+    assert greeting() == "One."
+    assert api("PUT", url, {**edit("Two."), "keep_mine": True})[0] == 200 and greeting() == "Two."
+    api("DELETE", f"/api/npcs/{saved['id']}")
+
+
 def _photo_data_url():
     out = io.BytesIO()
     Image.new("RGB", (48, 48), (10, 120, 200)).save(out, "PNG")
@@ -968,7 +1059,7 @@ def test_a_rolled_character_carries_its_manner_through_the_library(api):
 
 
 def test_the_page_and_the_server_agree_on_the_api_version(api):
-    """web/app.js and server.py must be bumped together, or a stale server would crash the page instead of showing a banner."""
+    """web/app.js and npcgen/api/core.py must be bumped together, or a stale server would crash the page instead of showing a banner."""
     import pathlib
     import re
     js = (pathlib.Path(__file__).resolve().parent.parent / "web" / "app.js").read_text("utf-8")
@@ -1065,8 +1156,8 @@ def test_the_earlier_3d_models_are_listed_restored_and_deleted_through_the_route
 
 
 def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api, monkeypatch):
+    from npcgen.api import serving
     from test_import3d import glb, mesh_doc
-    server = importlib.import_module("server")
     _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
     _, saved = api("POST", "/api/npcs", draft)
     npc_id, lib = saved["id"], api.app.lib
@@ -1098,7 +1189,7 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
         assert api("POST", path, headers=kind, raw_body=data)[0] == 409
     finally:
         api.app.jobs.busy_npc = busy
-    monkeypatch.setattr(server, "MAX_MODEL_BODY", 100)
+    monkeypatch.setattr(serving, "MAX_MODEL_BODY", 100)
     status, big = api("POST", path, headers=kind, raw_body=data)
     assert status == 413 and "too large" in big["error"]
     api("DELETE", f"/api/npcs/{npc_id}")
@@ -1107,12 +1198,12 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
 def test_a_browser_that_went_away_is_not_a_server_error(api, monkeypatch, capsys):
     """Windows raises ConnectionAbortedError (WinError 10053) when a browser cancels a request. It is a ConnectionError
     like a broken pipe or a reset, so nothing is answered and no traceback is printed (Qwen4's review, 2026-12-06)."""
-    import server
+    from npcgen import hardware
 
     def gone():
         raise ConnectionAbortedError(10053, "An established connection was aborted by the software in your host machine")
 
-    monkeypatch.setattr(server.hardware, "your_pc", gone)
+    monkeypatch.setattr(hardware, "your_pc", gone)
     with pytest.raises((urllib.error.URLError, ConnectionError)):
         api("GET", "/api/health")
     assert "Traceback" not in capsys.readouterr().err

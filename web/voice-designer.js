@@ -80,7 +80,8 @@ export function createVoiceDesigner({ afterSubmit, renderGallery, saveDraft, sta
   }
 
   function labControls(n, v, busy) {
-    if (!labCatalog) return null;
+    if (!labCatalog) return ENG?.lab_api ? h('section', { class: 'card stack' }, h('h3', {}, 'Voice Lab'),
+      h('p', { class: 'hint', role: 'status' }, 'Looking for Voice Lab…')) : null;
     const refresh = btn('Refresh Voice Lab', 'refresh', act(async () => { await loadLab(); paint(); }), { cls: 'small' });
     if (!labCatalog.connected) return h('section', { class: 'card stack' }, h('h3', {}, 'Voice Lab'),
       h('p', {}, labCatalog.message), h('p', {}, h('a', { href: 'https://github.com/Fel101/fels-voice-lab/releases' }, 'Get Voice Lab')), refresh);
@@ -490,12 +491,21 @@ export function createVoiceDesigner({ afterSubmit, renderGallery, saveDraft, sta
     } finally { loading = false; paint(); }
   }
 
+  let opening = 0;
   async function openTab(id) {
-    await loadEngines(true);
-    await refreshLibrary();
+    // The tab opens at once and Voice Lab's part follows: with Voice Lab closed, looking for it takes about two seconds.
+    // S.view is set here and nowhere below, so an answer that arrives after another tab was opened changes nothing.
+    const turn = ++opening, first = !ENG;
+    const left = () => turn !== opening || S.view !== 'voices';
     S.view = 'voices'; render();
+    ENG = await api('GET', '/api/voice/engines');
+    const lab = ENG.lab_api ? loadLab().then(paint) : null;
+    await refreshLibrary();
+    if (left()) return;
+    if (first) render();                                   // the buttons at the top depend on what the server offers
     const wanted = id || selectedNpc?.id || S.draft?.id || S.library[0]?.id;
     if (wanted && S.library.some(n => n.id === wanted)) await selectCharacter(wanted, true);
+    await lab;
   }
 
   async function onJobChange(job) {

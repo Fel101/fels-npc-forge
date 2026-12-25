@@ -192,16 +192,17 @@ def test_the_scripts_are_there_with_the_right_line_endings():
 def server_module(tmp_path, monkeypatch):
     monkeypatch.setenv("NPCGEN_LIBRARY", str(tmp_path / "library"))
     monkeypatch.setenv("NPCGEN_COMFY_URL", "http://127.0.0.1:9")
-    server = importlib.import_module("server")
+    from npcgen.api import updates as server
     monkeypatch.setattr(server, "UPDATE_DIR", tmp_path / "update")
-    monkeypatch.setitem(server._UPDATE, "checks", updates.UpdateChecks(tmp_path / "update", run=lambda: updates.check(current="1.0.0", fetch=lambda url: release())))
-    monkeypatch.setitem(server._UPDATE, "started", False)
-    monkeypatch.setitem(server._UPDATE, "server", None)
+    monkeypatch.setitem(server.STATE, "checks", updates.UpdateChecks(tmp_path / "update", run=lambda: updates.check(current="1.0.0", fetch=lambda url: release())))
+    monkeypatch.setitem(server.STATE, "started", False)
+    monkeypatch.setitem(server.STATE, "server", None)
     return server
 
 
 def call(server, method, path, body=None):
-    for route_method, pattern, fn in server.ROUTES:
+    from npcgen.api import core
+    for route_method, pattern, fn in core.ROUTES:
         match = pattern.fullmatch(path) if hasattr(pattern, "fullmatch") else None
         if route_method == method and match:
             return fn({}, body or {}, *match.groups())
@@ -216,10 +217,10 @@ def test_the_routes_check_plan_and_start_the_update(server_module, monkeypatch):
     assert state["version"] == __version__ and state["last"] is None and state["notice"] is None
     assert call(server, "POST", "/api/update/check")["newer"] is True
     plan = {"ok": True, "newer": True, "from": "1.0.0", "to": "9.0.0", "steps": ["a"], "notes": []}
-    monkeypatch.setitem(server._UPDATE, "runner", lambda command, **kw: types.SimpleNamespace(returncode=0, stdout="noise\n" + json.dumps(plan) + "\n", stderr=""))
+    monkeypatch.setitem(server.STATE, "runner", lambda command, **kw: types.SimpleNamespace(returncode=0, stdout="noise\n" + json.dumps(plan) + "\n", stderr=""))
     assert call(server, "POST", "/api/update/plan") == plan
     started = []
-    monkeypatch.setitem(server._UPDATE, "starter", lambda command, **kw: started.append(command))
+    monkeypatch.setitem(server.STATE, "starter", lambda command, **kw: started.append(command))
     if os.name != "nt":
         with pytest.raises(server.ApiError):
             call(server, "POST", "/api/update/start")
@@ -237,7 +238,7 @@ def test_update_now_waits_for_the_queue_unless_told_to_stop_it(server_module, mo
     stopped = []
     jobs = types.SimpleNamespace(busy=lambda: not stopped, cancel=lambda *a: stopped.append(True))
     monkeypatch.setattr(server, "current_app", lambda: types.SimpleNamespace(jobs=jobs))
-    monkeypatch.setitem(server._UPDATE, "starter", lambda command, **kw: None)
+    monkeypatch.setitem(server.STATE, "starter", lambda command, **kw: None)
     with pytest.raises(server.ApiError, match="Jobs are waiting or running"):
         call(server, "POST", "/api/update/start")
     assert call(server, "POST", "/api/update/start", {"stop_jobs": True}) == {"started": True} and stopped
@@ -246,9 +247,9 @@ def test_update_now_waits_for_the_queue_unless_told_to_stop_it(server_module, mo
 def test_the_server_names_itself_while_it_runs(server_module, tmp_path, monkeypatch):
     server = server_module
     monkeypatch.setattr(server, "RUNNING_FILE", tmp_path / "local" / "running.json")
-    server._mark_running(8765)
+    server.mark_running(8765)
     assert json.loads(server.RUNNING_FILE.read_text("utf-8")) == {"pid": os.getpid(), "port": 8765}
-    server._unmark_running()
+    server.unmark_running()
     assert not server.RUNNING_FILE.exists()
 
 

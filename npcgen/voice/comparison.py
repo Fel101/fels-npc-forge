@@ -6,6 +6,7 @@ import uuid
 
 from ..library import now
 from . import record
+from ..errors import NotFound
 
 ID = re.compile(r"^[a-f0-9]{12}$")
 
@@ -50,7 +51,7 @@ def review(lib, npc_id, comparison_id, take_id, body):
         session = next((s for s in v.get("comparisons", []) if s["id"] == comparison_id), None)
         candidate = next((c for c in session["candidates"] if c["id"] == take_id), None) if session else None
         if not candidate:
-            raise KeyError(take_id)
+            raise NotFound(take_id)
         rating = body.get("rating", candidate["rating"])
         favorite = body.get("favorite", candidate["favorite"])
         notes = body.get("notes", candidate["notes"])

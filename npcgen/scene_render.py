@@ -14,6 +14,7 @@ import wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from .errors import NotFound
 from .scenes import BACKDROPS, FPS, compile_timeline
 from .voice import character_rig
 
@@ -296,9 +297,14 @@ class SceneRenderJobs:
         self.pending.put(job_id)
         return dict(job)
 
+    def _known(self, job_id):
+        if job_id not in self.jobs:
+            raise NotFound(job_id)
+        return self.jobs[job_id]
+
     def get(self, job_id):
         with self.lock:
-            return dict(self.jobs[job_id]["public"])
+            return dict(self._known(job_id)["public"])
 
     def busy(self, scene_id):
         with self.lock:
@@ -307,7 +313,7 @@ class SceneRenderJobs:
 
     def cancel(self, job_id):
         with self.lock:
-            item = self.jobs[job_id]
+            item = self._known(job_id)
             item["cancel"].set()
             if item["public"]["status"] == "queued":
                 item["public"]["status"] = "cancelled"

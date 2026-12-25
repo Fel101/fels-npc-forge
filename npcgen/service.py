@@ -1,6 +1,7 @@
 """Validation of generation requests, shared by the web server and the CLI. Raises ValueError with readable messages."""
 import base64
 import binascii
+import copy
 import io
 import re
 
@@ -277,7 +278,7 @@ def clean_photo(raw):
     """A client-submitted data URL (or bare base64), decoded into normalised, EXIF-corrected PNG bytes.
 
     Raises ValueError on anything that is not a real, decodable image -- the same contract every other clean_*
-    helper in this module has, so server.py can turn it into a 400 the same way it does for the rest.
+    helper in this module has, so npcgen/api can turn it into a 400 the same way it does for the rest.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError("No image data was sent")
@@ -298,6 +299,35 @@ def clean_photo(raw):
     if max(image.size) > MAX_PHOTO_DIMENSION:
         image.thumbnail((MAX_PHOTO_DIMENSION, MAX_PHOTO_DIMENSION), Image.LANCZOS)
     return media.png(image, ai_generated=False), list(image.size)
+
+
+EDIT_PARTS = ("setting", "style", "freeform", "morphology")      # beside the profile and the appearance, which are merged field by field
+
+
+def merge_edit(saved, was, mine):
+    """An edit of a character that was changed somewhere else since the editor opened it: (the character with both changes, [the
+    fields both changed, to different things]). `was` is the character as the editor opened it, `mine` as it wants to save it.
+    A field only one side changed takes that change; one that both changed keeps `mine` and is named."""
+    merged, clashes = copy.deepcopy(mine), []
+
+    def settle(into, now, before, key):
+        if now.get(key) == before.get(key) or now.get(key) == into.get(key):
+            return                                                  # nobody else changed it, or to the same thing
+        if into.get(key) != before.get(key):
+            clashes.append(key.replace("_", " "))
+        elif key in now:
+            into[key] = copy.deepcopy(now[key])
+        else:
+            into.pop(key, None)
+
+    for key in EDIT_PARTS:
+        if key in was and key in saved:                             # (an older record has not all of them, and the editor fills them in)
+            settle(merged, saved, was, key)
+    for part in ("profile", "appearance"):
+        now, before = saved.get(part) or {}, was.get(part) if isinstance(was.get(part), dict) else {}
+        for key in sorted({*now, *before, *merged[part]}):
+            settle(merged[part], now, before, key)
+    return merged, clashes
 
 
 def default_options(cfg):
@@ -333,7 +363,7 @@ def clean_options(raw, cfg):
     raw = _object(raw, "options")
     base = default_options(cfg)
     opt = {**base, **{k: v for k, v in raw.items() if k in base}}
-    for key in ("transparent_sprite", "transparent_portrait", "save_candidates", "reroll", "engine_fallback"):
+    for key in ("transparent_sprite", "transparent_portrait", "save_candidates", "reroll", "engine_fallback", "wait_for_comfy"):
         opt[key] = _boolean(raw, key, bool(base[key]))
     if not isinstance(opt["quality"], str) or opt["quality"] not in cfg["quality"]:
         opt["quality"] = "standard"

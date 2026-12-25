@@ -1,9 +1,9 @@
-"""Write docs/api.md: every HTTP route server.py serves, grouped by what it works on, from the @route table.
+"""Write docs/api.md: every HTTP route NPC Forge serves, grouped by what it works on, from the @route table.
 
     python scripts/make_api_doc.py            # writes docs/api.md
     python scripts/make_api_doc.py --check    # exits 1 when docs/api.md is out of date (tests/test_api_doc.py runs this)
 
-Nothing is imported or started: server.py is only read.
+Nothing is imported or started: the files in npcgen/api/ are only read.
 """
 import argparse
 import ast
@@ -12,12 +12,12 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SERVER = ROOT / "server.py"
+API = ROOT / "npcgen" / "api"
 DOC = ROOT / "docs" / "api.md"
 
 INTRO = """# The HTTP API
 
-Every route `server.py` serves, written by `scripts/make_api_doc.py` from the server's own route table (run it again after
+Every route NPC Forge serves, written by `scripts/make_api_doc.py` from the route files in `npcgen/api/` (run it again after
 adding a route; a test fails while this page is out of date). The page itself uses exactly these routes, so the quickest way
 to see a request's body is to do the thing in the page with the browser's network panel open.
 
@@ -72,6 +72,12 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 ## Changes
 
+- **API 57.** `GET /api/search?q=words` looks through what is written about the characters (bio, description, manner, outfit,
+  dialogue): `found` has, by character id, the `words` each one has and the `parts` they are in (`label`, `text`, `words`).
+  `POST /api/backup` puts the whole library in one ZIP in the folder that `POST /api/backup/folder` saved;
+  `GET /api/backup?progress=1` follows it (`run.state`: `copying`, `checking`, `done`, `failed` or `stopped`), and
+  `POST /api/backup/stop` ends it.
+- **API 56.** A local text model writes dialogue and a described character's sheet ([writing.md](writing.md#for-other-programs-api-56)).
 - **API 55.** The pixel game kit. `GET /api/npcs/{npc}/kit.zip?profile=<name>` writes one character's kit in a game
   profile: `field/`, `battle/`, `busts/` and `icons/` (with `items=a,b,c` or `all`), a `kit.json` (sizes, anchors, frame
   rates, palette, engines, and what is `missing` and what to look at, `notes`), a Godot SpriteFrames per part and
@@ -128,9 +134,10 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 """
 
 GROUPS = [  # (title, path prefixes after /api/), first match wins
-    ("Server, settings and the queue", ("health", "config", "gpu", "jobs", "licences", "choices", "manner")),
+    ("Server, settings and the queue", ("health", "config", "backup", "gpu", "jobs", "licences", "choices", "manner")),
+    ("Writing with a local text model", ("writer", "write")),
     ("Cast packs", ("cast-packs",)),
-    ("Characters", ("roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
+    ("Characters", ("search", "roll", "preview", "cast", "npcs", "trash", "generate", "describe", "photo", "export.zip")),
     ("Items", ("items", "glasses", "clothing", "equip")),
     ("The pixel game kit", ("game-profiles", "palettes")),
     ("3D import", ("import-3d",)),
@@ -140,9 +147,14 @@ GROUPS = [  # (title, path prefixes after /api/), first match wins
 ]
 
 
-def routes(source=None):
-    """[(method, pattern, handler name, first docstring sentence)] in the order server.py declares them."""
-    tree = ast.parse(source if source is not None else SERVER.read_text("utf-8"))
+def routes():
+    """[(method, pattern, handler name, first docstring sentence)] of every file in npcgen/api/, in the order each declares them."""
+    return [found for path in sorted(API.glob("*.py")) for found in routes_in(path.read_text("utf-8"))]
+
+
+def routes_in(source):
+    """The same for one file's text."""
+    tree = ast.parse(source)
     consts = {target.id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
               and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
               for target in node.targets if isinstance(target, ast.Name)}
@@ -229,10 +241,8 @@ DESCRIBED = {
     "list_jobs": "The queue: every job with its steps, status and `code`.",
     "cancel_all": "Stop every queued and running job.",
     "cancel_job": "Stop one job.",
-    "retry_job": "Run a failed or stopped job again from its first unfinished step.",
     "create_npc": "Save a character (a rolled one, or one written by hand).",
     "get_npc": "One character: its sheet and every asset's record.",
-    "update_npc": "Change a character's sheet; what was made from it is marked out of date unless `keep_fresh` names it.",
     "delete_npc": "Move a character to the trash.",
     "generate": "Queue pictures, animations, 3D and voice for a character: body {npc_id, assets, options}.",
     "list_npcs": "The library, one row per character (filters: `project`, `test`).",

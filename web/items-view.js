@@ -118,6 +118,7 @@ export function createItemController({ render, afterSubmit }) {
     listTimer = setTimeout(async () => {
       if (S.view !== 'items' || form) return;
       await refresh();
+      if (S.view !== 'items' || form) return;    // (left while it was asking)
       renderItems();
       watchList(round + 1);
     }, 3000);
@@ -184,7 +185,7 @@ export function createItemController({ render, afterSubmit }) {
   // ---- asking for work --------------------------------------------------------------------------------------------------------------------
   function jobOptions(reroll) {
     const o = S.recipe.options;
-    return { best, quality: o.quality, image_model: o.image_model, edit_model: o.edit_model, three_d_quality: o.three_d_quality, reroll };
+    return { best, quality: o.quality, image_model: o.image_model, edit_model: o.edit_model, three_d_quality: o.three_d_quality, reroll, wait_for_comfy: true };
   }
 
   async function make(request, label, reroll = false) {

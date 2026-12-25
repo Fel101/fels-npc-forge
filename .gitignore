@@ -9,6 +9,8 @@ voice-models/
 animations/
 .venv/
 .ruff_cache/
+# videos and other things made from the app
+/out/
 # NPC Forge's own Python (setup.bat, Setup.exe) and the release files scripts/build_installer.py makes
 /python/
 /python.partial/

@@ -4,6 +4,7 @@ import os
 import pytest
 
 import server
+from npcgen.api import serving, updates
 from npcgen import config, fels_suite, mcp
 from scripts import start
 
@@ -11,7 +12,8 @@ from scripts import start
 @pytest.fixture
 def isolated_startup(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ROOT", tmp_path)
-    monkeypatch.setattr(server, "RUNNING_FILE", tmp_path / "local" / "running.json")
+    monkeypatch.setattr(config, "CONFIG_FILE", None)            # the config.json in that ROOT
+    monkeypatch.setattr(updates, "RUNNING_FILE", tmp_path / "local" / "running.json")
     monkeypatch.setenv("FELS_SUITE_DIR", str(tmp_path / "suite"))
     monkeypatch.setenv("NPCGEN_LIBRARY", str(tmp_path / "library"))
     monkeypatch.delenv("NPCGEN_PORT", raising=False)
@@ -51,7 +53,7 @@ def test_server_announces_the_bound_port_and_removes_it_on_exit(isolated_startup
         assert entry["api"] == server.API_VERSION
         assert entry["instance"]
 
-    monkeypatch.setattr(server.NPCServer, "serve_forever", serve_once)
+    monkeypatch.setattr(serving.NPCServer, "serve_forever", serve_once)
     server.main()
     assert not fels_suite.address_path("npc-forge").exists()
 

@@ -23,8 +23,9 @@ How (cleanup3d.refine, with `hands`):
      "npcforge_hand"). The new hand's 21 points and wrist ring go into the report, for the rig (npcgen/rig3d.py), whose
      finger bones then sit exactly in the new fingers.
 
-Only when asked ("Clean hands" in the Game version section, or --clean-hands): paws, claws and hooves must keep their
-own shape, and a future generator may make good hands itself.
+Steps 1 to 3 are done for every clean-up with pictures where SDPose is installed (cleanup3d.refine, with `poses`), so that a
+picture's hands stay off the clothes; the skin colour is then not used. Step 4 only when asked ("Clean hands" in the Game version
+section, or --clean-hands): paws, claws and hooves must keep their own shape, and a future generator may make good hands itself.
 """
 import io
 import json
@@ -42,7 +43,16 @@ HEIGHT_M = 1.7            # the frame the pose views and the hands script share 
 TIMEOUT_SECONDS = 600
 SIDE_VIEW = {"l": "left", "r": "right"}   # the pose view that sees each hand from the side (rig_keypoints.SIDE_VIEW)
 ARM = {"l": (6, 7), "r": (3, 4)}          # SDPose's body points of each elbow and wrist (rig_keypoints.BODY)
+NEAR_ARM = {"side_left": "l", "side_right": "r"}      # the arm a side picture shows; it guesses the other one through the body
 ARM_WIDTH = 0.045                         # of a picture's height: a forearm, and a little either side, across
+MARGIN = 0.012                            # of a picture's height: fingertips and edges SDPose's points stop short of
+# How far up or down from the model's own a picture draws a hand (shares of the figure's height, measured on Corwin, Linnet,
+# Alaric and Bram, 2026-12-24): 0.02 at most where both arms are held alike, 0.034 to 0.067 lower in side pictures whose arms hang
+# straight beside a model whose arms stand out, 0.16 higher in Bram's back picture (hands on his hips). Corwin's quiver, taken for
+# a hand, was 0.38 higher.
+ELSEWHERE, NO_HAND = 0.025, 0.25
+WIDER_ARM, WIDER_MARGIN = 0.055, 0.02           # elsewhere, the drawn cuff and outline fall on the clothes too
+DRAWN_ARM, DRAWN_HAND = 1, 2                    # picture_hands' masks: a hand or forearm; a hand drawn elsewhere than the model's
 MIN_SCORE = 0.3
 
 
@@ -82,7 +92,7 @@ def find(cfg, model_glb, finder, cancel=None):
 
 
 def points(keys, positions):
-    """Each hand's 21 points and then its elbow (22 rows) in the model's own frame (glTF: Y up), or NaN where SDPose was
+    """Each hand's 21 points, then its elbow and shoulder (23 rows), in the model's own frame (glTF: Y up), or NaN where SDPose was
     unsure, from keys (find()) and the model's vertex positions (world space, any number). Across comes from the front
     view, depth from the view that sees the hand's side and height from both, as rig_keypoints.Keypoints.point does; the
     pose views put the model where npcgen/blender/rig_humanoid.load does (Blender's axes, scaled to HEIGHT_M, feet at 0,
@@ -106,12 +116,12 @@ def points(keys, positions):
         beside = np.asarray(keys["views"][SIDE_VIEW[side]][f"hand_{side}"], float).reshape(-1, 3)
         if len(front) < 21 or len(beside) < 21:
             continue
-        elbow = ARM[side][0]
+        elbow, shoulder = ARM[side][0], ARM[side][0] - 1
         body_f = np.asarray(keys["views"]["front"].get("body") or [], float).reshape(-1, 3)
         body_s = np.asarray(keys["views"][SIDE_VIEW[side]].get("body") or [], float).reshape(-1, 3)
         no = np.array([[0.0, 0.0, 0.0]])
-        front = np.concatenate([front[:21], body_f[elbow:elbow + 1] if len(body_f) > elbow else no])
-        beside = np.concatenate([beside[:21], body_s[elbow:elbow + 1] if len(body_s) > elbow else no])
+        front = np.concatenate([front[:21], *(body_f[i:i + 1] if len(body_f) > i else no for i in (elbow, shoulder))])
+        beside = np.concatenate([beside[:21], *(body_s[i:i + 1] if len(body_s) > i else no for i in (elbow, shoulder))])
         pf, ps = plane("front", front[:, :2]), plane(SIDE_VIEW[side], beside[:, :2])
         p = np.stack([pf[:, 0], ps[:, 1], (pf[:, 2] + ps[:, 2]) / 2], 1)
         p[(front[:, 2] < MIN_SCORE) | (beside[:, 2] < MIN_SCORE)] = np.nan
@@ -151,31 +161,51 @@ def typical_colour(rgb):
     return np.median(rgb[typical], 0), float(typical.mean())
 
 
-def picture_hands(finder, pictures, least=300, margin=0.012):
+def hand_heights(hand_points, positions):
+    """How high the model's hands are, as shares of its height from the feet up: [(the hand's middle, its wrist)] for each
+    whose wrist is known (hand_points: points())."""
+    lo, tall = positions[:, 1].min(), max(float(np.ptp(positions[:, 1])), 1e-9)
+    known = [np.asarray(p, float)[:21, 1] for p in hand_points.values()]
+    return [(float((np.nanmean(y) - lo) / tall), float((y[0] - lo) / tall)) for y in known if np.isfinite(y[0])]
+
+
+def picture_hands(finder, pictures, heights=(), least=300):
     """Where the turnaround pictures show hands and forearms, and the hands' colour there. For each hand SDPose finds
-    sure enough (21 points, mean score 0.5): the hull of its sure points, grown by `margin` of the picture's height
-    (fingertips and edges SDPose's points stop short of) for the mask, and shrunk by a sixth towards its middle for the
+    sure enough (21 points, mean score 0.5): the hull of its sure points, grown by MARGIN of the picture's
+    height for the mask, and shrunk by a sixth towards its middle for the
     colour (the pixels there that are not the white background; their typical colour). Each forearm whose elbow and
     wrist SDPose is sure of (0.5) goes into the mask too, ARM_WIDTH across: in Imani's side pictures her tattooed forearm
-    hangs across her hip, and was painted there. pictures: {view: PNG bytes}. Returns (colour (sRGB, 0-1) or None,
-    {view: boolean mask (height x width)}, report)."""
+    hangs across her hip, and was painted there. In a side picture that is the near arm alone: SDPose is as sure of the far
+    one, behind the body, and it took the paint off Bram's chest. heights (hand_heights()): a hand or forearm drawn
+    far above the model's is not one (NO_HAND: in one side picture SDPose took Corwin's quiver for a raised arm), and one
+    drawn elsewhere than the model's gets a wider mask (ELSEWHERE). pictures: {view: PNG bytes}. Returns (colour (sRGB, 0-1) or
+    None, {view: mask (height x width): 0, DRAWN_ARM or DRAWN_HAND}, report)."""
     images = {v: Image.open(io.BytesIO(raw)).convert("RGB") for v, raw in pictures.items()}
     found = finder.pictures(images)
-    samples, masks, hands, arms = [], {}, 0, 0
+    samples, masks, hands, arms, no_hands = [], {}, 0, 0, 0
     for view, person in found.items():
         rgb = np.asarray(images[view], np.float32) / 255
-        grow = max(1, int(round(margin * images[view].height)))
+        rows = np.flatnonzero((rgb.min(2) < 0.9).sum(1) > 2)               # the figure, feet to top, on its white ground
+        feet, tall = (float(rows[-1]), max(float(rows[-1] - rows[0]), 1.0)) if len(rows) else (0.0, 1.0)
+
+        def higher(y, part):
+            """How much higher the picture has a hand's middle (part 0) or wrist (1) than the model's nearest one."""
+            return min(((feet - y) / tall - h[part] for h in heights), key=abs) if len(heights) else 0.0
+        mask = np.zeros(rgb.shape[:2], np.uint8)
         body = np.asarray(person.get("pose_keypoints_2d") or [], float).reshape(-1, 3)
-        for elbow, wrist in ARM.values():
-            if len(body) > wrist and min(body[elbow, 2], body[wrist, 2]) >= 0.5:
+        for side, (elbow, wrist) in ARM.items():
+            if NEAR_ARM.get(view, side) != side:
+                continue
+            if len(body) > wrist and min(body[elbow, 2], body[wrist, 2]) >= 0.5 and higher(body[wrist, 1], 1) < NO_HAND:
                 arm = Image.new("L", images[view].size, 0)
-                width = max(1, int(round(ARM_WIDTH * images[view].height)))
+                width = WIDER_ARM if abs(higher(body[wrist, 1], 1)) > ELSEWHERE else ARM_WIDTH
+                width = max(1, int(round(width * images[view].height)))
                 a, b = tuple(body[elbow, :2]), tuple(body[wrist, :2])
                 draw = ImageDraw.Draw(arm)
                 draw.line([a, b], fill=255, width=width)
                 for c in (a, b):                              # round ends
                     draw.ellipse([c[0] - width / 2, c[1] - width / 2, c[0] + width / 2, c[1] + width / 2], fill=255)
-                masks[view] = masks.get(view, np.zeros(rgb.shape[:2], bool)) | (np.asarray(arm) > 0)
+                mask[np.asarray(arm) > 0] = DRAWN_ARM
                 arms += 1
         for part in ("hand_left_keypoints_2d", "hand_right_keypoints_2d"):
             pts = np.asarray(person.get(part) or [], float).reshape(-1, 3)
@@ -186,18 +216,25 @@ def picture_hands(finder, pictures, least=300, margin=0.012):
                 continue
             hull = _hull(sure)
             middle = sure.mean(0)
+            if higher(middle[1], 0) >= NO_HAND:
+                no_hands += 1
+                continue
+            elsewhere = abs(higher(middle[1], 0)) > ELSEWHERE
+            grow = max(1, int(round((WIDER_MARGIN if elsewhere else MARGIN) * images[view].height)))
             inner = Image.new("L", images[view].size, 0)
             ImageDraw.Draw(inner).polygon([tuple(middle + (np.array(q) - middle) * (5 / 6)) for q in hull], fill=255)
             px = rgb[np.asarray(inner) > 0]
             samples.append(px[(px.min(1) < 0.9) & (px.max(1) > 0.03)])      # not the white background, nor black
             outer = Image.new("L", images[view].size, 0)
             ImageDraw.Draw(outer).polygon([tuple(q) for q in hull], fill=255)
-            outer = outer.filter(ImageFilter.MaxFilter(2 * grow + 1))      # grown by `margin` all round
-            masks[view] = masks.get(view, np.zeros(rgb.shape[:2], bool)) | (np.asarray(outer) > 0)
+            outer = outer.filter(ImageFilter.MaxFilter(2 * grow + 1))      # grown all round
+            mask[np.asarray(outer) > 0] = DRAWN_HAND if elsewhere else DRAWN_ARM
             hands += 1
+        if mask.any():
+            masks[view] = mask
     px = np.concatenate(samples) if samples else np.zeros((0, 3))
-    report = {"hands_seen": hands, "forearms_seen": arms, "pixels": int(len(px)),
-              "masked": {v: int(m.sum()) for v, m in masks.items()}}
+    report = {"hands_seen": hands, "forearms_seen": arms, **({"not_hands": no_hands} if no_hands else {}), "pixels": int(len(px)),
+              "masked": {v: int((m > 0).sum()) for v, m in masks.items()}}
     if len(px) < least:
         return None, masks, report
     colour, share = typical_colour(px)

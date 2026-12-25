@@ -26,11 +26,16 @@ library/.npcforge-items/<name-id>/     one folder per item (the Items tab)
 ## Layout
 
 ```
-server.py              web server (standard library)        web/    the UI (plain JS, no build step)
+server.py              starts the app (standard library)     web/    the UI (plain JS, no build step)
+npcgen/api/            the web server and its routes, one    npcgen/api/core.py  the route table, errors, the current app
+                       file per subject (characters, casts,  npcgen/api/serving.py  static files, who may ask, requests
+                       items, voices, scenes, work...)       npcgen/api/extension_host.py  what a local extension may add
 npcgen/roll.py         weighted rolling, locks, freeform     npcgen/cast.py      cast file import
 npcgen/prompts.py      every prompt                          npcgen/anim.py      animation: measure, align, generate
 npcgen/comfy.py        ComfyUI client and graph builders     npcgen/export.py    engine presets
-npcgen/keying.py       backdrop removal                      npcgen/jobs.py      the one-GPU job worker
+npcgen/keying.py       backdrop removal                      npcgen/jobs.py      the one-GPU job worker: plans, queue, watchdog
+npcgen/textsearch.py  the Library's search in bios, dialogue  npcgen/backup.py  the library as one ZIP
+npcgen/picture_steps.py  the steps that draw a character      npcgen/model_steps.py  the steps that make its 3D model and head
 npcgen/sheet.py        model sheets: prompts, alignment      npcgen/head3d.py    the detailed head: close-ups, framing
 npcgen/headgraft.py    the head's face laid over the body's    npcgen/items.py     items: kinds, prompts, steps, scaling
 npcgen/itemstore.py    items on disk                         npcgen/itemmaker.py the steps of an item's job

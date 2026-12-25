@@ -3,6 +3,7 @@ import json
 import re
 
 from .library import now
+from .roll import article
 
 CATEGORIES = ("greeting", "idle", "trade", "quest", "farewell")
 CATEGORY_LABELS = {"greeting": "Greetings", "idle": "Idle", "trade": "Trade", "quest": "Quest", "farewell": "Farewells"}
@@ -96,6 +97,7 @@ def generate(npc):
     gender = profile.get("gender")
     name = " ".join(part for part in (profile.get("first_name"), profile.get("last_name")) if part).strip() or "friend"
     occupation = _occupation((profile.get("occupation") or "local").strip())
+    an_occupation = f"{article(occupation)} {occupation}"
     goal = first_person((profile.get("goal") or "make something of this life").strip().rstrip("."), gender)
     quirk = first_person((profile.get("quirk") or "").strip().rstrip("."), gender)
     hobbies = profile.get("hobbies") or []
@@ -106,19 +108,20 @@ def generate(npc):
     lines = {
         "greeting": [f"Hello. I'm {name}, the {occupation}. What brings you here?", f"Good to meet you. How can this {occupation} help?"] ,
         "idle": [f"When work is done, I like {hobby}.", f"I keep thinking about my goal: {goal}."] ,
-        "trade": [f"Tell me what you need; I'll see what a {occupation} can do.", "Let's make this worthwhile. What are you looking for?"],
+        "trade": [f"Tell me what you need; I'll see what {an_occupation} can do.", "Let's make this worthwhile. What are you looking for?"],
         # the tables write goals as "-ing" phrases ("opening a saloon"), a typed one may be "restore the old observatory":
         # "My aim is to opening a saloon" read wrong on paper and sounded wrong once the lines were voiced
         "quest": ([f"My aim is {goal}. If you can help, I won't forget it.",
                    f"There's more to life than this work. I've set my heart on {goal}."] if _gerund(goal) else
                   [f"My aim is to {goal}. If you can help, I won't forget it.",
                    f"There's more to life than this work. I mean to {goal}."]),
-        "farewell": [f"Take care. I'll be here if you need a {occupation}.", "Until next time. Keep your wits about you."],
+        "farewell": [f"Take care. I'll be here if you need {an_occupation}.", "Until next time. Keep your wits about you."],
     }
     if quirk:
         lines["idle"].append(f"{quirk[:1].upper()}{quirk[1:]} — that's just how I am.")   # not capitalize(): it lowers "I" and names
     if pet_peeve:
-        lines["trade"].append(f"One thing: {pet_peeve} gets on my nerves, so let's keep this simple.")
+        # (the peeve is never the subject: "unfair guild fees gets on my nerves" was wrong for every plural)
+        lines["trade"].append(f"One thing: nothing gets on my nerves like {pet_peeve}, so let's keep this simple.")
     return {
         "version": 1, "generator": "npcforge-profile-templates", "created": now(), "npc_id": npc.get("id"),
         "voice": {"speech": profile.get("speech", ""), "demeanor": profile.get("demeanor", "")},
@@ -149,7 +152,9 @@ def validate(pack):
                 raise ValueError("Dialogue lines must contain 1 to 500 characters")
             clean.append({"id": re.sub(r"[^a-zA-Z0-9_-]", "_", str(line_id))[:64], "text": text.strip()})
         lines[category] = clean
-    return {"version": 1, "generator": pack.get("generator", "user-edited"), "created": pack.get("created", now()),
+    models = pack.get("models")                              # the text models that wrote lines of it (npcgen/writer.py)
+    models = [str(m)[:80] for m in models[:20]] if isinstance(models, list) else []
+    return {"version": 1, "generator": pack.get("generator", "user-edited"), "created": pack.get("created", now()), **({"models": models} if models else {}),
             "npc_id": pack.get("npc_id"), "voice": pack.get("voice", {}), "stale": bool(pack.get("stale")), "lines": lines}
 
 

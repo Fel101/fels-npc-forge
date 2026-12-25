@@ -1,4 +1,4 @@
-"""docs/api.md lists every route server.py serves (scripts/make_api_doc.py writes it)."""
+"""docs/api.md lists every route NPC Forge serves (scripts/make_api_doc.py writes it)."""
 import importlib.util
 import pathlib
 
@@ -14,6 +14,14 @@ def _maker():
 
 def test_the_api_page_is_current():
     assert _maker().main(["--check"]) == 0, "docs/api.md is out of date: run python scripts/make_api_doc.py"
+
+
+def test_every_file_with_routes_is_loaded_and_listed():
+    """A new file in npcgen/api/ has to be named in its __init__.py, or its routes never reach the server."""
+    from npcgen.api import core
+    listed = {(method, "^" + pattern + "$") for method, pattern, _, _ in _maker().routes()}
+    served = {(method, pattern.pattern) for method, pattern, fn in core.ROUTES if fn.__module__.startswith("npcgen.api.")}
+    assert len(listed) > 150 and listed == served
 
 
 def test_a_route_pattern_reads_as_a_path_with_named_parts():

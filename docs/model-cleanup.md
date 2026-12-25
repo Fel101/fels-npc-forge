@@ -42,8 +42,49 @@ are never visible from any of 64 directions all round.
   well its outline matched, relative to the best view.
 - **Unseen surfaces.** Where no picture sees a surface, it takes the nearest painted colour within a few millimetres. If
   there is none, it keeps the generator's colour, shifted to the pictures' local tone.
+- **Hands.** The pictures' hands and forearms are not painted onto the clothes behind them (next section).
 - **Seams.** UV padding gets the new colour of the island next to it, and triangles too thin to hold a texel centre are
   sampled at their centre and corners.
+
+### The pictures' hands stay off the clothes
+
+A side picture draws the arms hanging straight down, while the model, whose shape follows the front picture, may hold them out.
+Its hand then lands on whatever is there: Corwin had a second hand and bracer on his tunic, Linnet a second forearm and glove on
+her apron. Bram's back picture has his hands on his hips, and two fists were painted at his waist. So before painting, Blender
+renders the bare model for the pose detector (`pose_views.py`) and SDPose finds the hands, elbows and shoulders on it and in the
+pictures (`npcgen/hands3d.py`). A plain clean-up does this whenever SDPose is installed, about half a minute. Without it, or when
+SDPose finds nobody, the model is painted all the same; the step's note and `refined.drawn_hands` say why.
+
+- **Where a picture draws one.** SDPose's hand, grown by 1.2% of the picture's height, and the line from its elbow to its wrist,
+  4.5% across. Where the drawn hand is more than 2.5% of the figure's height above or below the model's own, 2% and 5.5%, as its
+  cuff and outline fall on the clothes too. Measured: arms held alike agree to 2%, Corwin's and Linnet's side pictures are 3.4 to
+  6.7% lower, Bram's back picture 16% higher. More than 25% higher is no hand (Corwin's quiver, 38%). In a side picture only the
+  near forearm counts: SDPose guesses the far one through the body, and it took the paint off Bram's chest.
+- **In front of the model's own bones.** Surface within 3.5 cm across of a finger bone (4.5 cm of the forearm) and at least 1 cm
+  further from the camera gets no colour from that picture either.
+- **What the model's own arm keeps.** Within 3 cm of its hand bones, or 4.5 cm of the forearm's line, where the surface faces away
+  from them. A glove or sleeve is thicker: up to 9 cm from the hand's bones and 12 cm from the arm's (to the shoulder), if it is
+  no more than 1 or 4 cm behind them as the picture sees it. The clothes an arm hangs over lie further back. A hand drawn elsewhere
+  than the model's is not painted on its sleeve either.
+- **What the clothes get.** Another picture's colour where one sees them squarely (judged by the angle alone, not by how well that
+  picture's outline matched). Otherwise the colour of the same surface around the gap, handed on from corner to corner of the mesh
+  and smoothed (`_surface_fill`). It crosses the texture's pieces: Corwin's body has 21,631 of them, and filled one by one they made
+  a patchwork with a patch of skin in it. A surface with nothing painted on it takes the nearest painted colour in space.
+
+| 2026-12-24, painted with and without | Second hand before | Now | Painting |
+|---|---|---|---|
+| Corwin Mossgrove (Hunyuan3D, bracers, cape) | on both sides of the tunic | gone | 51 to 65 s |
+| Linnet Hollowell (Hunyuan3D, rolled sleeves, gloves) | forearm and glove on both sides of the apron | gone | 55 to 87 s |
+| Bram Fenwood (Pixal3D, wide sleeves) | two fists at the waist, finger lines on the robe | gone but for a few texels | 15 to 22 s |
+| Alaric Hollowell (Pixal3D, skirt, arms hanging as drawn) | finger lines and white smears on the skirt | gone | 14 to 19 s |
+
+On all four the model's own hands, cuffs and sleeves keep their paint. Clean hands had an earlier form of these rules, which took
+the paint off sleeves too (torn colours on Bram's, smooth patches on Alaric's) and left a brown smear on Bram's back; it now uses
+these. Where the arm covered the clothes in every picture their
+colour is a guess: a soft patch without folds or straps (brown beside Corwin's left scabbard, a hand's height of Bram's cords).
+A surface that every other picture sees only edge-on is filled in too, even where that edge-on colour was right: a steep fold on the
+back of Corwin's cloak, beside the elbow, got a dark spot of about 2 by 6 cm. The angle alone cannot tell it from the dark patches
+edge-on pictures left on Laura's coat, so the rule stays.
 
 ### Raised views (`front_high`, `back_high`)
 
@@ -301,22 +342,15 @@ finger is about 6 pixels wide: all nine library models came out with mittens, tw
 although their turnaround pictures draw five clean fingers. Pixal3D's High setting cannot help (its grid is already
 finer than a finger). A mitten cannot close into a fist, and it looks wrong close up. The option replaces each hand.
 
-1. **Finding the hands.** Right after the inner skin goes, Blender renders the model for the pose detector (the rig's own
-   `pose_views.py`), and SDPose finds the wrists, elbows and the 21 points of each hand. It also finds the hands in the
-   turnaround pictures.
+1. **Finding the hands**, as every clean-up does with SDPose installed (*The pictures' hands stay off the clothes*, above). Here a
+   hand that cannot be found leaves the model its own.
 2. **Painting around them.** The pictures draw longer, straighter fingers than the mitten has, and in Imani's side
    pictures her hand and tattooed forearm are drawn a little off the model's: painting put finger-shaped skin on the
-   trousers beside Devi's hands, a whole second hand on Imani's thigh and a forearm down Naomi's skirt. Now a picture
-   gives no colour where it shows a hand or forearm in front of the surface: where the picture itself draws one
-   (SDPose's hand, grown by about 1.2% of the picture's height, and the line from its elbow to its wrist, 4.5% of the
-   height across), or within 3.5 cm across of one of the model's finger bones (4.5 cm of its forearm) at least 1 cm
-   nearer the camera. The model's own hand and forearm (within 3 cm of its hand bones, 4.5 cm of the forearm's line,
-   where the surface faces away from them) are left alone; clothes the generator pressed against a hand lie that close
-   too but face the hand, and had kept the pictures' hand painted on them (skin on Naomi's black skirt, which the facing
-   test cleared). Such surface takes the other pictures' colour where they see it properly; otherwise it runs on from the
-   rest of its own piece of the texture (its UV island: behind Imani's hand the thigh's colour, not her forearm a few
-   centimetres away), and where that piece has nothing painted, from the painted surface around it (never the model's
-   own hand, whose skin came through); so does surface within 15 cm of a hand that no picture sees. The generator's own
+   trousers beside Devi's hands, a whole second hand on Imani's thigh and a forearm down Naomi's skirt. The rules above keep
+   it off. Clothes the generator pressed against a hand lie as close to its bones as the hand itself but face them, and had
+   kept the pictures' hand painted on them (skin on Naomi's black skirt, which the facing test cleared). What a hand hid runs
+   on from its own surface (behind Imani's hand the thigh's colour, not her forearm a few centimetres away), never from the
+   model's own hand, whose skin came through; so does surface within 15 cm of a hand that no picture sees. The generator's own
    colour there had the hand in it too (pink blocks on Devi's trousers, orange ones on Mabel's dress, from its coarse
    colour grid), and a picture seeing the surface only edge-on gave Laura's coat a dark patch behind each hand from its
    outline. Where SDPose was unsure of the model's own wrist or elbow, the pictures' hand and forearm outlines are not

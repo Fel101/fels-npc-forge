@@ -30,6 +30,7 @@ from PIL import Image
 
 from . import atomic
 from .anim import _rgb_to_lab
+from .errors import NotFound
 
 MAX_COLORS = 256
 FAR_DELTA_E = 12.0           # further than this from every palette colour (CIE76): a part the palette has no colour for
@@ -213,7 +214,7 @@ class PaletteStore:
         palettes = self._read()
         key = self._find(palettes, name)
         if key is None:
-            raise KeyError(name)
+            raise NotFound(name)
         entry = palettes[key]
         return {"name": key, "colors": entry.get("colors", []), "source": entry.get("source", ""), "saved": entry.get("saved")}
 
@@ -244,7 +245,7 @@ class PaletteStore:
             palettes = self._read()
             key = self._find(palettes, name)
             if key is None:
-                raise KeyError(name)
+                raise NotFound(name)
             palettes.pop(key)
             self._write(palettes)
         return key

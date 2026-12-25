@@ -132,6 +132,39 @@ def test_comfyuis_dynamic_vram_cache_does_not_stop_its_own_next_model(pc):
     assert pc.gate.last_switch["used_mb"] == 512                      # judged by ComfyUI's own count
 
 
+WRITER = ("lmstudio", "qwen4-35b-a3b")
+
+
+def test_a_text_model_in_lm_studio_loads_beside_that_cache_once_it_stopped_shrinking(pc, monkeypatch):
+    """Measured 2026-12-24: after a picture ComfyUI went from 26.6 GB to 4.7 GB in two seconds and stayed there. A line that was
+    asked for next waited for the last 4.7 GB, which never came."""
+    left = iter([24031, 11469, 4693])
+    held = pc.rows
+    look = pc.gate._look
+
+    def shrinking(*a, **k):
+        held[:] = [row(COMFY, CARD, next(left, 4693))]
+        return look(*a, **k)
+    monkeypatch.setattr(pc.gate, "_look", shrinking)
+    pc.gate.claim(WRITER, lambda: None, comfy=Comfy(used=0.5, aimdo=True))
+    assert pc.gate.holder() == WRITER and pc.clock[0] == 3            # three looks while it shrinks, and one that finds it the same
+
+
+def test_a_model_comfyui_really_holds_still_stops_a_text_model(pc):
+    pc.rows = [row(COMFY, CARD, 20000)]
+    with pytest.raises(gpu.GpuBusy, match="ComfyUI still holds"):
+        pc.gate.claim(WRITER, lambda: None, comfy=Comfy(used=19.5, aimdo=True))
+
+
+@pytest.mark.parametrize("held, comfy, left", [(4703, Comfy(used=0.5, aimdo=True), 4703), (300, Comfy(used=0.3, aimdo=True), 0),
+                                               (20000, Comfy(used=19.5, aimdo=True), 0), (4703, None, 0)],
+                         ids=["after a picture", "nothing drawn yet", "a model is loaded", "no ComfyUI"])
+def test_what_comfyui_leaves_on_the_card(pc, monkeypatch, held, comfy, left):
+    monkeypatch.setattr(gpu, "GATE", pc.gate)
+    pc.rows = [row(COMFY, CARD, held)]
+    assert gpu.left_behind(comfy) == left
+
+
 def test_a_voice_model_is_still_refused_beside_that_cache(pc):
     pc.rows = [row(COMFY, CARD, 4703)]
     with pytest.raises(gpu.GpuBusy) as refused:

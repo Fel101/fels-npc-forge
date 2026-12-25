@@ -63,7 +63,9 @@ CPU in about two minutes:
 
 1. removes that hidden inner skin (about a third of the faces), only where it sits right behind a visible surface;
 2. paints the model with the front, side and back pictures' own pixels, each picture lined up with the model's outline
-   (and the head lined up on its own), keeping the generator's colour only where no picture sees the surface;
+   (and the head lined up on its own), keeping the generator's colour only where no picture sees the surface. With SDPose in ComfyUI
+   (the one the skeleton uses) it first finds the hands, half a minute more, so that a hand a side picture draws in front of the
+   clothes is not painted on them;
 3. makes a game version with Blender, its colour and detail baked from the full model into new maps (about 20 MB instead of
    41 MB). It keeps 100,000 faces unless you choose otherwise, **per character**: Light 25,000, Standard 50,000, Detailed 100,000 or
    High 200,000 in the Game size picker (or any number from 10,000 to 400,000 with `--game-size` or the `game_faces` option). The time is

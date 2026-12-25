@@ -72,9 +72,10 @@ The full Python suite takes about 20 minutes. While you work, run just the files
 
 ## How the code is laid out
 
-[docs/files.md](docs/files.md) has the map (Layout). In short: `server.py` is the web server (standard library only), `npcgen/` holds everything
-else, `web/` is the page (plain JavaScript modules, no build step), `data/` holds the tables a roll draws from, and `docs/`
-explains each feature with what was measured.
+[docs/files.md](docs/files.md) has the map (Layout). In short: `server.py` starts the app, `npcgen/api/` is the web server and
+its routes (standard library only, one file per subject; a new file there is named in its `__init__.py`), the rest of `npcgen/`
+does the work, `web/` is the page (plain JavaScript modules, no build step), `data/` holds the tables a roll draws from, and
+`docs/` explains each feature with what was measured.
 
 Some habits the code follows:
 

@@ -14,12 +14,15 @@ import { openComfySetup } from './comfy-setup.js';
 import { engineLacks, partForMissing, setupPartOf } from './engine-parts.js';
 import { SIDES, animationRequest, clipDefinition, gaitName, isRigged, smallBody, walkChoice, walkControls, walkStrip } from './walk-view.js';
 import { createGameKit } from './game-kit-view.js';
+import { pageTitle, parseRoute, routeOf } from './route.js';
+import { createWriter } from './writer.js';
+import { keepLockedEdits, markEdited, rememberSaved, replaceQuestion, restoreUnsaved, saveLines, saveSheet, watchUnsaved } from './unsaved.js';
 
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
-// Keep in sync with API_VERSION in server.py (a test checks this).
-const REQUIRED_API = 55;
+// Keep in sync with API_VERSION in npcgen/api/core.py (a test checks this).
+const REQUIRED_API = 57;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
@@ -271,7 +274,7 @@ function renderSidebar() {
       r.mode === 'describe' ? h('div', { class: 'stack', style: { marginTop: '10px' } },
         h('textarea', { rows: 4, placeholder: 'e.g. a weathered lighthouse keeper in his sixties, thick wool sweater, white beard', value: r.describe,
           'aria-label': 'Describe the character', oninput: e => { r.describe = e.target.value; saveRecipe(); } }),
-        h('p', { class: 'hint' }, 'Your words drive the art. Name, age and gender are only rolled for the data sheet.'))
+        h('p', { class: 'hint' }, writer.willFill() ? 'Your words drive the art. Name, age and gender are rolled for the data sheet, and a local model fills in the rest of it.' : 'Your words drive the art. Name, age and gender are only rolled for the data sheet.'))
         : r.mode === 'photo' ? photoPicker()
         : h('p', { class: 'hint' }, 'Rolls looks, job and personality from the tables. Edit anything afterwards.')),
 
@@ -388,6 +391,7 @@ function openSettings() {
   }
   paintSettings(dlg);
   if (!dlg.open) dlg.showModal();
+  writer.refresh();
 }
 
 /** After a change: the top-bar button always, the dialog only while it is open (it is painted afresh when it opens). */
@@ -406,6 +410,7 @@ function paintSettings(dlg) {
           h('p', { class: 'hint' }, 'Used for every picture you generate from now on, single characters and batches alike.')),
         btn('Close', '', () => dlg.close(), { cls: 'small ghost' })),
       h('section', { class: 'adv-group' }, h('h4', { class: 'lbl' }, 'Models'), modelsSection()),
+      writer.settings(),
       h('section', { class: 'adv-group' }, h('h4', { class: 'lbl' }, 'Options'), optionsSection())),
     h('div', { class: 'about-foot adv-foot' },
       S.cfg.licences ? btn('Licences of every model', '', safe(() => openLicences()), { cls: 'small ghost', title: 'Which models may be used commercially, with their licences' }) : null,
@@ -575,25 +580,31 @@ const sheetGroups = npc => (npc.freeform ? [FIELDS[0], DESCRIPTION_GROUP, ...FIE
 function dialogueCard(npc) {
   if (!npc.id) return card('Dialogue pack', h('p', { class: 'hint' }, 'Save this NPC first to create and store dialogue lines.'));
   const pack = npc.dialogue;
-  const status = h('span', { class: 'hint' }, S.dialogueDirty ? 'Unsaved dialogue edits' : pack?.stale ? 'Profile changed · regenerate or keep editing' : pack ? 'Generated locally from this profile' : 'No dialogue pack yet');
+  const status = h('span', { class: 'hint' }, writer.status(npc) || (S.dialogueDirty ? 'Unsaved dialogue edits' : pack?.stale ? 'Profile changed · write it again or keep editing' : pack ? 'From the built-in templates' : 'No dialogue pack yet'));
   const save = btn('Save lines', 'save', safe(async () => { await saveDialogue(); renderSheet(); }), { cls: 'small', disabled: !pack || !S.dialogueDirty });
-  const generate = btn(pack ? 'Regenerate from profile' : 'Generate dialogue pack', 'dice', safe(async () => {
+  const generate = btn(pack ? 'Use templates again' : 'Use templates', 'dice', safe(async () => {
     if (S.dialogueDirty && !confirm('Replace the unsaved dialogue edits?')) return;
     if (S.dirty || S.pendingPhoto) await saveDraft();
     const result = await api('POST', `/api/npcs/${npc.id}/dialogue/generate`);
-    S.draft.dialogue = result.dialogue; S.dialogueDirty = false; renderSheet();
-  }), { cls: 'small' });
+    S.draft.dialogue = result.dialogue; S.dialogueDirty = false;
+    if (S.base) S.base.lines = structuredClone(result.dialogue.lines);
+    renderSheet();
+  }), { cls: 'small', title: 'Fills in ready-made sentences from the sheet at once. No model is used.' });
+  const lineTools = line => {                                  // voiced clip, outdated badge, mood, Voice / Redo (web/voice-designer.js), and Rewrite
+    const tools = lineControls(line); if (tools) tools.append(...[writer.rewriteButton(line)].filter(Boolean));
+    return tools;
+  };
   const editors = pack && Object.entries(pack.lines).map(([category, rows]) =>
     h('div', { class: 'dialogue-group' }, h('h4', { class: 'lbl' }, ({ greeting: 'Greetings', idle: 'Idle', trade: 'Trade', quest: 'Quest', farewell: 'Farewells' })[category] || category),
       rows.map((line, index) => h('div', { class: 'dialogue-line' },
         h('textarea', { rows: 2, value: line.text, 'aria-label': `${category} line ${index + 1}`, oninput: e => {
           line.text = e.target.value; S.dialogueDirty = true; status.textContent = 'Unsaved dialogue edits'; save.disabled = false; updateHead();
         } }),
-        lineControls(line)))));      // voiced clip, outdated badge, mood, Voice / Redo (web/voice-designer.js)
+        lineTools(line)))));
   const exports = pack && h('div', { class: 'row wrap' }, ['json', 'ink', 'yarn'].map(format =>
     h('a', { class: 'btn small ghost', href: `/api/npcs/${npc.id}/dialogue/export/${format}`, download: '' }, `Export ${format.toUpperCase()}`)));
-  const el = card('Dialogue pack', status, h('p', { class: 'hint' }, 'Local templates use the NPC’s occupation, goal, hobbies, quirk, pet peeve and voice notes. Lines stay editable; no text model or cloud service is used. Add [laugh], [sigh] or [chuckle] where the voice should make the sound (the models that can, do).'),
-    h('div', { class: 'row wrap' }, generate, save, exports), dialogueVoiceActions(pack), editors || null);
+  const el = card('Dialogue pack', status, h('p', { class: 'hint' }, 'A local text model writes in the character’s own way of talking; the templates fill in ready-made sentences at once. Both use only the sheet, on this PC, and every line stays editable. Add [laugh], [sigh] or [chuckle] where the voice should make the sound (the models that can, do).'),
+    writer.hint(), h('div', { class: 'row wrap' }, writer.writeButton(npc), generate, save, exports), writer.newLinesNotice(npc), dialogueVoiceActions(pack), editors || null);
   el.id = 'dialogueCard';
   return el;
 }
@@ -604,8 +615,15 @@ function refreshDialogueCard() {
   if (old && S.draft && !S.dialogueDirty && !old.contains(document.activeElement)) old.replaceWith(dialogueCard(S.draft));
 }
 
+/** After the local model wrote, or while it does: redrawn even beside a voiced line, but only `changed` lines take the box from under the cursor. */
+function redrawDialogue(changed = false) {
+  const old = $('#dialogueCard'), typing = old?.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+  if (old && S.draft && (changed || !typing)) old.replaceWith(dialogueCard(S.draft));
+}
+
 function renderSheet() {
   const box = $('#sheet'); if (!box) return;
+  syncRoute();
   const npc = S.draft;
   if (!npc) {
     box.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Make a character sheet'),
@@ -649,7 +667,7 @@ const PANEL_TABS = [['profile', 'Profile'], ['edit', 'Edit sheet'], ['dialogue',
 function renderPanel() {
   const box = $('#profile-panel'); if (!box || !S.draft) return;
   const tab = PANEL_TABS.some(([id]) => id === S.panelTab) ? S.panelTab : 'profile';
-  const pick = id => { S.panelTab = id; renderPanel(); };
+  const pick = id => { S.panelTab = id; renderPanel(); if (id === 'dialogue') writer.refresh(); };
   box.replaceChildren(
     h('div', { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Character' }, PANEL_TABS.map(([id, label]) =>
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => pick(id) }, label))),
@@ -657,7 +675,7 @@ function renderPanel() {
 }
 
 function sheetForm(npc) {
-  return h('div', {},
+  return h('div', {}, npc.freeform ? writer.sheetNoteBox(npc) : null,
     h('p', { class: 'hint', style: { margin: '0 0 12px' } }, npc.freeform
       ? 'Character made from a description: the description is the art prompt. Name and age only appear on the data sheet. The Gender is added to the art prompt unless your description already says one.'
       : 'Edit anything. Use the padlock to keep a field when you roll again.'),
@@ -676,7 +694,7 @@ function profileSummary(npc, onEdit) {
   };
   const section = (title, body) => body ? h('div', { class: 'profile-section' }, h('h4', { class: 'lbl' }, title), body) : null;
   const gender = (st.genders || S.cfg.genders).find(g => g.id === p.gender)?.label;
-  return h('div', { class: 'profile' },
+  return h('div', { class: 'profile' }, npc.freeform ? writer.sheetNoteBox(npc) : null,
     h('p', { class: 'profile-who' }, [gender, p.age ? `age ${p.age}` : '', st.has_races ? p.race : p.heritage, p.occupation].filter(shown).join(' · ')),
     shown(p.bio) ? h('p', { class: 'profile-bio' }, text(p.bio)) : h('p', { class: 'hint' }, 'No bio yet. Write one under Edit sheet.'),
     section('Traits', (p.personality || []).length ? h('div', { class: 'chips' }, p.personality.map(t => h('span', { class: 'chip static' }, t))) : null),
@@ -722,7 +740,7 @@ function fieldRow(it) {
         updateMorphologyHint(origin.morphology);
       }
     }
-    if (npc.id) S.dirty = true;
+    markEdited(it.path);
     if (it.path === 'morphology' || it.path === 'profile.race') renderGallery();
     updateHead(); refreshPromptsSoon();
   };
@@ -743,8 +761,8 @@ function fieldRow(it) {
       if (!got[key]) return toast('This setting has no suggestions for that.', 'error');
       setPath(npc, it.path, got[key]);
       const box = document.getElementById(id); if (box) box.value = got[key];
-      if (npc.id) S.dirty = true;
-      refreshPromptsSoon();
+      markEdited(it.path);
+      updateHead(); refreshPromptsSoon();
     }) }, icon('dice'));
   const lock = h('button', { type: 'button', class: 'lock', 'aria-label': `Keep ${it.label} when rolling again` });
   const paint = () => {
@@ -980,7 +998,7 @@ function model3dCard(npc, assets, busy) {
 
 // A .glb from the owner's computer as the character's 3D model, exactly as it is (npcgen/jobs.py use_uploaded_model). The raw bytes go to the server with a content type of their own,
 // because the server reads JSON everywhere else. The model it replaces is kept among the earlier ones.
-const MAX_MODEL_UPLOAD = 320 * 1048576;                      // (server.py MAX_MODEL_BODY)
+const MAX_MODEL_UPLOAD = 320 * 1048576;                      // (npcgen/api/serving.py MAX_MODEL_BODY)
 
 function uploadModelRow(npc, busy) {
   const uploading = S.uploadingModel === npc.id;
@@ -2015,38 +2033,50 @@ async function generateSelected() {
   const ids = [...S.selected], assets = currentAssets();
   if (!ids.length) return;
   if (!hasAssets(assets)) return toast('Tick at least one thing to make in the Create tab first.', 'error');
-  afterSubmit(await api('POST', '/api/generate', { npc_ids: ids, assets, options: { ...S.recipe.options, reroll: false } }));
-  toast(`Queued ${ids.length} character${ids.length === 1 ? '' : 's'} with the recipe from the Create tab.`);
+  afterSubmit(await api('POST', '/api/generate', { npc_ids: ids, assets, options: jobOptions({ reroll: false }) }));
+  toast(`Queued ${ids.length} character${ids.length === 1 ? '' : 's'} with the recipe from the Create tab.${whenItStarts()}`);
 }
+
+/** The options of a job asked for here. With ComfyUI closed it waits for ComfyUI instead of failing (npcgen/jobs.py). */
+const jobOptions = extra => ({ ...S.recipe.options, wait_for_comfy: true, ...extra });
+const whenItStarts = () => (S.health && !S.health.online ? ' ComfyUI is closed: start it and this goes on by itself.' : '');
 
 // ---------- create view: actions -------------------------------------------------------------------------------------------
 async function rollNpc() {
-  if (S.draft?.id && (S.dirty || S.dialogueDirty) && !confirm('This NPC has unsaved changes. Roll a new one anyway?')) return;
+  const question = replaceQuestion({ rolling: true });
+  if (question && !confirm(question)) return;
   const locked = presetLocks();                             // Advanced options first; a padlock on the sheet wins over them
   if (S.draft) for (const p of S.locks) { const v = getPath(S.draft, p); locked[p] = v ?? ''; }
   const freeform = S.recipe.mode === 'describe' ? S.recipe.describe.trim() : '';
   if (S.recipe.mode === 'describe' && !freeform) return toast('Describe the character first.', 'error');
   const npc = await api('POST', '/api/roll', { setting: S.recipe.setting, style: S.recipe.style, constraints: S.recipe.constraints, locked, ...(freeform ? { freeform } : {}) });
+  writer.dropSheet(S.draft);
   S.draft = npc; S.dirty = false; S.dialogueDirty = false;
   if (S.draft.setting !== S.recipe.setting) S.locks.clear();
+  keepLockedEdits();
   S.view = 'create';
   if (!$('#sheet')) render(); else { renderSheet(); }
+  if (freeform) writer.fillSheet({ unasked: true }).catch(error => toast(error.message, 'error'));      // (the character is there at once; the rest follows)
 }
 
 async function saveDraft() {
   if (S.dialogueDirty) await saveDialogue(true);
   const n = S.draft;
-  S.draft = n.id ? await api('PUT', `/api/npcs/${n.id}`, npcPayload(n)) : await api('POST', '/api/npcs', npcPayload(n));
-  S.dirty = false;
+  // Into the same object, and the panel is drawn again: its fields write to the character they were drawn from, so with a new
+  // one here everything typed after the first Save was lost.
+  Object.assign(n, n.id ? await saveSheet(n) : await api('POST', '/api/npcs', npcPayload(n)));
+  S.dirty = false; rememberSaved();
   if (S.pendingPhoto) await attachPendingPhoto();
+  renderPanel(); syncRoute(true);
   updateHead(); refreshLibrary();
   toast('Saved to the library');
 }
 
 async function saveDialogue(quiet = false) {
   if (!S.draft?.id || !S.draft.dialogue || !S.dialogueDirty) return;
-  const result = await api('PUT', `/api/npcs/${S.draft.id}/dialogue`, { dialogue: S.draft.dialogue });
+  const result = await saveLines(S.draft);
   S.draft.dialogue = result.dialogue; S.dialogueDirty = false;
+  if (S.base) S.base.lines = structuredClone(result.dialogue.lines);
   updateHead(); refreshLibrary();
   if (!quiet) toast('Dialogue pack saved');
 }
@@ -2103,18 +2133,19 @@ async function generateDraft(assets, extra = {}) {
   if (!assets || !hasAssets(assets)) return;
   if (S.pendingPhoto && !S.draft.id) await saveDraft();      // the photo endpoint needs a real npc id
   const hadAssets = !!S.draft.id && Object.keys(S.draft.assets || {}).length > 0;
-  const options = { ...S.recipe.options, reroll: hadAssets, ...extra };
+  const options = jobOptions({ reroll: hadAssets, ...extra });
   let res;
   if (S.draft.id) {
     if (S.dirty || S.pendingPhoto) await saveDraft();
     res = await api('POST', '/api/generate', { npc_id: S.draft.id, style: S.draft.style, assets, options });
   } else {
     res = await api('POST', '/api/generate', { npc: npcPayload(S.draft), style: S.draft.style, assets, options });
-    S.draft = await api('GET', `/api/npcs/${res.npc_ids[0]}`); S.dirty = false;
+    Object.assign(S.draft, await api('GET', `/api/npcs/${res.npc_ids[0]}`)); S.dirty = false; rememberSaved();
+    renderPanel(); syncRoute(true);
   }
   afterSubmit(res);
   updateHead(); renderGallery();
-  toast(`Queued ${res.jobs[0].total} step${res.jobs[0].total === 1 ? '' : 's'} for ${fullName(S.draft)}`);
+  toast(`Queued ${res.jobs[0].total} step${res.jobs[0].total === 1 ? '' : 's'} for ${fullName(S.draft)}.${whenItStarts()}`);
 }
 
 const regen = (kind, key) => generateDraft({ portrait: kind === 'portrait', sprite: kind === 'sprite', expressions: kind === 'expression' ? [key] : [],
@@ -2137,10 +2168,10 @@ async function generateBatch() {
     ? supportedAssetsForMorphology({ morphology: bodyPlan }, assets) : assets;
   if (!generationAssets || !hasAssets(generationAssets)) return;
   const res = await api('POST', '/api/generate', { count: r.count, setting: r.setting, style: r.style, constraints: r.constraints, locked: presetLocks(),
-    assets: generationAssets, options: { ...r.options, reroll: false } });
+    assets: generationAssets, options: jobOptions({ reroll: false }) });
   afterSubmit(res);
   (res.warnings || []).forEach(warning => toast(warning));
-  toast(`Queued ${res.npc_ids.length} NPC${res.npc_ids.length === 1 ? '' : 's'}. They will appear in the Library as they finish.`);
+  toast(`Queued ${res.npc_ids.length} NPC${res.npc_ids.length === 1 ? '' : 's'}. They will appear in the Library as they finish.${whenItStarts()}`);
   refreshLibrary();
 }
 
@@ -2172,7 +2203,8 @@ const { afterSubmit, renderQueue, startPolling } = createQueueController({ openN
     itemController.onJobChange(job);
     if (job.status === 'done') gameKit.itemsChanged();      // a finished item job may have made its main picture
   },
-  onNpcJobChange: job => voiceWorkspace.onJobChange(job) });
+  openDraft: () => { S.view = 'create'; render(); },
+  onNpcJobChange: job => Promise.all([voiceWorkspace.onJobChange(job), writer.onJobChange(job)]) });
 const { voiceCard, onDraftChanged: onVoiceChanged, loadEngines: loadVoiceEngines, lineControls, dialogueVoiceActions,
   openBatch: openVoiceBatch, openReview: openVoiceReview } =
   createVoiceDesigner({ afterSubmit, renderGallery, saveDraft, openWorkspace: id => voiceWorkspace.openTab(id) });
@@ -2180,10 +2212,12 @@ const voiceWorkspace = createVoiceDesigner({ afterSubmit, renderGallery, saveDra
 const sceneController = createSceneController({ render, afterSubmit, openNpc });
 const itemController = createItemController({ render, afterSubmit });
 const creatureController = createCreatureController({ render });
+const writer = createWriter({ afterSubmit, renderSidebar, renderPanel, updateHead, redrawDialogue, refreshLibrary, renderSettings, saveDraft, saveDialogue, openSettings });
 const gameKit = createGameKit({ rerender: () => renderGallery() });      // the pixel game kit card (web/game-kit-view.js)
 
 // ---------- boot ----------------------------------------------------------------------------------------------------------------------------
 function render() {
+  if ($('#view .lib-grid')) libraryTop = scrollY;            // the Library is still drawn: this may be leaving it
   stopAnimTimers();
   renderTabs();
   renderSettingsButton();
@@ -2193,6 +2227,55 @@ function render() {
   else if (S.view === 'creatures') creatureController.renderCreatures();
   else if (S.view === 'voices') voiceWorkspace.renderWorkspace();
   else sceneController.renderScenes();
+  syncRoute();
+}
+
+// ---------- the address: what is open, for Back, reloads and links (web/route.js) -----------------------------------------------
+let booted = false;            // (until the first page is drawn, the address says what to open, not the other way round)
+let followed = 0, following = false;     // the address is being followed: what is drawn meanwhile does not change it
+let libraryTop = 0;            // how far down the Library was when it was left
+
+/** Make the address name what is open. A new one is a step Back can undo; `replace`: the same page under another name (a new
+ *  character that was just saved). */
+function syncRoute(replace = false) {
+  if (!booted) return;
+  const want = routeOf(S);
+  document.title = pageTitle(S, S.view === 'create' && S.draft ? fullName(S.draft) : '');
+  if (following || location.hash === want) return;
+  history[replace ? 'replaceState' : 'pushState'](null, '', want);
+  if (!replace) scrollTo(0, 0);
+}
+
+/** Open what an address names. Unsaved work is asked about first, as when it is opened by hand. */
+async function openRoute({ view, id }) {
+  if (S.outdated && !['create', 'library'].includes(view)) return;       // (those tabs are switched off)
+  if (id) {
+    if (S.draft?.id !== id) await openNpc(id);
+    if (S.draft?.id !== id) return;                                       // (no: stay)
+  } else if (view === 'create' && S.draft?.id) {                          // back to before a character was opened
+    const question = replaceQuestion();
+    if (question && !confirm(question)) return;
+    S.draft = null; S.dirty = S.dialogueDirty = false; S.locks.clear();
+  }
+  if (view === 'items') return itemController.openTab();
+  if (view === 'creatures') return creatureController.openTab();
+  if (view === 'voices') return voiceWorkspace.openTab();
+  if (view === 'scenes') return sceneController.showList();
+  const top = view === 'library' ? libraryTop : 0;
+  S.view = view; render();
+  scrollTo(0, top);
+  if (view === 'library') { await refreshLibrary(); if (S.view === 'library') scrollTo(0, top); }
+}
+
+async function followAddress() {
+  const to = parseRoute(location.hash);
+  if (!to || location.hash === routeOf(S)) return;
+  const turn = ++followed;
+  following = true;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  try { await openRoute(to); } finally {
+    if (turn === followed) { following = false; syncRoute(true); }        // (it stayed where it was: the address says so again)
+  }
 }
 
 function applyConfig(cfg) {
@@ -2368,18 +2451,29 @@ async function init() {
   }).observe($('.topbar'), { box: 'border-box' });
   const fit = new ResizeObserver(fitTabs);
   for (const part of $('.topbar').children) fit.observe(part);
+  renderStatus();                                  // "Checking ComfyUI…" until the first answer
   refreshHealth(); setInterval(refreshHealth, 20000);
+  writer.refresh();
   refreshGpuLight(); setInterval(refreshGpuLight, 5000);
   document.addEventListener('visibilitychange', refreshGpuLight);
   if (!S.outdated) loadVoiceEngines().then(() => renderGallery()).catch(() => { /* the Voice card works without the labels */ });
+  history.scrollRestoration = 'manual';                    // (the page draws itself after the browser would have scrolled)
   await refreshLibrary();
+  const kept = await restoreUnsaved(id => api('GET', `/api/npcs/${id}`));
+  watchUnsaved();
+  const setup = location.hash === SETUP_COMFYUI_HASH, to = parseRoute(location.hash);
   render(); renderQueue();
+  // What the address names is opened, unless that is the unsaved character that just came back.
+  if (to && !(kept && to.view === 'create' && (!to.id || to.id === kept.id)))
+    await openRoute(to).catch(error => toast(to.id ? 'That character is not in the library any more.' : error.message, 'error'));
+  booted = true; syncRoute(true);
+  addEventListener('popstate', safe(followAddress));
+  if (kept) { writer.catchUp(); toast(`${fullName(kept)} is back as you left it, not saved yet.`); }
   if (jobs.some(isActive)) startPolling();
   loadExtensionUi();
   loadUpdateState().then(showUpdateNotice).catch(() => { /* the page works without it */ });
   // Setup.exe's last page can open NPC Forge at Set up ComfyUI (start.bat --setup-comfyui).
-  if (location.hash === SETUP_COMFYUI_HASH) {
-    history.replaceState(null, '', location.pathname + location.search);
+  if (setup) {
     openComfySetup({ onChange: refreshHealth }).catch(e => toast(e.message, 'error'));
   }
 }

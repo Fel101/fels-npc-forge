@@ -15,6 +15,7 @@ import uuid
 from PIL import Image, ImageOps
 
 from . import engines, licences, media
+from .picture_steps import ENGINE_NOTE
 
 NEGATIVE = "people, person, character, humanoid, silhouette, portrait, lettering, caption, watermark"
 BARS_CUT = "The picture engine drew black bars at the top and bottom; they were cut off."
@@ -69,7 +70,6 @@ def engine_of(worker, job):
 
 
 def run(worker, job, step):
-    from .jobs import ENGINE_NOTE               # (late: jobs imports this module)
     prompt = job.options["scene_background"]["prompt"]
     engine, fallback = engine_of(worker, job)
     positive, negative = wording(prompt, engine)

@@ -79,7 +79,7 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 | Asset | How it is made |
 |---|---|
 | Data sheet | Name, age, job, looks, personality (three traits, **how they talk**, **how they come across**, quirk, goal, pet peeve, hobbies), bio: `npc.json` (plus your `custom` data) |
-| Dialogue pack | Optional local templates for greetings, idle, trade, quest and farewell lines; edit in the app and export as JSON, Ink or Yarn Spinner |
+| Dialogue pack | Optional: greetings, idle, trade, quest and farewell lines, from built-in templates or written by a text model on your PC ([writing.md](writing.md)); edit in the app and export as JSON, Ink or Yarn Spinner |
 | Portrait | Text-to-image from the description |
 | Expressions | Edited from the portrait, changing only the face (15 available) |
 | Living portrait | For companion and chat apps: the portrait with only the face blended in from ten expressions, blink and mid-word included, lined up so nothing else moves (below) |
@@ -129,14 +129,25 @@ A new portrait marks the living portrait outdated. `POST /api/generate` with `"a
 
 ## Finding characters in the Library
 
-The Library tab has a search box (it matches the name, job, heritage, hair, eye colour and art-style words, all of them at once)
-and drop-downs for setting, art style, gender, ethnicity, heritage or race, hair colour, eye colour, age, build, which images a
+The Library tab has a search box. It matches the name, job, heritage, hair, eye colour and art-style words, and what is written
+about the character: the bio, description, quirk, goal, manner, hobbies, outfit and every line of dialogue. All the words you type
+have to be there, each in any of those places. In those texts a word is found where it begins one ("fish" finds fishing,
+"art" does not find heart). When a word is in a text the card does not show, the card quotes the part around it.
+Beside it are drop-downs for setting, art style, gender, ethnicity, heritage or race, hair colour, eye colour, age, build, which images a
 character has, whether it has a voice, and whether what made it may be used commercially ([licences.md](licences.md)).
 Each drop-down lists only what is in your library, with how many characters it would show given your other
 choices, so a choice never leads to an empty page. "Ethnicity" is a broad family worked out from the heritage (Korean and
 Japanese are East Asian); "Heritage" is the exact label, and a fantasy race such as Half-orc appears there. The hair colour is
 worked out from the hair description ("dark brown wavy hair" is Brown). The logic is in `web/facets.js`, which extension pages
-can load too.
+can load too; the texts are looked through on the server (`GET /api/search?q=...`, `npcgen/textsearch.py`).
+
+**Back up.** **Back up…** in the Library's top bar puts everything in the library folder (characters with every picture, model and
+voice, items, creatures, scenes, cast packs, saved voices and the trash) and your settings into one ZIP in a folder you choose,
+which NPC Forge remembers (`config.json` → `backup_folder`). Choose another drive: a copy beside the library is lost with it when
+the disk breaks. You can go on working meanwhile. The finished file is read back in full before it gets its name,
+`npc-forge-backup-<date>-<time>.zip`; older ones are never deleted. Two things are left out: the job queue, and the password
+that protects NPC Forge on a network. To go back to a backup, close NPC Forge, copy what is in the ZIP's `library` folder into your
+library folder (or only one character's folder), and start NPC Forge. The same steps are in the ZIP.
 
 **The Trash.** Deleting characters (from the Library, or the delete button on a character) moves them to the **Trash** button at
 the end of the Library's top bar. It lists each with its picture, when it was deleted and how many days it has left: **Restore**

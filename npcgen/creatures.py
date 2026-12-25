@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import atomic, creature_projects, licences, media
 from .library import ID_RE, now
+from .errors import NotFound
 
 BRIEFS_DIR = Path(__file__).resolve().parent.parent / "data" / "briefs"     # one file per game: data/briefs/<project>.json (the examples)
 LOCAL_BRIEFS_DIR = Path(__file__).resolve().parent.parent / "local" / "briefs"  # your own games' briefs, git-ignored; one wins over the other
@@ -264,7 +265,7 @@ class CreatureStore:
     # ---- paths and files -------------------------------------------------------------------------------------------------------
     def _dir(self, creature_id):
         if not ID_RE.match(creature_id or ""):
-            raise KeyError(creature_id)
+            raise NotFound(creature_id)
         return self.root / creature_id
 
     def resolve(self, creature_id, rel):
@@ -272,7 +273,7 @@ class CreatureStore:
         base = self._dir(creature_id).resolve()
         path = (base / rel).resolve()
         if not path.is_relative_to(base):
-            raise KeyError(rel)
+            raise NotFound(rel)
         return path
 
     def write_file(self, creature_id, rel, data):
@@ -311,7 +312,7 @@ class CreatureStore:
     def get(self, creature_id):
         path = self._dir(creature_id) / "creature.json"
         if not path.exists():
-            raise KeyError(creature_id)
+            raise NotFound(creature_id)
         creature = json.loads(atomic.read_text(path))
         creature["_on_disk"] = self._on_disk(creature_id)
         creature.setdefault("concept_approved", creature["_on_disk"]["concept"])    # a record from before approval keeps its picture

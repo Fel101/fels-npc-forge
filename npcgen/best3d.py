@@ -58,7 +58,7 @@ def expand(npc, assets, options):
 
 
 def availability(status):
-    """{"missing": [...]} for the whole chain, from the health report's own entries (server.py): the Trellis2 nodes and models,
+    """{"missing": [...]} for the whole chain, from the health report's own entries (api/about.py): the Trellis2 nodes and models,
     SDPose, the detailed head's models, the upscaler, SAM 3.1 and Blender, each named once."""
     missing = []
     if not status.get("online"):

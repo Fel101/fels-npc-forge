@@ -39,7 +39,8 @@ See the [Library screenshots](docs/gallery.md#the-library) for a collection that
 | **Game kit** | A character's field sprites, battle poses, dialog faces and item icons at a game's own sizes and in its palette, in one export for Godot 4 or RPG Maker MZ ([pixel game kit](docs/pixel-game-kit.md)) |
 | **3D** | A 3D model from the model sheet (Trellis2, Pixal3D or Hunyuan3D in ComfyUI, or Idol, which makes its colour too), cleaned up and painted, with a skeleton and 85 animation clips (Blender) |
 | **Items** | Weapons, armour, hats, shoes, bags and props as game-ready 3D models, and procedural glasses fitted to a face |
-| **Dialogue and cards** | Dialogue packs as JSON, Ink or Yarn Spinner, cast packs, and character cards (PNG and CHARX) for chat apps |
+| **Library** | Search by name, looks, bio or dialogue, filters, a trash that keeps deleted characters for 30 days, and [a backup](docs/characters.md#finding-characters-in-the-library) of everything in one ZIP |
+| **Dialogue and cards** | Dialogue packs from templates or [written by a text model on your PC](docs/writing.md), as JSON, Ink or Yarn Spinner, cast packs, and character cards (PNG and CHARX) for chat apps |
 | **Licences** | Every picture, model and voice is tagged with what its models allow: free for commercial use, with conditions, not cleared, or non-commercial |
 
 **Preview** (marked in the app): the **Voice Designer** (a voice for every character, voiced dialogue and lip sync, through

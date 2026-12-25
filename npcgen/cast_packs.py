@@ -7,6 +7,7 @@ import threading
 
 from . import atomic
 from .library import now
+from .errors import NotFound
 
 PACK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,80}$")
 TEMPLATES = {"custom", "party", "guild", "town", "ship_crew"}
@@ -151,7 +152,7 @@ class CastPacks:
     def get(self, pack_id):
         with self.lock:
             if pack_id not in self._packs:
-                raise KeyError(pack_id)
+                raise NotFound(pack_id)
             return copy.deepcopy(self._packs[pack_id])
 
     def create(self, raw, allowed_npc_ids):
@@ -170,7 +171,7 @@ class CastPacks:
     def update(self, pack_id, raw, allowed_npc_ids):
         with self.lock:
             if pack_id not in self._packs:
-                raise KeyError(pack_id)
+                raise NotFound(pack_id)
             prior = self._packs[pack_id]
             pack = clean_pack(raw, pack_id=pack_id, existing=prior, allowed_npc_ids=allowed_npc_ids)
             self._packs[pack_id] = pack
@@ -184,7 +185,7 @@ class CastPacks:
     def delete(self, pack_id):
         with self.lock:
             if pack_id not in self._packs:
-                raise KeyError(pack_id)
+                raise NotFound(pack_id)
             prior = self._packs.pop(pack_id)
             try:
                 self._persist()

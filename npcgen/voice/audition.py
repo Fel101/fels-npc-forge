@@ -11,6 +11,7 @@ import numpy as np
 
 from ..library import now
 from . import alignment, audio, authoring, engines, record, service, markup
+from ..errors import NotFound
 
 ID = re.compile(r'^[a-f0-9]{12}$')
 REVIEW_FIELDS = ('identity', 'pronunciation', 'delivery')
@@ -82,7 +83,7 @@ def session(v, session_id):
         raise ValueError('Invalid audition id')
     found = next((s for s in v.get('auditions', []) if s['id'] == session_id), None)
     if found is None:
-        raise KeyError(session_id)
+        raise NotFound(session_id)
     return found
 
 

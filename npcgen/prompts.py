@@ -189,12 +189,15 @@ def keep_phrase(freeform=False):
 # sex the picture model fancied: Kessa Lark, 2026-10-15, a woman on the card and a man in the picture.) A word here that is not about the
 # character ("mother-of-pearl") only keeps the description exactly as written, which is what it did before.
 _FEMALE_WORDS = (
-    r"wom[ae]n|girls?|girlish|lad(?:y|ies)|gals?|females?|femme|feminine|she|her|hers|herself|maidens?|madam|ma'am|miss|mrs|ms|widow"
+    r"\w+wom[ae]n|wom[ae]n|girls?|girlish|lad(?:y|ies)|gals?|females?|femme|feminine|she|her|hers|herself|maidens?|madam|ma'am|miss|mrs|ms|widow"
     r"|mothers?|mum|mom|mama|grandmother|grandma|aunt|aunts|sisters?|daughters?|nieces?|wife|wives|brides?"
     r"|queens?|princess(?:es)?|duchess(?:es)?|countess(?:es)?|baroness(?:es)?|empress(?:es)?|goddess(?:es)?"
     r"|priestess|sorceress|enchantress|huntress|seamstress|waitress|actress|hostess|stewardess|governess|mistress|heroine|temptress"
     r"|pregnant|lipstick|breasts?|bosom|cleavage")
 _MALE_WORDS = (
+    # (the jobs are named one by one: "human", "shaman" and "talisman" end in "man" too)
+    r"(?:barm|boatm|businessm|clergym|coachm|craftsm|doorm|ferrym|firem|fisherm|frontiersm|guardsm|handym|herdsm|highwaym|horsem|huntsm|mailm|merchantm|milkm|noblem"
+    r"|policem|postm|salesm|seam|statesm|swordsm|tradesm|watchm|woodsm|workm)[ae]n|"
     r"m[ae]n|boys?|boyish|guys?|dudes?|lads?|gentlem[ae]n|males?|masculine|he|him|his|himself|widower"
     r"|fathers?|dad|papa|grandfather|grandpa|uncles?|brothers?|sons?|nephews?|husbands?|grooms?"
     r"|kings?|princes?|dukes?|earls?|barons?|sir|lord|mr"
