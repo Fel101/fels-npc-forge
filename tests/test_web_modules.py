@@ -129,6 +129,7 @@ CREATE_VIEW_PROBE = b"""<script>(() => {
 })();</script>"""
 
 
+@pytest.mark.usefixtures("page_start")
 def test_browser_loads_modules_and_renders_create_view(tmp_path, monkeypatch):
     chrome = shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("chromium")
     if not chrome:

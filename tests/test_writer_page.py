@@ -145,6 +145,7 @@ PROBE = r"""<script>
 })();</script>"""
 
 
+@pytest.mark.usefixtures("page_start")
 def test_in_chrome_describe_fills_itself_in_and_the_dialogue_is_written(studio, tmp_path, monkeypatch):  # noqa: F811
     from test_walk_page import _chrome
     chrome = _chrome()

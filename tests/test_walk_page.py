@@ -128,6 +128,7 @@ def _chrome():
     return chrome
 
 
+@pytest.mark.usefixtures("page_start")
 def test_in_chrome_the_walk_is_made_walks_along_the_ground_and_changes_its_gait(tmp_path, monkeypatch):
     chrome = _chrome()
     if not chrome:

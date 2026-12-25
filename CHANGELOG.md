@@ -2,6 +2,18 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## Next (not released yet)
+
+### What changed for you
+
+- **A page that does not start says so.** Now and then the page could stay blank when it opened, with no word of why: 1.5.2 removed
+  one cause of that, but it was seen once more on a test machine. The page now loads itself once more when a file or an answer does
+  not arrive within 15 seconds, and if that fails too it says what was missing, with a **Try again** button
+  ([troubleshooting](docs/troubleshooting.md)).
+
+For contributors: a test that opens the page in Chrome takes the `page_start` fixture (`tests/conftest.py`). When the first try
+failed, the test run's summary says what was missing and where the server was in the requests it had not answered.
+
 ## 1.5.2 (2026-12-24)
 
 A text model on your own PC can now write what your characters say, the Library finds words in bios and dialogue, one button

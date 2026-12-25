@@ -237,6 +237,7 @@ PROBE = r"""<script>(async () => {
 })();</script>"""
 
 
+@pytest.mark.usefixtures("page_start")
 def test_in_chrome_the_everyday_things_work(tmp_path, monkeypatch):
     from test_walk_page import _chrome
     chrome = _chrome()

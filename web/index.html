@@ -70,6 +70,60 @@
     <div class="about-foot" id="aboutFoot"></div>
   </dialog>
 
+  <script>
+    // Watches the page start, until app.js has drawn it and says pageStart.done(). A script that does not arrive, an answer that
+    // never comes or a fault used to leave the page blank with no word of why. Now it is loaded once more by itself, and when that
+    // fails too it says what is wrong and goes on waiting. Written here, not in a file of its own, which could go missing as well.
+    window.pageStart = (() => {
+      const WAIT = 15000, KEY = 'npcforge.start', began = Date.now();
+      const kept = value => {                    // the reason the try before this one failed, kept over the reload
+        try {
+          if (value === undefined) return sessionStorage.getItem(KEY);
+          if (value === null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, value);
+          return value;
+        } catch { return undefined; }            // (no storage: no second try either, or it would try for ever)
+      };
+      const start = { step: 'its scripts', before: kept(), trouble: null, drawn: false };
+      const missing = () => performance.getEntriesByType('resource').filter(e => e.responseStatus === 0 || e.responseStatus >= 400)
+        .map(e => new URL(e.name)).filter(url => url.origin === location.origin).map(url => url.pathname);
+      const say = why => {
+        const note = document.getElementById('startNote') || document.createElement('div'), again = document.createElement('button');
+        note.id = 'startNote'; note.className = 'banner'; note.setAttribute('role', 'alert');
+        again.type = 'button'; again.className = 'btn small'; again.textContent = 'Try again';
+        again.addEventListener('click', () => location.reload());
+        note.replaceChildren(`NPC Forge's page could not start: ${why}${/[.?!]$/.test(why) ? '' : '.'} If it keeps happening, close NPC Forge and start it again.`, again);
+        document.querySelector('.shell').before(note);
+      };
+      start.fail = why => {
+        if (start.trouble && !start.drawn) return;
+        start.trouble = why;
+        if (start.drawn || start.before !== null || kept(why) !== why) { say(why); return; }
+        // only while NPC Forge answers: otherwise the browser's own error page would take the place of this one
+        const answer = fetch('/', { cache: 'no-store' }).then(r => r.ok, () => false);
+        Promise.race([answer, new Promise(done => setTimeout(done, 5000, false))]).then(ok => {
+          if (start.drawn) return;               // (it came after all)
+          if (ok) location.reload(); else say(why);
+        });
+      };
+      start.done = () => {
+        if (start.before) console.warn(`NPC Forge's page needed a second try: ${start.before}`);
+        start.drawn = true; kept(null); document.getElementById('startNote')?.remove();
+      };
+      addEventListener('error', event => {
+        if (start.drawn) return;
+        if (event.target?.tagName === 'SCRIPT') {
+          const files = missing();
+          start.fail(`${(files.length ? files : [new URL(event.target.src).pathname]).join(', ')} did not arrive.`);
+        } else if (start.step === 'its scripts' && event.filename?.startsWith(location.origin)) {
+          start.fail(`${event.message} (${new URL(event.filename).pathname}, line ${event.lineno}).`);
+        }
+      }, true);
+      setTimeout(() => {
+        if (!start.drawn) start.fail(`no answer after ${Math.round((Date.now() - began) / 1000)} seconds, while loading ${start.step}.`);
+      }, WAIT);
+      return start;
+    })();
+  </script>
   <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
   <script src="/facets.js"></script>
   <script type="module" src="/app.js"></script>
