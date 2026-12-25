@@ -14,6 +14,7 @@ from .voice.record import line_is_stale
 from .voice import alignment as voice_alignment, effects as voice_effects, character_rig
 from .voice import mesh_rig
 from . import atomic, scene_schema
+from .errors import NotFound
 
 SCENE_ID = re.compile(r"^scene-[a-f0-9]{10}$")
 BEAT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
@@ -226,17 +227,17 @@ class Scenes:
 
     def resolve(self, scene_id, rel):
         if not isinstance(scene_id, str) or not SCENE_ID.fullmatch(scene_id):
-            raise KeyError(scene_id)
+            raise NotFound(scene_id)
         base = (self.root / scene_id).resolve()
         path = (base / rel).resolve()
         if not path.is_relative_to(base):
-            raise KeyError(rel)
+            raise NotFound(rel)
         return path
 
     def get(self, scene_id):
         path = self.resolve(scene_id, "scene.json")
         if not path.is_file():
-            raise KeyError(scene_id)
+            raise NotFound(scene_id)
         return json.loads(atomic.read_text(path))
 
     def list(self):

@@ -1,6 +1,6 @@
 # The HTTP API
 
-Every route `server.py` serves, written by `scripts/make_api_doc.py` from the server's own route table (run it again after
+Every route NPC Forge serves, written by `scripts/make_api_doc.py` from the route files in `npcgen/api/` (run it again after
 adding a route; a test fails while this page is out of date). The page itself uses exactly these routes, so the quickest way
 to see a request's body is to do the thing in the page with the browser's network panel open.
 
@@ -151,13 +151,18 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/api/roll` | Roll a character: body {setting, locks, seed, ...}; nothing is saved. |
-| `POST` | `/api/cast` | Create NPCs from a JSON/CSV cast file; optionally queue image generation for all of them. |
-| `POST` | `/api/preview` | The prompts a character would send, without drawing anything. |
-| `GET` | `/api/npcs` | The library. |
+| `GET` | `/api/npcs/{npc}/body-3d` | What the designed-body card needs for this character: whether the Body tab saved a body for it, the base that suits its gender, and what its 3D model was designed from (or null). |
+| `POST` | `/api/npcs/{npc}/body-3d/colours` | Put new colours on the garments a designed body wears without making the body again: body {"colours": {"shirt": "#3f6ba8", ...}} (only garments it wears). |
+| `GET` | `/api/npcs/{npc}/face` | Whether this character's face has been scanned (to fit glasses to it), what is happening now, and a summary of the scan. |
+| `POST` | `/api/npcs/{npc}/face/scan` | Scan this character's face on a thread of its own (about 40 seconds): body {"force": bool, "estimate": bool}. |
+| `DELETE` | `/api/npcs/{npc}/face/scan` | Stop this character's face scan. |
 | `GET` | `/api/npcs/{npc}/card-options` | Options for the card dialog: inbox availability and the saved Cast voice's sharing requirements. |
 | `GET` | `/api/npcs/{npc}/card.{charx|png}` | Download a CCv3 CHARX or PNG. |
 | `POST` | `/api/npcs/{npc}/card.charx` | Download CHARX or send it to Altera (send: true). |
+| `POST` | `/api/cast` | Create NPCs from a JSON/CSV cast file; optionally queue image generation for all of them. |
+| `POST` | `/api/roll` | Roll a character: body {setting, locks, seed, ...}; nothing is saved. |
+| `POST` | `/api/preview` | The prompts a character would send, without drawing anything. |
+| `GET` | `/api/npcs` | The library. |
 | `GET` | `/api/npcs/{npc}/licences` | Which models made this character's pictures, 3D model and voice, what each is licensed for, and the worst of them as the verdict. |
 | `GET` | `/api/trash` | The characters deleted from the library, newest first. |
 | `POST` | `/api/trash/{folder}/restore` | Restore npc. |
@@ -166,10 +171,29 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `POST` | `/api/trash/empty` | Remove everything in the trash for good. |
 | `POST` | `/api/npcs` | Save a character (a rolled one, or one written by hand). |
 | `GET` | `/api/npcs/{npc}` | One character: its sheet and every asset's record. |
+| `PUT` | `/api/npcs/{npc}` | Change a character's sheet; what was made from it is marked out of date unless `keep_fresh` names it. |
+| `POST` | `/api/npcs/{npc}/fresh` | Say that some pictures and models are still right after an edit, which takes their 'out of date' flag off without making them again: body {"kinds": [...]} (the same kinds as `keep_fresh`). |
+| `DELETE` | `/api/npcs/{npc}` | Move a character to the trash. |
+| `DELETE` | `/api/npcs/{npc}/assets/{asset}[/{id}]` | Delete asset. |
+| `POST` | `/api/npcs/{npc}/assets/{asset}/candidates/{candidate}/select` | Bring back an earlier version of a picture (or a saved variant): the picture it replaces is kept in turn. |
+| `DELETE` | `/api/npcs/{npc}/assets/{asset}/candidates/{candidate}` | Remove one earlier version of a picture for good. |
+| `POST` | `/api/npcs/{npc}/model-history/{model}/restore` | Bring back an earlier 3D model, with its skeleton and everything else it had: the model in use is kept in its place. |
+| `DELETE` | `/api/npcs/{npc}/model-history/{model}` | Remove one earlier 3D model for good. |
+| `POST` | `/api/npcs/{npc}/model-upload` | Use a .glb from the owner's computer as this character's 3D model, exactly as it is (the raw bytes, `?name=` says what the file is called). |
+| `POST` | `/api/npcs/{npc}/photo` | Attach (or replace) the real photo a portrait will be edited from. |
+| `GET` | `/api/npcs/{npc}/files/{path}` | Npc file. |
 | `POST` | `/api/npcs/{npc}/dialogue/generate` | Generate dialogue. |
 | `POST` | `/api/npcs/{npc}/dialogue/write` | Queue a job in which a local text model writes the dialogue: body {"model": ...}, or one line of it again: {"line": its id}. |
 | `PUT` | `/api/npcs/{npc}/dialogue` | Save the dialogue pack: body {"dialogue": {...}}. |
 | `GET` | `/api/npcs/{npc}/dialogue/export/{json|ink|yarn}` | Export dialogue. |
+| `GET` | `/api/export.zip` | Export zip. |
+| `GET` | `/api/npcs/{npc}/export/{clip}/{preset}.zip` | A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page). |
+| `GET` | `/api/npcs/{npc}/busts.zip` | Dialog busts (head and shoulders) from the portrait and each expression as a ZIP: one PNG each, a sheet, a JSON record, a Godot SpriteFrames (an animation per expression) and a preview page. |
+| `GET` | `/api/npcs/{npc}/kit.zip` | One character's pixel game kit in a game profile, as a ZIP: field/ (the walk and idle in the profile's directions), battle/ (the battle poses), busts/ (dialog faces), icons/ (from items' main pictures), kit.json (sizes, anchors, frame rates, palette, engines and provenance, and what is missing and what to look at), a Godot SpriteFrames per part and preview.html at 4x; for RPG Maker MZ, a $character sheet, a face sheet and a side-view battler instead. |
+| `GET` | `/api/npcs/{npc}/kit` | The pixel game kit as the page shows it before the download: the same kit as kit.zip, made the same way (a few seconds), as {"kit": kit.json's record (parts, missing, notes, provenance), "preview": {scale, parts: [{title, anims: [{name, image, w, h, fps, cells}]}]}, "images": {image: a data: URL}}. |
+| `POST` | `/api/npcs/{npc}/animations/{clip}/redraw` | Draw a cut-out walk again from its saved pieces, with another gait or frame count: body {"gait": "old", "frames": 32} (either may be left out). |
+| `GET` | `/api/npcs/{npc}/sheet.zip` | A finished model sheet as a ZIP: one PNG per view, the stitched sheet and a JSON record. |
+| `GET` | `/api/npcs/{npc}/equipped.glb` | The character's model with several items on it, each at what is kept for this character: ?items=sword,shield:hand_l,hat (an item's id, then optionally :slot). |
 | `GET` | `/api/npcs/{npc}/voice/references` | Voice reference history. |
 | `POST` | `/api/npcs/{npc}/voice/references/{reference}/select` | Voice reference restore. |
 | `POST` | `/api/npcs/{npc}/voice/suggest` | The voice the character sheet suggests: a description, the best stock voices, and what a take reads. |
@@ -200,31 +224,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `GET` | `/api/npcs/{npc}/voice-pack.zip` | The voice and every up-to-date voiced line, with lip-sync tracks and the dialogue files (npcgen/voice/pack.py). |
 | `POST` | `/api/npcs/{npc}/voice/upload` | A recording to copy: {audio: WAV data URL, text, consent: true}. |
 | `POST` | `/api/npcs/{npc}/voice/copy` | Voice copy. |
-| `PUT` | `/api/npcs/{npc}` | Change a character's sheet; what was made from it is marked out of date unless `keep_fresh` names it. |
-| `POST` | `/api/npcs/{npc}/fresh` | Say that some pictures and models are still right after an edit, which takes their 'out of date' flag off without making them again: body {"kinds": [...]} (the same kinds as `keep_fresh`). |
-| `DELETE` | `/api/npcs/{npc}` | Move a character to the trash. |
-| `DELETE` | `/api/npcs/{npc}/assets/{asset}[/{id}]` | Delete asset. |
-| `POST` | `/api/npcs/{npc}/assets/{asset}/candidates/{candidate}/select` | Bring back an earlier version of a picture (or a saved variant): the picture it replaces is kept in turn. |
-| `DELETE` | `/api/npcs/{npc}/assets/{asset}/candidates/{candidate}` | Remove one earlier version of a picture for good. |
-| `POST` | `/api/npcs/{npc}/model-history/{model}/restore` | Bring back an earlier 3D model, with its skeleton and everything else it had: the model in use is kept in its place. |
-| `DELETE` | `/api/npcs/{npc}/model-history/{model}` | Remove one earlier 3D model for good. |
-| `POST` | `/api/npcs/{npc}/model-upload` | Use a .glb from the owner's computer as this character's 3D model, exactly as it is (the raw bytes, `?name=` says what the file is called). |
-| `POST` | `/api/npcs/{npc}/photo` | Attach (or replace) the real photo a portrait will be edited from. |
-| `GET` | `/api/npcs/{npc}/files/{path}` | Npc file. |
-| `GET` | `/api/export.zip` | Export zip. |
-| `GET` | `/api/npcs/{npc}/export/{clip}/{preset}.zip` | A finished animation as an engine-ready ZIP (sheet(s), atlas JSON, engine resource, preview page). |
-| `GET` | `/api/npcs/{npc}/busts.zip` | Dialog busts (head and shoulders) from the portrait and each expression as a ZIP: one PNG each, a sheet, a JSON record, a Godot SpriteFrames (an animation per expression) and a preview page. |
-| `GET` | `/api/npcs/{npc}/kit.zip` | One character's pixel game kit in a game profile, as a ZIP: field/ (the walk and idle in the profile's directions), battle/ (the battle poses), busts/ (dialog faces), icons/ (from items' main pictures), kit.json (sizes, anchors, frame rates, palette, engines and provenance, and what is missing and what to look at), a Godot SpriteFrames per part and preview.html at 4x; for RPG Maker MZ, a $character sheet, a face sheet and a side-view battler instead. |
-| `GET` | `/api/npcs/{npc}/kit` | The pixel game kit as the page shows it before the download: the same kit as kit.zip, made the same way (a few seconds), as {"kit": kit.json's record (parts, missing, notes, provenance), "preview": {scale, parts: [{title, anims: [{name, image, w, h, fps, cells}]}]}, "images": {image: a data: URL}}. |
-| `POST` | `/api/npcs/{npc}/animations/{clip}/redraw` | Draw a cut-out walk again from its saved pieces, with another gait or frame count: body {"gait": "old", "frames": 32} (either may be left out). |
-| `GET` | `/api/npcs/{npc}/sheet.zip` | A finished model sheet as a ZIP: one PNG per view, the stitched sheet and a JSON record. |
 | `POST` | `/api/generate` | Queue pictures, animations, 3D and voice for a character: body {npc_id, assets, options}. |
-| `GET` | `/api/npcs/{npc}/body-3d` | What the designed-body card needs for this character: whether the Body tab saved a body for it, the base that suits its gender, and what its 3D model was designed from (or null). |
-| `POST` | `/api/npcs/{npc}/body-3d/colours` | Put new colours on the garments a designed body wears without making the body again: body {"colours": {"shirt": "#3f6ba8", ...}} (only garments it wears). |
-| `GET` | `/api/npcs/{npc}/face` | Whether this character's face has been scanned (to fit glasses to it), what is happening now, and a summary of the scan. |
-| `POST` | `/api/npcs/{npc}/face/scan` | Scan this character's face on a thread of its own (about 40 seconds): body {"force": bool, "estimate": bool}. |
-| `DELETE` | `/api/npcs/{npc}/face/scan` | Stop this character's face scan. |
-| `GET` | `/api/npcs/{npc}/equipped.glb` | The character's model with several items on it, each at what is kept for this character: ?items=sword,shield:hand_l,hat (an item's id, then optionally :slot). |
 
 ## Items
 

@@ -139,21 +139,22 @@ def test_browser_loads_modules_and_renders_create_view(tmp_path, monkeypatch):
 
     import copy
     import server
+    from npcgen.api import serving
     from npcgen.config import DEFAULTS
 
     ready = threading.Event()
-    static_response = server.static_response
+    static_response = serving.static_response
 
     def response_with_probe(path):
         if path == "/__test_create_view_ready":
             ready.set()
-            return server.Raw(b"", "text/plain", status=204)
+            return serving.Raw(b"", "text/plain", status=204)
         response = static_response(path)
         if path == "/":
             response.body = response.body.replace(b"</body>", CREATE_VIEW_PROBE + b"</body>", 1)
         return response
 
-    monkeypatch.setattr(server, "static_response", response_with_probe)
+    monkeypatch.setattr(serving, "static_response", response_with_probe)
     cfg = copy.deepcopy(DEFAULTS)
     cfg.update(library_path=tmp_path / "library", comfy_url="http://127.0.0.1:9")
     httpd = server.create_server(("127.0.0.1", 0), server.App(cfg))

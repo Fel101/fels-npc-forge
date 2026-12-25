@@ -29,6 +29,7 @@ from PIL import Image, ImageOps
 
 from . import atomic, engines, export, licences, media, pixelkit, roll
 from .anim import FIGURE_H, SMALL
+from .errors import NotFound
 
 PROFILE_FILE = roll.DATA_DIR / "game_profiles.json"
 STORE_FILE = ".npcforge-game-profiles.json"
@@ -228,7 +229,7 @@ class ProfileStore:
         saved = self._read()
         key = self._find(saved, name)
         if key is None:
-            raise KeyError(name)
+            raise NotFound(name)
         return clean_profile(saved[key], data, key)
 
     def save(self, raw, data, name=None):
@@ -253,7 +254,7 @@ class ProfileStore:
             saved = self._read()
             key = self._find(saved, name)
             if key is None:
-                raise KeyError(name)
+                raise NotFound(name)
             saved.pop(key)
             self._write(saved)
         return key

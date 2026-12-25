@@ -175,7 +175,7 @@ def test_edit_prompts_name_the_style_once(data):
 
 
 def test_auto_sprite_mode_edits_people_but_draws_freeform_characters_from_their_description():
-    from npcgen.jobs import resolve_sprite_mode
+    from npcgen.picture_steps import resolve_sprite_mode
     assert resolve_sprite_mode("auto", freeform=False, has_portrait=True) == "match"
     assert resolve_sprite_mode("auto", freeform=True, has_portrait=True) == "independent"
     assert resolve_sprite_mode("match", freeform=True, has_portrait=True) == "match"           # an explicit choice wins

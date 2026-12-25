@@ -90,7 +90,7 @@ def test_comfy_graph_runs_are_serialized_across_processes():
 
 
 def test_cancelled_comfy_lock_waiter_does_not_enter_or_interrupt_owner():
-    lock = Comfy("http://127.0.0.1:8188").operation_lock
+    lock = _operation_lock(f"http://npcforge-cancel-{uuid.uuid4().hex}.invalid")
     entered_owner, release_owner, entered_waiter = threading.Event(), threading.Event(), threading.Event()
     cancelled = threading.Event()
     errors = []

@@ -9,7 +9,8 @@ import pytest
 
 from npcgen import rig3d, service, roll
 from npcgen.comfy import Cancelled, ComfyError
-from npcgen.jobs import Jobs, _replace_model_3d
+from npcgen.jobs import Jobs
+from npcgen.model_steps import replace_model
 from npcgen.library import Library
 
 
@@ -46,7 +47,7 @@ def test_only_two_legged_bodies_get_the_humanoid_skeleton():
 
 def test_a_new_model_marks_the_old_skeleton_outdated():
     npc = {"assets": {"model_3d": {"file": "old.glb"}, "rig_3d": {"file": "model_3d_rigged.glb"}}}
-    _replace_model_3d(npc, {"file": "model_3d.glb"})
+    replace_model(npc, {"file": "model_3d.glb"})
     assert npc["assets"]["model_3d"]["file"] == "model_3d.glb"
     assert npc["assets"]["rig_3d"]["stale"] is True
 

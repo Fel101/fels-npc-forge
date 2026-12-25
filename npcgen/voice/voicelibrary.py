@@ -17,6 +17,7 @@ import numpy as np
 
 from ..library import now
 from . import audio, engines, record, reference_clean, service
+from ..errors import NotFound
 
 ID = re.compile(r"^[a-f0-9]{32}$")
 SCHEMA = 1
@@ -136,7 +137,7 @@ class VoiceLibrary:
     def _version(self, db, version_id):
         row = db.execute("SELECT * FROM versions WHERE id=?", (self._id(version_id),)).fetchone()
         if row is None:
-            raise KeyError(version_id)
+            raise NotFound(version_id)
         out = dict(row)
         for key in ("snapshot", "reference", "quality", "provenance"):
             out[key] = json.loads(out[key])
@@ -154,7 +155,7 @@ class VoiceLibrary:
     def _voice(self, db, voice_id):
         row = db.execute("SELECT * FROM voices WHERE id=?", (self._id(voice_id),)).fetchone()
         if row is None:
-            raise KeyError(voice_id)
+            raise NotFound(voice_id)
         out = dict(row)
         out["tags"] = json.loads(out["tags"])
         out["favorite"] = bool(out["favorite"])

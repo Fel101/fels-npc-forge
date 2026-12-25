@@ -278,7 +278,7 @@ def clean_photo(raw):
     """A client-submitted data URL (or bare base64), decoded into normalised, EXIF-corrected PNG bytes.
 
     Raises ValueError on anything that is not a real, decodable image -- the same contract every other clean_*
-    helper in this module has, so server.py can turn it into a 400 the same way it does for the rest.
+    helper in this module has, so npcgen/api can turn it into a 400 the same way it does for the rest.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError("No image data was sent")

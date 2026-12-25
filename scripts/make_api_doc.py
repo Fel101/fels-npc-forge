@@ -1,9 +1,9 @@
-"""Write docs/api.md: every HTTP route server.py serves, grouped by what it works on, from the @route table.
+"""Write docs/api.md: every HTTP route NPC Forge serves, grouped by what it works on, from the @route table.
 
     python scripts/make_api_doc.py            # writes docs/api.md
     python scripts/make_api_doc.py --check    # exits 1 when docs/api.md is out of date (tests/test_api_doc.py runs this)
 
-Nothing is imported or started: server.py is only read.
+Nothing is imported or started: the files in npcgen/api/ are only read.
 """
 import argparse
 import ast
@@ -12,12 +12,12 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SERVER = ROOT / "server.py"
+API = ROOT / "npcgen" / "api"
 DOC = ROOT / "docs" / "api.md"
 
 INTRO = """# The HTTP API
 
-Every route `server.py` serves, written by `scripts/make_api_doc.py` from the server's own route table (run it again after
+Every route NPC Forge serves, written by `scripts/make_api_doc.py` from the route files in `npcgen/api/` (run it again after
 adding a route; a test fails while this page is out of date). The page itself uses exactly these routes, so the quickest way
 to see a request's body is to do the thing in the page with the browser's network panel open.
 
@@ -141,9 +141,14 @@ GROUPS = [  # (title, path prefixes after /api/), first match wins
 ]
 
 
-def routes(source=None):
-    """[(method, pattern, handler name, first docstring sentence)] in the order server.py declares them."""
-    tree = ast.parse(source if source is not None else SERVER.read_text("utf-8"))
+def routes():
+    """[(method, pattern, handler name, first docstring sentence)] of every file in npcgen/api/, in the order each declares them."""
+    return [found for path in sorted(API.glob("*.py")) for found in routes_in(path.read_text("utf-8"))]
+
+
+def routes_in(source):
+    """The same for one file's text."""
+    tree = ast.parse(source)
     consts = {target.id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
               and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
               for target in node.targets if isinstance(target, ast.Name)}

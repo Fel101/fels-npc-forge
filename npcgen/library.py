@@ -14,6 +14,7 @@ import zipfile
 from PIL import Image
 
 from . import atomic, licences, media
+from .errors import NotFound
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9\-]{1,80}$")
 TRASH = ".trash"          # where a deleted character waits, inside the library folder (not an NPC folder: it has no npc.json)
@@ -225,7 +226,7 @@ class Library:
     # ---- paths ---------------------------------------------------------------------------------------------
     def _dir(self, npc_id):
         if not ID_RE.match(npc_id or ""):
-            raise KeyError(npc_id)
+            raise NotFound(npc_id)
         return self.root / npc_id
 
     def resolve(self, npc_id, rel):
@@ -233,7 +234,7 @@ class Library:
         base = self._dir(npc_id).resolve()
         path = (base / str(rel).replace("\\", "/")).resolve()    # (a backslash is a separator on every system, as on Windows)
         if not path.is_relative_to(base):
-            raise KeyError(rel)
+            raise NotFound(rel)
         return path
 
     # ---- npc records -----------------------------------------------------------------------------------------
@@ -256,7 +257,7 @@ class Library:
     def get(self, npc_id):
         path = self._dir(npc_id) / "npc.json"
         if not path.exists():
-            raise KeyError(npc_id)
+            raise NotFound(npc_id)
         return json.loads(atomic.read_text(path))
 
     def save(self, npc):
@@ -340,10 +341,10 @@ class Library:
     def trash_file(self, folder, rel="thumb.png"):
         """The path of a file inside a trashed character's folder (only its small picture is ever shown). KeyError: not there."""
         if not TRASH_FOLDER_RE.match(folder or "") or rel != "thumb.png":
-            raise KeyError(folder)
+            raise NotFound(folder)
         path = self.root / TRASH / folder / rel
         if not path.is_file():
-            raise KeyError(folder)
+            raise NotFound(folder)
         return path
 
     def restore(self, npc_id):
@@ -352,7 +353,7 @@ class Library:
         with self.lock:
             copies = [row for row in self.trashed() if row["id"] == npc_id]
             if not copies:
-                raise KeyError(npc_id)
+                raise NotFound(npc_id)
             target = self._dir(npc_id)
             if target.exists():
                 raise ValueError(f"There is already a character with the id {npc_id}")
@@ -379,7 +380,7 @@ class Library:
         """Remove one trashed character for good (the `folder` its row names). KeyError: it is not in the trash."""
         with self.lock:
             if not TRASH_FOLDER_RE.match(folder or "") or not (self.root / TRASH / folder).is_dir():
-                raise KeyError(folder)
+                raise NotFound(folder)
             shutil.rmtree(self.root / TRASH / folder, ignore_errors=True)
             self._trash_rows.pop(folder, None)
 
@@ -425,18 +426,18 @@ class Library:
             assets = npc.setdefault("assets", {})
             if kind == "animations":                       # a whole clip: its folder holds raw and aligned frames
                 if assets.get("animations", {}).pop(key, None) is None:
-                    raise KeyError(kind)
+                    raise NotFound(kind)
                 shutil.rmtree(self.resolve(npc_id, f"animations/{key}"), ignore_errors=True)
                 return
             if kind == "sheet":                            # all views: the folder holds the raw and aligned panels and the sheet
                 if assets.pop("sheet", None) is None:
-                    raise KeyError(kind)
+                    raise NotFound(kind)
                 shutil.rmtree(self.resolve(npc_id, "sheet"), ignore_errors=True)
                 self._drop_history(npc_id, assets, "sheet/")      # (a deleted sheet takes the views' earlier versions with it)
                 return
             if kind == "head_3d":                          # the detailed head: its model, original, preview and the four close-ups
                 if assets.pop("head_3d", None) is None:
-                    raise KeyError(kind)
+                    raise NotFound(kind)
                 for rel in ("head_3d.glb", "head_3d_original.glb", "head_3d.png"):
                     try:
                         self.resolve(npc_id, rel).unlink()
@@ -446,26 +447,26 @@ class Library:
                 return
             if kind == "living":                           # the assembled frames; the expressions they came from stay
                 if assets.pop("living", None) is None:
-                    raise KeyError(kind)
+                    raise NotFound(kind)
                 shutil.rmtree(self.resolve(npc_id, "living"), ignore_errors=True)
                 return
             if kind == "voice":                            # the voice, its takes and tests, and every line spoken in it
                 if npc.pop("voice", None) is None:
-                    raise KeyError(kind)
+                    raise NotFound(kind)
                 npc.pop("voice_lines", None)
                 shutil.rmtree(self.resolve(npc_id, "voice"), ignore_errors=True)
                 return
             if kind == "voice_lines":                      # one voiced dialogue line
                 meta = (npc.get("voice_lines") or {}).pop(key, None)
                 if meta is None:
-                    raise KeyError(key)
+                    raise NotFound(key)
                 self.remove_asset_files(npc_id, meta)
                 return
             if kind == "model_3d" and assets.get("model_3d"):
                 self.archive_model_into(npc, npc_id)         # (deleted by mistake, it can be brought back from the earlier models)
             meta = (assets.get("expressions", {}).pop(key, None) if kind == "expressions" else assets.pop(kind, None))
             if meta is None:
-                raise KeyError(kind)
+                raise NotFound(kind)
             self.remove_asset_files(npc_id, meta)
             if kind == "model_3d":                         # the sharper face's head close-ups (npcgen/headdetail.py)
                 shutil.rmtree(self.resolve(npc_id, "model_3d_head"), ignore_errors=True)
@@ -562,14 +563,14 @@ class Library:
         """Make an earlier version of a picture the active one (`kind` is its slot: portrait, sprite, expressions/<id>, sheet/<view>).
         The picture it replaces is kept in turn, so nothing is lost and either can be brought back."""
         if not SLOT_RE.match(kind or ""):
-            raise KeyError(kind)
+            raise NotFound(kind)
 
         def apply(npc):
             assets = npc.setdefault("assets", {})
             candidates = assets.get("candidates", {}).get(kind, [])
             candidate = next((c for c in candidates if c.get("id") == candidate_id), None)
             if candidate is None:
-                raise KeyError(candidate_id)
+                raise NotFound(candidate_id)
 
             current = picture_meta(assets, kind)
             if current and current.get("candidate_id") != candidate_id:
@@ -648,14 +649,14 @@ class Library:
         """Remove one earlier version of a picture for good (its files too). The picture that is active now is not touched, even when it
         was made from this version."""
         if not SLOT_RE.match(kind or ""):
-            raise KeyError(kind)
+            raise NotFound(kind)
 
         def apply(npc):
             assets = npc.setdefault("assets", {})
             entries = assets.get("candidates", {}).get(kind, [])
             entry = next((c for c in entries if c.get("id") == candidate_id), None)
             if entry is None:
-                raise KeyError(candidate_id)
+                raise NotFound(candidate_id)
             entries.remove(entry)
             if not entries:
                 assets["candidates"].pop(kind, None)
@@ -738,7 +739,7 @@ class Library:
         """Bring an earlier 3D model back, with its skeleton and everything else it had. The model in use is kept in its place, so nothing is lost and either can be brought back.
         Returns the character. KeyError: no such earlier model; ValueError (in words): its files are gone, or the model in use could not be kept."""
         if not MODEL_ENTRY_RE.match(entry_id or ""):
-            raise KeyError(entry_id)
+            raise NotFound(entry_id)
 
         def apply(npc):
             assets = npc.setdefault("assets", {})
@@ -747,7 +748,7 @@ class Library:
             folder = self._dir(npc_id)
             kept = folder / MODEL_HISTORY / entry_id
             if entry is None or not kept.is_dir():
-                raise KeyError(entry_id)
+                raise NotFound(entry_id)
             missing = [name for name in entry.get("names") or [] if not (kept / name).exists()]
             if missing or not (entry.get("model") or {}).get("file"):
                 raise ValueError("The files of that earlier 3D model are gone, so it cannot be brought back. Delete it from the list.")
@@ -782,14 +783,14 @@ class Library:
     def delete_model_version(self, npc_id, entry_id):
         """Remove one earlier 3D model for good (its files too). The model in use is not touched. KeyError: no such earlier model."""
         if not MODEL_ENTRY_RE.match(entry_id or ""):
-            raise KeyError(entry_id)
+            raise NotFound(entry_id)
 
         def apply(npc):
             assets = npc.setdefault("assets", {})
             entries = assets.get("model_history") or []
             entry = next((e for e in entries if e.get("id") == entry_id), None)
             if entry is None:
-                raise KeyError(entry_id)
+                raise NotFound(entry_id)
             entries.remove(entry)
             if not entries:
                 assets.pop("model_history", None)

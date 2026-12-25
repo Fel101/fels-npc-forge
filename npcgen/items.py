@@ -332,7 +332,7 @@ def clean_options(raw, cfg):
 
 
 def availability(status):
-    """{"missing": [...]} for the steps, from the health report's own entries (server.py): ComfyUI, the Trellis2 nodes and models, and
+    """{"missing": [...]} for the steps, from the health report's own entries (api/about.py): ComfyUI, the Trellis2 nodes and models, and
     Blender (the game version)."""
     missing = []
     if not status.get("online"):

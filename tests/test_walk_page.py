@@ -133,19 +133,20 @@ def test_in_chrome_the_walk_is_made_walks_along_the_ground_and_changes_its_gait(
     if not chrome:
         pytest.skip("Chrome is not installed")
     import server
+    from npcgen.api import serving
     from npcgen import roll, service
     from npcgen.config import DEFAULTS
     from test_cutout_walk_clip import make_walk, ready_for_a_walk
 
     seen, asked = {}, []
     done = threading.Event()
-    static_response = server.static_response
+    static_response = serving.static_response
 
     def with_probe(path):
         if path.startswith("/__test_walk/"):
             seen.update(json.loads(urllib.parse.unquote(path[len("/__test_walk/"):])))
             done.set()
-            return server.Raw(b"", "text/plain", status=204)
+            return serving.Raw(b"", "text/plain", status=204)
         response = static_response(path)
         if path == "/":
             response.body = response.body.replace(b"</body>", PROBE + b"</body>", 1)
@@ -157,7 +158,7 @@ def test_in_chrome_the_walk_is_made_walks_along_the_ground_and_changes_its_gait(
         asked.append(copy.deepcopy(raw))
         return clean(raw, data)
 
-    monkeypatch.setattr(server, "static_response", with_probe)
+    monkeypatch.setattr(serving, "static_response", with_probe)
     cfg = copy.deepcopy(DEFAULTS)
     cfg.update(library_path=tmp_path / "library", comfy_url="http://127.0.0.1:9")
     app = server.App(cfg)

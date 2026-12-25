@@ -6,7 +6,6 @@ import io
 import json
 import pathlib
 import queue
-import random
 import re
 import shutil
 import sys
@@ -17,14 +16,18 @@ import uuid
 
 from PIL import Image
 
-from . import best3d, bodymaker, check3d, cleanup3d, creatures, creaturemaker, engines, eyes, eyesoft, glassesoff, gpu, hairmask, hands3d, head3d, headdetail, headgraft, import3d, itemmaker, items, living, morphology, posekeys, prompts, rig3d, roll, scene_background, scene_voice, three_d
+from . import best3d, bodymaker, cleanup3d, creaturemaker, creatures, engines, eyesoft, gpu, head3d, import3d, itemmaker
+from . import items, model_steps, morphology, picture_steps, rig3d, roll, scene_background, scene_voice, three_d
 from . import atomic, licences, media, writer
-from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal, refs_for, small_body, views_for
+from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal
 from .voice import steps as voice_steps
 from .comfy import Cancelled, ComfyError, ComfyStopped
 from .keying import grey_png, remove_background
 from .library import now
 from .sheet import Sheeter
+from .errors import NotFound, StepSkipped
+from .model_steps import replace_model
+from .picture_steps import ENGINE_NOTE
 
 DEFAULT_OPTIONS = {
     "quality": "standard",
@@ -58,7 +61,6 @@ DEFAULT_OPTIONS = {
     "portrait_framing": "bust",      # how much of the character the portrait shows: bust, half (to the waist) or full (npcgen/prompts.py)
     "game_faces": cleanup3d.GAME_FACES,   # the clean-up's game version: how many faces (a preset name or a number; npcgen/cleanup3d.py)
 }
-ENGINE_NOTE = "Drawn with the built-in engine instead: "
 STALLED = ("Nothing happened in this step for {minutes:g} minutes, so it was stopped. ComfyUI, Blender or another program it waits "
            "for may be stuck: look at what is running, then retry the job.")
 
@@ -81,11 +83,6 @@ STEP_FIELDS = ("detail", "started_at", "last_progress_at", "attempts", "code", "
 WAITING_FOR_COMFY = "waiting for ComfyUI: start it and this goes on by itself"
 COMFY_LOOK_SECONDS = 3.0
 COMFY_WAITS = 3           # a step that ComfyUI goes away from this often is failed: it may be the step that takes ComfyUI down
-
-
-class StepSkipped(Exception):
-    """A step with nothing to work on because an earlier step of the same job failed (no expression made, nothing to assemble):
-    it is not run and it is not an error of its own. The message says why."""
 
 
 def failure_code(exc):
@@ -116,14 +113,6 @@ def failure_code(exc):
 PORTRAIT_ENGINES = []
 
 
-def _replace_model_3d(npc, info):
-    """A new model: any skeleton made for the old one no longer fits it."""
-    assets = npc.setdefault("assets", {})
-    assets["model_3d"] = info
-    if "rig_3d" in assets:
-        assets["rig_3d"]["stale"] = True
-
-
 def use_uploaded_model(lib, npc_id, data, name):
     """Make a .glb file from the owner's computer the character's 3D model exactly as it is, and return the character with what was found in the file ({"upload": {faces, textured,
     warnings}}). Nothing is closed, simplified or painted (importing a file from ComfyUI's folders can do the first two, the clean-up under the model the others). The model it replaces
@@ -146,7 +135,7 @@ def use_uploaded_model(lib, npc_id, data, name):
     meta = {"file": "model_3d.glb", "created": now(), "size": len(data), "format": "glb", "engine": f"Uploaded: {label}", "engine_id": "import",
             "textured": bool(info["textured"]),
             "imported": {"name": label, "folder": "upload", "faces_in": info["faces"], "faces": info["faces"], "cleaned": False, "seconds": 0}}
-    npc = lib.update(npc_id, lambda n: _replace_model_3d(n, meta))
+    npc = lib.update(npc_id, lambda n: replace_model(n, meta))
     return {**npc, "upload": {"faces": info["faces"], "textured": bool(info["textured"]), "warnings": info["warnings"]}}
 
 
@@ -192,17 +181,6 @@ class PortraitFallback(Exception):
 
 def add_portrait_engine(fn):
     PORTRAIT_ENGINES.append(fn)
-
-
-def resolve_sprite_mode(option, freeform, has_portrait):
-    """Which way the full-body sprite is made. 'auto' edits the portrait for ordinary characters (measured to keep the face
-    and outfit in all three styles) but draws freeform ones from their description: in a test, editing a robot's
-    shoulders-up portrait into a full body lost its teapot-shaped head, while the description kept it."""
-    if not has_portrait:
-        return "independent"
-    if option == "auto":
-        return "independent" if freeform else "match"
-    return option
 
 
 def _png_size(png):
@@ -678,6 +656,8 @@ class Jobs:
     def cancel(self, job_id=None):
         changed = []
         with self.lock:
+            if job_id and job_id not in self.jobs:
+                raise NotFound(job_id)
             targets = [self.jobs[job_id]] if job_id else list(self.jobs.values())
             for job in targets:
                 if job in self.parked:                  # (retried later, it joins the queue: it must not be in both)
@@ -702,7 +682,7 @@ class Jobs:
         with self.lock:
             job = self.jobs.get(job_id)
             if job is None:
-                raise KeyError(job_id)
+                raise NotFound(job_id)
             if job.status not in ("error", "cancelled"):
                 raise ValueError("Only a failed or cancelled job can be retried")
             if job.target_type == "scene":
@@ -1168,587 +1148,25 @@ class Jobs:
                 self.thread = worker
         job.touch()
 
-    def _import_model(self, job, step, request):
-        """Make the file an import request names this character's 3D model: closed and simplified by ComfyUI's mesh nodes
-        (`clean`), or taken as it is. The file stays where it was; ComfyUI reads it from its own folder."""
-        comfy, lib = self.comfy, self.lib
-        try:
-            model_file = import3d.canonical(request.get("model_file"))
-            folder, sub, name = import3d.locate(model_file)
-            info = import3d.describe(comfy, model_file)
-        except ValueError as exc:
-            raise ComfyError(str(exc)) from None
-        clean = request.get("clean", "auto")
-        clean = import3d.default_clean(info) if clean == "auto" else bool(clean)
-        detail = three_d.clean_quality(request.get("detail"))
-        started = time.monotonic()
-        preview = None
-        if clean:
-            entry = comfy.run_entry(three_d.import_graph(model_file, job.npc_id, job.id, detail), cancel=job.cancel,
-                                    timeout=1800, unload_models=True)
-            saved = three_d.saved_file(entry, "3d", "GLB model", node=three_d.IMPORT_OUTPUTS[0])
-            shot = three_d.saved_file(entry, "images", "3D preview", node=three_d.IMPORT_OUTPUTS[1])
-            model = comfy.fetch_file(saved["filename"], saved.get("subfolder", ""), saved.get("type", "output"))
-            preview = comfy.fetch_file(shot["filename"], shot.get("subfolder", ""), shot.get("type", "output"))
-        else:
-            model = comfy.fetch_file(name, sub, folder)
-        if clean:
-            model = media.label(model, ai_generated=False)
-        lib.archive_model(job.npc_id)                           # the model this one replaces is kept among the earlier ones
-        lib.write_asset(job.npc_id, "model_3d.glb", model)
-        if preview:
-            lib.write_asset(job.npc_id, "model_3d_preview.png", media.label(preview, ai_generated=False))
-        else:
-            try:
-                lib.resolve(job.npc_id, "model_3d_preview.png").unlink()      # the old model's picture is not this one's
-            except FileNotFoundError:
-                pass
-        try:
-            lib.resolve(job.npc_id, cleanup3d.ORIGINAL_FILE).unlink()         # kept from the previous model's clean-up
-        except FileNotFoundError:
-            pass
-        shutil.rmtree(lib.resolve(job.npc_id, "model_3d_head"), ignore_errors=True)    # its sharper face's close-ups
-        try:
-            faces = import3d.inspect(model[:import3d.HEAD_BYTES])["faces"] if clean else info["faces"]
-        except ValueError:
-            faces = None
-        meta = {"file": "model_3d.glb", "created": now(), "size": len(model), "format": "glb",
-                "engine": f"Imported: {name}", "engine_id": "import", "textured": bool(info["textured"] and not clean),
-                "imported": {"name": name, "folder": folder, "faces_in": info["faces"], "faces": faces, "cleaned": clean,
-                             "seconds": round(time.monotonic() - started)}}
-        if preview:
-            meta["preview"] = "model_3d_preview.png"
-        if clean:
-            meta["quality"] = detail
-            meta["quality_label"] = three_d.PIXAL_QUALITIES[detail]["label"].split(" · ", 1)[0]
-        if info["warnings"]:
-            note = "; ".join(info["warnings"])
-            step["note"] = note[:1].upper() + note[1:] + "."
-        lib.update(job.npc_id, lambda n: _replace_model_3d(n, meta))
-
     # ---- one step -------------------------------------------------------------------------------------------------------
     def _run_step(self, job, step):
-        cfg, comfy, lib, opt = self.cfg, self.comfy, self.lib, job.options
-        if step["kind"] == "scene_voice":
-            self._unload_idle()
-            scene_voice.run(self, job, step)
-            return
-        if step["kind"] == "scene_background":
-            scene_background.run(self, job, step)
-            return
-        if step["kind"] in creaturemaker.RUNNERS:
-            creaturemaker.run(self, job, step)
-            return
-        if step["kind"] in itemmaker.RUNNERS:
-            itemmaker.run(self, job, step)
-            return
-        if step["kind"] in writer.RUNNERS:
-            writer.run(self, job, step)
-            return
-        npc = lib.get(job.npc_id)
-        if step["kind"] in voice_steps.RUNNERS:
-            self._unload_idle()
-            voice_steps.run(self, job, step, npc)
-            return
-        if step["kind"] in bodymaker.RUNNERS:
-            bodymaker.run(self, job, step, npc)
-            return
-        data = roll.load_data()
-        style = data["styles"][npc["style"]]
-        setting = data["settings"].get(npc["setting"], {})
-        quality = cfg["quality"].get(opt["quality"]) or cfg["quality"]["standard"]
-        seed = int(opt["seed"]) if opt.get("seed") is not None else (random.randrange(2 ** 32) if opt.get("reroll") else npc["seed"])
-        key = prompts.pick_key(npc, style)
+        """Hand the step to the module that makes its kind (each has a table of them, RUNNERS)."""
         kind = step["kind"]
-
-        if kind == "portrait":
-            transparent = bool(opt["transparent_portrait"])
-            w, h = quality["portrait"]
-            photo_meta = npc.get("assets", {}).get("source_photo")
-            if photo_meta:
-                pr = prompts.portrait_from_photo(npc, style, setting, key if transparent else None,
-                                                framing=opt.get("portrait_framing") or "bust")
-                photo_name = self._reference_photo(job, photo_meta)
-                png, used = engines.edit(comfy, opt.get("edit_model"), photo_name, pr["positive"], seed, quality["steps"],
-                                         cfg["edit_cfg"], size=(w, h), negative=pr["negative"], cancel=job.cancel)
-                engine = {"source": "photo", **used}
-            else:
-                pr = prompts.portrait(npc, style, setting, key if transparent else None, framing=opt.get("portrait_framing") or "bust")
-                png, engine = self._portrait_from_hooks(job, npc, setting, pr, (w, h), seed)
-                if png is None:
-                    png, used = engines.image(comfy, opt.get("image_model"), pr["positive"], pr["negative"], w, h, seed,
-                                              quality["steps"], cfg["cfg"], job.cancel)
-                    engine = {**engine, **used}
-            if engine.get("engine_note"):
-                step["note"] = ENGINE_NOTE + engine["engine_note"]
-            replaced = self._store(job, "portrait", "portrait", png, transparent, style, key, trim=False, prompt=pr, seed=seed,
-                                   quality=opt["quality"], style_id=npc["style"], extra=engine)
-            job.ref = None
-            if replaced:                                  # (a reroll saved beside the portrait changes nothing made from it)
-                job.cache["portrait_regenerated"] = True  # the small body is drawn from it: redrawn in this job too
-                self._mark_derived_stale(job.npc_id)
-            return
-
-        if kind == "sprite":
-            transparent = bool(opt["transparent_sprite"])
-            view = opt.get("sprite_view", "front")
-            w, h = quality["sprite"]
-            portrait_meta = lib.get(job.npc_id)["assets"].get("portrait")
-            mode = resolve_sprite_mode(opt.get("sprite_mode", "auto"), npc.get("freeform", False), bool(portrait_meta))
-            if mode == "match":
-                pr = prompts.sprite_edit(npc, style, key, view, engines.draws("edit", opt.get("edit_model")))
-                png, used = engines.edit(comfy, opt.get("edit_model"), self._reference(job, portrait_meta), pr["positive"], seed,
-                                         quality["steps"], cfg["edit_cfg"], size=(w, h), negative=pr["negative"], cancel=job.cancel)
-            else:
-                pr = prompts.sprite(npc, style, setting, key, view)
-                png, used = engines.image(comfy, opt.get("image_model"), pr["positive"], pr["negative"], w, h, seed,
-                                          quality["steps"], cfg["cfg"], job.cancel)
-            self._engine_note(step, used)
-            replaced = self._store(job, "sprite", "sprite", png, transparent, style, key, trim=True, prompt=pr, seed=seed,
-                                   quality=opt["quality"], style_id=npc["style"], extra={"mode": mode, "view": view, **self._engine_meta(used)})
-            if replaced:
-                job.cache.pop("refs", None)
-                job.cache.pop("canon", None)
-                job.cache["sprite_regenerated"] = True      # views and frames made from the old sprite no longer match it
-                self._mark_animations_stale(job.npc_id)
-            return
-
-        if kind == "model_3d":
-            sprite_meta = npc.get("assets", {}).get("sprite")
-            if not sprite_meta:
-                raise ComfyError("There is no full-body sprite to use for 3D generation")
-            engine = three_d.clean(opt.get("three_d_model"))
-            stripped = None                                  # (only the Trellis2 branch takes glasses off; the end of the step asks every generator)
-            if engine == "idol":
-                quality = three_d.clean_idol_quality(opt.get("three_d_idol_quality"))
-                source = lib.read_asset(job.npc_id, sprite_meta["file"])
-                idol_source = three_d.clean_idol_source(opt.get("three_d_idol_source"))
-                if idol_source == "turnaround":
-                    meta = npc.get("assets", {}).get("sheet", {}).get("views", {}).get("front") or {}
-                    if not meta.get("file") or meta.get("stale") or meta.get("source_sprite_created") != sprite_meta.get("created"):
-                        raise ComfyError("Idol from the model sheet needs a current front picture. Regenerate the 3D model to make it.")
-                    # cut the panel's backdrop off first: prepare_reference only crops to a figure that has alpha, so an
-                    # RGB panel would be scaled whole and the figure would come out smaller than the sprite's
-                    source = three_d.cut_out(lib.read_asset(job.npc_id, meta["file"]))
-                prepared = three_d.prepare_reference(source)
-                image_name = comfy.upload_image(prepared, f"{job.npc_id}_idol_input.png")
-                graph = three_d.idol_graph(image_name, job.npc_id, job.id, seed, quality=quality)
-                timeout = 1800
-                saved_nodes = three_d.IDOL_OUTPUTS
-            elif engine == "trellis2":
-                quality = three_d.clean_quality(opt.get("three_d_quality"))
-                views = npc.get("assets", {}).get("sheet", {}).get("views", {})
-                pictures = {}
-                for view in three_d.PIXAL_SHEET_VIEWS:
-                    meta = views.get(view) or {}
-                    if not meta.get("file") or meta.get("stale") or meta.get("source_sprite_created") != sprite_meta.get("created"):
-                        raise ComfyError(f"Trellis2 needs a current '{view.replace('_', ' ')}' model-sheet view. Regenerate the 3D model to make it.")
-                    pictures[view] = lib.read_asset(job.npc_id, meta["file"])
-                stripped = unstripped = None
-                worn = eyesoft.glasses_of(npc)
-                if opt.get("three_d_glasses_off") and worn:  # only when asked: model, paint and head are made from copies without the glasses
-                    try:
-                        sheet_quality = cfg["quality"].get(opt["quality"]) or cfg["quality"]["standard"]
-                        pictures, stripped = glassesoff.strip(comfy, pictures, job.npc_id, seed, sheet_quality["sheet_steps"], cfg["sheet_cfg"],
-                                                              engine=opt.get("edit_model"), cancel=job.cancel)
-                        for view, png in pictures.items():
-                            lib.write_asset(job.npc_id, f"{glassesoff.DIR}/{view}.png", media.label(png, [stripped.get("engine")]))
-                    except glassesoff.StripError as exc:
-                        if not opt.get("three_d_pictures_optional"):    # asked for on its own: stop rather than make a model with glasses
-                            raise
-                        unstripped = str(exc)                          # inside the best-quality chain: made from the pictures as they are
-                        step["note"] = "Glasses not taken off: " + unstripped
-                softened = skipped = None
-                if opt.get("three_d_soften_eyes"):          # only when asked: the shape is made from copies with skin where the eyes were
-                    skipped = eyesoft.skip_reason(npc, glasses_off=bool(stripped))
-                    if skipped:                              # glasses: filled in, the frames come out as solid lenses
-                        step["note"] = "Eyes not softened: " + skipped
-                    else:
-                        poses = posekeys.availability(comfy)
-                        if poses["missing"]:
-                            raise ComfyError("Softening the eyes needs " + "; ".join(poses["missing"]) + " (it finds the eyes with SDPose)")
-                        try:
-                            pictures, softened = eyesoft.soften(comfy, pictures, job.npc_id, cancel=job.cancel)
-                        except eyesoft.SoftenError as exc:
-                            if not opt.get("three_d_pictures_optional"):      # asked for on its own: stop rather than make an unchanged model
-                                raise
-                            skipped = str(exc)                              # inside the best-quality chain: made from the pictures as they are
-                            step["note"] = ((step.get("note") or "") + " Eyes not softened: " + skipped).strip()
-                image_names = {view: comfy.upload_image(png, f"{job.npc_id}_trellis2_{view}.png") for view, png in pictures.items()}
-                graph = three_d.trellis2_graph(image_names, job.npc_id, job.id, seed, quality=quality,
-                                               sparse_backend=three_d.sparse_backend(comfy))
-                timeout = 3600
-                saved_nodes = three_d.TRELLIS2_OUTPUTS
-            elif engine == "pixal3d":
-                quality = three_d.clean_quality(opt.get("three_d_quality"))
-                views = npc.get("assets", {}).get("sheet", {}).get("views", {})
-                image_names = {}
-                head_image_names = {}
-                head_target_up = None
-                for view in three_d.PIXAL_SHEET_VIEWS:
-                    meta = views.get(view) or {}
-                    if not meta.get("file") or meta.get("stale") or meta.get("source_sprite_created") != sprite_meta.get("created"):
-                        raise ComfyError(f"Pixal3D needs a current '{view.replace('_', ' ')}' model-sheet view. Regenerate the 3D model to make it.")
-                    source_view = lib.read_asset(job.npc_id, meta["file"])
-                    image_names[view] = comfy.upload_image(source_view,
-                                                           f"{job.npc_id}_pixal_{view}.png")
-                    head_view, target_up = three_d.prepare_head_reference(source_view)
-                    head_image_names[view] = comfy.upload_image(head_view, f"{job.npc_id}_pixal_head_{view}.png")
-                    if view == "front":
-                        head_target_up = target_up
-                portrait_meta = npc.get("assets", {}).get("portrait") or {}
-                front_reference = "turnaround"
-                requested_front_reference = three_d.clean_face_source(opt.get("three_d_face_source"))
-                if requested_front_reference == "portrait" and portrait_meta.get("file") and not portrait_meta.get("stale"):
-                    portrait = lib.read_asset(job.npc_id, portrait_meta["file"])
-                    portrait_head = three_d.prepare_portrait_head_reference(portrait)
-                    head_image_names["front"] = comfy.upload_image(
-                        portrait_head, f"{job.npc_id}_pixal_portrait_head.png")
-                    front_reference = "portrait"
-                graph = three_d.pixal3d_graph(image_names, head_image_names, head_target_up,
-                                              job.npc_id, job.id, seed, quality=quality)
-                timeout = 5400 if quality == "high" else 3600
-                saved_nodes = (None, None)
-            else:
-                source = lib.read_asset(job.npc_id, sprite_meta["file"])
-                hunyuan_source = three_d.clean_hunyuan_source(opt.get("three_d_hunyuan_source"))
-                if hunyuan_source == "turnaround":
-                    meta = npc.get("assets", {}).get("sheet", {}).get("views", {}).get("front") or {}
-                    if not meta.get("file") or meta.get("stale") or meta.get("source_sprite_created") != sprite_meta.get("created"):
-                        raise ComfyError("Hunyuan3D from the model sheet needs a current front picture. Regenerate the 3D model to make it.")
-                    source = three_d.cut_out(lib.read_asset(job.npc_id, meta["file"]))
-                prepared = three_d.prepare_reference(source)
-                image_name = comfy.upload_image(prepared, f"{job.npc_id}_3d_input.png")
-                detail = three_d.clean_hunyuan_detail(opt.get("three_d_hunyuan_detail"))
-                graph = three_d.graph(image_name, job.npc_id, job.id, seed, detail=detail)
-                timeout = 1800
-                saved_nodes = (None, None)
-            generation_started = time.monotonic()
-            entry = comfy.run_entry(graph, cancel=job.cancel, timeout=timeout, unload_models=True)
-            model_file = three_d.saved_file(entry, "3d", "GLB model", node=saved_nodes[0])
-            preview_file = three_d.saved_file(entry, "images", "3D preview", node=saved_nodes[1])
-            model = comfy.fetch_file(model_file["filename"], model_file.get("subfolder", ""), model_file.get("type", "output"))
-            preview = comfy.fetch_file(preview_file["filename"], preview_file.get("subfolder", ""), preview_file.get("type", "output"))
-            lib.archive_model(job.npc_id)                       # the model this one replaces is kept among the earlier ones
-            model_names = [licences.model_name(f"three_d:{engine}")]
-            model = media.label(model, model_names)
-            lib.write_asset(job.npc_id, "model_3d.glb", model)
-            lib.write_asset(job.npc_id, "model_3d_preview.png", media.label(preview, model_names))
-            try:
-                lib.resolve(job.npc_id, cleanup3d.ORIGINAL_FILE).unlink()   # kept from the previous model's clean-up
-            except FileNotFoundError:
-                pass
-            shutil.rmtree(lib.resolve(job.npc_id, "model_3d_head"), ignore_errors=True)   # its sharper face's close-ups
-            info = {"file": "model_3d.glb", "preview": "model_3d_preview.png", "created": now(), "seed": seed,
-                    "engine": three_d.GENERATORS[engine]["label"], "engine_id": engine,
-                    "source_sprite_created": sprite_meta.get("created"), "size": len(model), "format": "glb",
-                    "textured": three_d.GENERATORS[engine]["textured"],
-                    "generation_seconds": round(time.monotonic() - generation_started)}
-            if engine in three_d.FOUR_VIEW_GENERATORS:
-                info["quality"] = quality
-                info["quality_label"] = three_d.PIXAL_QUALITIES[quality]["label"].split(" · ", 1)[0]
-                info["source_sheet_views"] = {view: views[view].get("created") for view in three_d.PIXAL_SHEET_VIEWS}
-                if engine == "trellis2" and softened:
-                    info["eyes_softened"] = softened       # {"eye_width_px", "views": {view: [sides]}}: the paint still reads the original pictures
-                elif engine == "trellis2" and skipped:
-                    info["eyes_not_softened"] = skipped
-                if engine == "trellis2" and stripped:
-                    info["glasses_off"] = {"worn": worn, "engine": stripped.get("engine"), "views": stripped["views"],
-                                           "pictures": {view: f"{glassesoff.DIR}/{view}.png" for view in stripped["views"]}}
-                elif engine == "trellis2" and unstripped:
-                    info["glasses_not_taken_off"] = unstripped
-                if not stripped:                           # copies of an earlier model are of no use to this one
-                    shutil.rmtree(lib.resolve(job.npc_id, glassesoff.DIR), ignore_errors=True)
-                if engine == "pixal3d":
-                    info["front_reference"] = front_reference
-            elif engine == "idol":
-                info["quality"] = quality
-                info["quality_label"] = three_d.IDOL_QUALITIES[quality]["label"].split(" · ", 1)[0]
-                info["source_picture"] = idol_source
-            else:
-                info["source_picture"] = hunyuan_source
-                info["quality"] = detail
-                info["quality_label"] = three_d.HUNYUAN_DETAILS[detail]["label"].split(" · ", 1)[0]
-            lib.update(job.npc_id, lambda n: _replace_model_3d(n, info))
-            return
-
-        if kind == "import_3d":
-            self._import_model(job, step, opt.get("import_3d") or {})
-            return
-
-        if kind == "refine_3d":
-            model_meta = npc.get("assets", {}).get("model_3d")
-            if not model_meta:
-                raise ComfyError("There is no 3D model to clean up")
-            # always start from the generator's own model, so doing it again never stacks one clean-up on another
-            original = lib.read_asset(job.npc_id, model_meta.get("raw") or model_meta["file"])
-            views = npc.get("assets", {}).get("sheet", {}).get("views", {})
-            pictures = glassesoff.pictures_for(lambda path: lib.read_asset(job.npc_id, path), model_meta, views)    # without the glasses, if so made
-            missing = [v.replace("_", " ") for v in three_d.PIXAL_SHEET_VIEWS if v not in pictures]
-            if not model_meta.get("textured") and missing:
-                raise ComfyError(f"This model has no colour of its own, so it is painted from the model sheet: make its "
-                                 f"{', '.join(missing)} {'picture' if len(missing) == 1 else 'pictures'} first")
-            extras = set((step.get("key") or "").split("+"))
-            closeups, face, located, eye_info, hair = None, None, None, None, None
-            shutil.rmtree(lib.resolve(job.npc_id, "model_3d_head"), ignore_errors=True)
-            if "eyes" in extras:
-                if "front" not in pictures:
-                    raise ComfyError("Smoothing the eye rings needs the front turnaround picture: make the model sheet first")
-                located, eye_info = eyes.locate(cfg, original, pictures["front"], comfy, cancel=job.cancel)
-            if "face" in extras:
-                if not pictures:
-                    raise ComfyError("The sharper face is painted from the turnaround pictures: make the model sheet first")
-                upscaler = headdetail.pick_upscaler(comfy, cfg.get("face_upscaler"))
-                closeups = headdetail.closeups(comfy, pictures, job.npc_id, upscaler, cancel=job.cancel)
-                for view, close in closeups.items():
-                    lib.write_asset(job.npc_id, f"model_3d_head/{view}.png", media.label(close["png"], [upscaler]))
-                face = {"upscaler": upscaler, "licence": headdetail.LICENCES.get(upscaler),
-                        "closeups": {v: f"model_3d_head/{v}.png" for v in closeups}}
-            if "hair" in extras:
-                if not pictures:
-                    raise ComfyError("Matching the hair compares the model with the turnaround pictures: make the model sheet first")
-                missing_sam = hairmask.availability(comfy)["missing"]
-                if missing_sam:
-                    raise ComfyError(f"Matching the hair needs {' and '.join(missing_sam)}")
-                hair = hairmask.finder(comfy, job.npc_id, cancel=job.cancel)
-            attacher = None
-            if "head" in extras:
-                head_meta = npc.get("assets", {}).get("head_3d") or {}
-                if not head_meta.get("file"):
-                    raise ComfyError("Attaching the detailed head needs the detailed head: make it first")
-                missing_face = headgraft.availability(cfg, comfy)["missing"]
-                if missing_face:
-                    raise ComfyError(f"Attaching the detailed head needs {' and '.join(missing_face)}")
-                attacher = headgraft.Attacher(comfy, job.npc_id, lib.read_asset(job.npc_id, head_meta["file"]), head_meta.get("created"))
-            hands = None
-            if "hands" in extras:
-                missing_pose = hands3d.availability(cfg, comfy)["missing"]
-                if missing_pose:
-                    raise ComfyError(f"Clean hands needs {' and '.join(missing_pose)}")
-                hands = hands3d.Finder(comfy, job.npc_id, cancel=job.cancel)
-            game_faces = cleanup3d.clean_faces(opt.get("game_faces"))
-            refined, poster, report = cleanup3d.refine(cfg, original, pictures or None, faces=game_faces, cancel=job.cancel, closeups=closeups,
-                                                       eyes=located, hair=hair, hands=hands,
-                                                       **({"head": attacher} if attacher is not None else {}))
-            if eye_info:
-                eye_info.update({k: v for k, v in report.get("eyes", {}).items() if k != "seconds"})
-            if face:
-                layout = report.get("head_layout") or report.get("unwrap") or {}
-                face.update(texels_before=layout.get("head_texels_per_unit_before"), texels=layout.get("head_texels_per_unit"),
-                            texture=layout.get("texture"))
-            model_names = licences.shape_models(model_meta, original)
-            if not model_meta.get("raw"):
-                lib.write_asset(job.npc_id, cleanup3d.ORIGINAL_FILE, original)  # keep the source byte for byte
-            model_names.extend(media.source_models(*pictures.values()))
-            if face:
-                model_names.append(face["upscaler"])
-            if attacher is not None:
-                model_names.extend(media.source_models(attacher.head_glb) or [licences.model_name("three_d:pixal3d")])
-            generated = bool(model_names) or media.read_label(original).get("ai-generated", not model_meta.get("imported"))
-            refined = media.label(refined, model_names, ai_generated=generated)
-            lib.write_asset(job.npc_id, "model_3d.glb", refined)
-            if poster:
-                lib.write_asset(job.npc_id, "model_3d_preview.png", media.label(poster, model_names, ai_generated=generated))
-            game = report.get("game_version", {})
-            refined_info = {"created": now(), "faces": game.get("faces_after"), "faces_requested": game_faces,
-                            "faces_generated": report["inner_skin"]["faces_before"],
-                            "inner_skin_removed": report["inner_skin"]["faces_removed"], "painted_from": sorted(pictures),
-                            "unwrapped": "unwrap" in report,
-                            "paint": {v: {k: r.get(k) for k in ("outline_match", "trust")}
-                                      for v, r in report.get("paint", {}).get("views", {}).items()},
-                            **({"face": face} if face else {}), **({"eyes": eye_info} if eye_info else {})}
-            hair_report = report.get("paint", {}).get("hair")
-            if hair_report:
-                refined_info["hair"] = {"model": hairmask.CHECKPOINT, "licence": hairmask.LICENCE,
-                                        "hair_texels": hair_report.get("texels", 0), "texels_refused": hair_report.get("refused", 0)}
-            hands_report = report.get("hands")
-            if hands_report is not None:
-                if "error" in hands_report:       # the rest of the clean-up is kept; the model keeps its own hands
-                    refined_info["hands"] = {"error": hands_report["error"]}
-                    step["note"] = f"The hands were left as they were: {hands_report['error']}"
-                else:
-                    refined_info["hands"] = {**hands3d.summary(hands_report, pictures=bool(pictures)),
-                                             "pose_model": posekeys.CHECKPOINT}
-                    if refined_info["hands"].get("colour_note"):
-                        step["note"] = f"The new hands were {refined_info['hands']['colour_note']}"
-
-            head_report = report.get("head")
-            if head_report is not None:
-                if "error" in head_report:        # the rest of the clean-up is kept; the model keeps its own face
-                    refined_info["head"] = {"error": head_report["error"]}
-                    step["note"] = f"The face was left as it was: {head_report['error']}"
-                else:
-                    refined_info["head"] = {**headgraft.summary(head_report), "source_head_created": attacher.head_created}
-                    refined_info["faces"] = head_report.get("faces_after") or refined_info["faces"]     # the game version and the patch
-                    worn = eyesoft.glasses_of(npc)
-                    if worn:                        # the arms and lens corners lie beyond the patch's edge: the body's frames show there too
-                        refined_info["head"]["glasses"] = worn
-                        said = glassesoff.attach_note(worn, bool(model_meta.get("glasses_off")), bool(head_meta.get("glasses_off")))
-                        if said:
-                            step["note"] = ((step.get("note") or "") + " " + said).strip()
-
-            def apply(n):
-                meta = n["assets"]["model_3d"]
-                meta.update(file="model_3d.glb", raw=cleanup3d.ORIGINAL_FILE, size=len(refined), refined=refined_info)
-                if poster:
-                    meta["preview"] = "model_3d_preview.png"
-                if "rig_3d" in n["assets"]:
-                    n["assets"]["rig_3d"]["stale"] = True
-            lib.update(job.npc_id, apply)
-            return
-
-        if kind == "check_3d":
-            model_meta = npc.get("assets", {}).get("model_3d") or {}
-            if not model_meta.get("refined") or not model_meta.get("raw"):
-                raise ComfyError("The check compares the cleaned-up model with the generator's original: clean the model up first")
-            front = npc.get("assets", {}).get("sheet", {}).get("views", {}).get("front") or {}
-            if not front.get("file"):
-                raise ComfyError("The check compares the model with the model sheet's front picture: make the model sheet first")
-            result, shown = check3d.check(cfg, lib.read_asset(job.npc_id, model_meta["raw"]),
-                                          lib.read_asset(job.npc_id, model_meta["file"]), lib.read_asset(job.npc_id, front["file"]),
-                                          comfy, cancel=job.cancel)
-            lib.write_asset(job.npc_id, check3d.BOARD_FILE, media.label(shown, licences.shape_models(model_meta)))
-            result.update(created=now(), board=check3d.BOARD_FILE)
-
-            def apply(n):
-                refined = n["assets"].get("model_3d", {}).get("refined")
-                if refined is not None:                 # (a clean-up done meanwhile has no check yet)
-                    refined["check"] = result
-            lib.update(job.npc_id, apply)
-            return
-
-        if kind == "rig_3d":
-            model_meta = npc.get("assets", {}).get("model_3d")
-            if not model_meta:
-                raise ComfyError("There is no 3D model to rig")
-            model = lib.read_asset(job.npc_id, model_meta["file"])
-            # a cleaned-up model is rigged with its untouched original as the shape to work out joints and weights on
-            shape = lib.read_asset(job.npc_id, model_meta["raw"]) if model_meta.get("raw") else None
-            # the joints come from SDPose's keypoints whenever it is installed, else from the model's outline
-            skeleton = rig3d.clean_skeleton(opt.get("rig_skeleton"))
-            poses = posekeys.availability(comfy)
-            finder = None if poses["missing"] else posekeys.finder(comfy, job.npc_id, cancel=job.cancel)
-            if skeleton == "medium" and finder is None:
-                raise ComfyError("The medium skeleton needs " + "; ".join(poses["missing"]) +
-                                 " (it finds the fingers and the face with it)")
-            hands = (model_meta.get("refined") or {}).get("hands") or {}
-            hands = hands if hands.get("l") or hands.get("r") else None   # clean hands: the rig uses their own joints
-            rigged, poster, report = rig3d.run(cfg, model, cancel=job.cancel, shape_glb=shape, skeleton=skeleton,
-                                               keypoints=finder, clips=opt.get("rig_clips"), hands=hands)
-            model_names = licences.shape_models(model_meta, model)
-            if report.get("keypoint_scores"):
-                model_names.append(posekeys.CHECKPOINT)
-            generated = bool(model_names) or media.read_label(model).get("ai-generated", not model_meta.get("imported"))
-            rigged = media.label(rigged, model_names, ai_generated=generated)
-            lib.write_asset(job.npc_id, "model_3d_rigged.glb", rigged)
-            notes = report.get("notes") or []
-            if finder is None:
-                notes = notes + ["joints from the model's outline (SDPose could not be used; missing: " + "; ".join(poses["missing"]) + ")"]
-            info = {"file": "model_3d_rigged.glb", "created": now(), "size": len(rigged), "format": "glb",
-                    "source_model_created": model_meta.get("created"), "clips": report.get("clips") or list(rig3d.CLIPS),
-                    "height_m": report.get("height_m"), "notes": notes,
-                    "bones": report.get("bones"), "faces": report.get("faces"), "skeleton": report.get("skeleton", skeleton),
-                    "joints_from": report.get("joints_from") or ("pose keypoints" if finder else "outline"),
-                    "clip_set": report.get("clip_set", "basic")}
-            if report.get("clip_info"):
-                info["clip_info"] = report["clip_info"]         # [{name, seconds, loop, source, [moves, speed_m_s]}]
-            if info["clip_set"] == "library":
-                info["animation_library"] = rig3d.LIBRARY
-            if report.get("keypoint_scores"):
-                info["keypoint_scores"] = report["keypoint_scores"]
-                info["pose_model"] = {"model": posekeys.CHECKPOINT, "licence": posekeys.LICENCE}
-            if poster:
-                lib.write_asset(job.npc_id, "model_3d_rigged.png", media.label(poster, model_names, ai_generated=generated))
-                info["preview"] = "model_3d_rigged.png"
-            lib.update(job.npc_id, lambda n: n.setdefault("assets", {}).update(rig_3d=info))
-            return
-
-        if kind in ("head_view", "head_3d"):
-            if kind == "head_view":
-                self.headmaker.make_view(job, npc, data, step["key"], seed)
-                self._engine_note(step, {"engine_note": job.cache.pop("engine_note", None)})
-            else:
-                self.headmaker.make_model(job, npc, seed)
-            return
-
-        if kind in ("sheet", "sheet_stitch"):
-            if kind == "sheet":
-                self.sheeter.make_view(job, npc, data, step["key"], seed)
-                self._engine_note(step, {"engine_note": job.cache.pop("engine_note", None)})
-            else:
-                self.sheeter.stitch(job, npc, data)
-            return
-
-        if kind == "living":
-            try:
-                living.assemble(lib, job.npc_id, data)
-            except ValueError as e:
-                failed = [s for s in job.steps if s.get("status") == "error" and s.get("kind") in ("portrait", "expression")]
-                if failed:                                 # what it needs was not made: say why, not a new error of its own
-                    what = "portrait" if str(e).startswith("There is no portrait") else "expression"
-                    raise StepSkipped(f"no {what} was made: {failed[0].get('error')}") from None
-                raise ComfyError(str(e)) from None
-            return
-
-        if kind in ("view", "anim", "assemble"):
-            def not_made(kind_, keys):
-                """A step of this job that should have made what this one needs, and failed or was not run: say why."""
-                gone = next((s for s in job.steps if s.get("kind") == kind_ and s.get("key") in keys
-                             and s.get("status") in ("error", "cancelled")), None)
-                return gone and (gone.get("error") or gone.get("reason") or "it did not finish")
-
-            if kind == "view":
-                if step["key"].startswith(READY):          # a ready view is drawn from the relaxed view of its direction
-                    side = step["key"][len(READY):]
-                    why = not_made("view", views_for(data["animations"]["battle_refs"][side], side))
-                    if why:
-                        raise StepSkipped(f"its reference view was not made: {why}")
-                if step["key"] == SMALL + "down":           # the small body's front is drawn from the portrait
-                    why = not_made("portrait", {None})
-                    if why:
-                        raise StepSkipped(f"no portrait was made: {why}")
-                elif step["key"].startswith(SMALL):         # and its side and back views from that front
-                    why = not_made("view", {SMALL + "down"})
-                    if why:
-                        raise StepSkipped(f"the small body's front was not made: {why}")
-                self.animator.make_view(job, npc, data, step["key"], seed)
-            elif kind == "anim":
-                clip_id, direction = step["key"].split(":")
-                needs = views_for(refs_for(data["animations"], data["animations"]["clips"][clip_id], direction), direction) | {direction}
-                if small_body(job):                        # the small body's own views, and its front, which every frame is drawn from
-                    needs = {SMALL + ("down" if v == FRONT_RELAXED else v) for v in needs} | {SMALL + "down"}
-                why = not_made("view", needs)
-                if why:                                    # each frame is drawn from that view
-                    raise StepSkipped(f"no {direction} reference view was made: {why}")
-                self.animator.make_direction(job, step, npc, data, clip_id, direction, seed)
-            else:
-                clip = data["animations"]["clips"].get(step["key"], {})
-                views = {s.get("key") for s in job.steps if s.get("kind") == "view"}
-                ready = {v for v in views if v.startswith(READY)}
-                views = ready if clip.get("stance") else views - ready     # the battle idle is made from its ready views alone
-                if not (clip.get("relaxed_front") or clip.get("battle")):
-                    views.discard(FRONT_RELAXED)           # only the idle and the battle poses are made from it: a walk does not wait
-                directions = {s.get("key") for s in job.steps if s.get("kind") == "anim" and s["key"].startswith(step["key"] + ":")}
-                why = not_made("view", views) or not_made("anim", directions)
-                if why:                                    # a direction is missing: nothing whole to assemble
-                    raise StepSkipped(f"not every direction was made: {why}")
-                self.animator.assemble(job, npc, data, step["key"])
-            self._engine_note(step, {"engine_note": job.cache.pop("engine_note", None)})
-            return
-
-        # expression: edit the portrait, changing only the face
-        expr = next(e for e in data["expressions"] if e["id"] == step["key"])
-        portrait_meta = lib.get(job.npc_id)["assets"].get("portrait")
-        if not portrait_meta:
-            raise ComfyError("There is no portrait to edit yet: generate the portrait first")
-        pr = prompts.expression_edit(expr["phrase"], style)
-        png, used = engines.edit(comfy, opt.get("edit_model"), self._reference(job, portrait_meta), pr["positive"], seed,
-                                 quality["steps"], cfg["edit_cfg"], megapixels=quality["edit_megapixels"], negative=pr["negative"],
-                                 like=portrait_meta.get("size"), cancel=job.cancel)
-        self._engine_note(step, used)
-        self._store(job, ("expressions", expr["id"]), f"expressions/{expr['id']}", png, bool(portrait_meta.get("transparent")),
-                    style, key, trim=False, prompt=pr, seed=seed, quality=opt["quality"], style_id=npc["style"],
-                    extra=self._engine_meta(used))
+        for steps in (creaturemaker, itemmaker, writer):        # what these make is not a character's own
+            if kind in steps.RUNNERS:
+                return steps.run(self, job, step)
+        if kind == "scene_background":
+            return scene_background.run(self, job, step)
+        if kind == "scene_voice":
+            self._unload_idle()                                 # Voice Lab's models need the card
+            return scene_voice.run(self, job, step)
+        npc = self.lib.get(job.npc_id)
+        if kind in voice_steps.RUNNERS:
+            self._unload_idle()
+        for steps in (voice_steps, bodymaker, picture_steps, model_steps):
+            if kind in steps.RUNNERS:
+                return steps.run(self, job, step, npc)
+        raise ValueError(f"No step is called {kind}")
 
     @staticmethod
     def _engine_note(step, used):

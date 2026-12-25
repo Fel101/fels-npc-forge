@@ -16,7 +16,7 @@ INTERMEDIATE_PNG = {
 
 # Persistent writes whose data is labelled earlier, immutable inputs, and local subprocess scratch files.
 EXISTING_WRITES = {
-    ("server.py", "upload_photo", "write_asset"): 1,  # service.clean_photo
+    ("api/characters.py", "upload_photo", "write_asset"): 1,  # service.clean_photo
     ("media.py", "png", "save"): 1,
     ("creaturemaker.py", "run_concept", "write_file"): 1,
     ("creaturemaker.py", "run_3d", "write_file"): 1,
@@ -25,8 +25,10 @@ EXISTING_WRITES = {
     ("itemmaker.py", "_finish", "write_asset"): 1,
     ("itemstore.py", "build_recipe", "write_asset"): 1,  # procmesh's GLB writer
     ("jobs.py", "use_uploaded_model", "write_asset"): 1,  # user's exact input
-    ("jobs.py", "_import_model", "write_asset"): 1,  # exact input or labelled clean-up
-    ("jobs.py", "_run_step", "write_asset"): 3,
+    ("model_steps.py", "_import", "write_asset"): 1,  # exact input or labelled clean-up
+    ("model_steps.py", "_model", "write_asset"): 1,
+    ("model_steps.py", "_refine", "write_asset"): 1,
+    ("model_steps.py", "_rig", "write_asset"): 1,
     ("bodymaker.py", "_dress", "write_bytes"): 2,
     ("bodymaker.py", "_copy", "write_bytes"): 1,
     ("check3d.py", "render", "write_bytes"): 1,

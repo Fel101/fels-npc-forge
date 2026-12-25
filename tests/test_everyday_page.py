@@ -243,23 +243,24 @@ def test_in_chrome_the_everyday_things_work(tmp_path, monkeypatch):
     if not chrome:
         pytest.skip("Chrome is not installed")
     import server
+    from npcgen.api import serving
     from npcgen.config import DEFAULTS
 
     monkeypatch.setenv("FELS_SUITE_DIR", str(tmp_path / "suite"))
     seen, done = {}, threading.Event()
-    static_response = server.static_response
+    static_response = serving.static_response
 
     def with_probe(path):
         if path.startswith("/__test_everyday/"):
             seen.update(json.loads(urllib.parse.unquote(path[len("/__test_everyday/"):])))
             done.set()
-            return server.Raw(b"", "text/plain", status=204)
+            return serving.Raw(b"", "text/plain", status=204)
         response = static_response(path)
         if path == "/":
             response.body = response.body.replace(b"</body>", PROBE.encode() + b"</body>", 1)
         return response
 
-    monkeypatch.setattr(server, "static_response", with_probe)
+    monkeypatch.setattr(serving, "static_response", with_probe)
     library = tmp_path / "library"
     library.mkdir()
     old = {"npc_id": "gone-000000", "options": {}, "created": "2026-11-01T10:00:00", "finished": "2026-11-01T10:05:00"}

@@ -21,7 +21,7 @@ import { keepLockedEdits, markEdited, rememberSaved, replaceQuestion, restoreUns
 // The page is read from disk on every request but the server is a long-running process, so after an update the two can
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
-// Keep in sync with API_VERSION in server.py (a test checks this).
+// Keep in sync with API_VERSION in npcgen/api/core.py (a test checks this).
 const REQUIRED_API = 56;
 
 // ---------- small components ---------------------------------------------------------------------------------
@@ -998,7 +998,7 @@ function model3dCard(npc, assets, busy) {
 
 // A .glb from the owner's computer as the character's 3D model, exactly as it is (npcgen/jobs.py use_uploaded_model). The raw bytes go to the server with a content type of their own,
 // because the server reads JSON everywhere else. The model it replaces is kept among the earlier ones.
-const MAX_MODEL_UPLOAD = 320 * 1048576;                      // (server.py MAX_MODEL_BODY)
+const MAX_MODEL_UPLOAD = 320 * 1048576;                      // (npcgen/api/serving.py MAX_MODEL_BODY)
 
 function uploadModelRow(npc, busy) {
   const uploading = S.uploadingModel === npc.id;

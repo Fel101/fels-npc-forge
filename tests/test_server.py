@@ -138,7 +138,7 @@ def test_character_card_endpoints_and_altera_inbox(api, monkeypatch, tmp_path):
 def test_character_audition_api_validates_before_queueing_and_keeps_partial_reports(api, monkeypatch):
     from npcgen.voice import audio, record
     import numpy as np
-    server = importlib.import_module('server')
+    from npcgen.api import voices
     _, draft = api('POST', '/api/roll', {'setting': 'modern', 'style': 'semi_real'})
     _, npc = api('POST', '/api/npcs', draft)
     path = f'/api/npcs/{npc["id"]}/voice/auditions'
@@ -152,7 +152,7 @@ def test_character_audition_api_validates_before_queueing_and_keeps_partial_repo
     api.app.lib.update(npc['id'], install)
     assert api('POST', path, {'names': []})[0] == 400
     captured = []
-    monkeypatch.setattr(server, '_voice_job', lambda npc_id, request: captured.append(request) or {'id': 'audition-test', 'total': 4})
+    monkeypatch.setattr(voices, '_voice_job', lambda npc_id, request: captured.append(request) or {'id': 'audition-test', 'total': 4})
     status, queued = api('POST', path, {'names': 'Vael'})
     assert status == 200 and queued['job']['total'] == 4 and len(captured[0]['tests']) == 4
     suite = queued['npc']['voice']['auditions'][0]
@@ -167,8 +167,9 @@ def test_character_audition_api_validates_before_queueing_and_keeps_partial_repo
 
 
 def test_importing_server_does_not_create_an_application_singleton(api):
+    from npcgen.api import core
     server = importlib.import_module("server")
-    assert not hasattr(server, "APP") and not hasattr(server, "LIB") and server._CURRENT_APP.get() is None
+    assert not hasattr(server, "APP") and not hasattr(server, "LIB") and core.CURRENT_APP.get() is None
 
 
 def test_non_loopback_requires_authentication_and_never_exposes_the_token(tmp_path):
@@ -385,11 +386,29 @@ def test_identity_health_does_not_need_comfyui(api, monkeypatch):
     assert health["fels"]["app"] == "npc-forge"
 
 
+def test_only_a_missing_record_is_not_found_and_a_bug_is_reported_as_one(api, monkeypatch, capsys):
+    """Any KeyError used to answer 404 "Not found: 'x'", so a mistake in the code looked like a character that does not exist."""
+    from npcgen.errors import NotFound
+    for path in ("/api/jobs/abc123/cancel", "/api/jobs/abc123/retry", "/api/scenes/jobs/abc123/cancel"):
+        assert api("POST", path)[0] == 404
+    assert api("GET", "/api/scenes/jobs/abc123")[0] == 404
+    assert api("POST", "/api/scenes/no-such-scene/frames") == (404, {"error": "Not found: no-such-scene"})
+
+    def missing():
+        raise NotFound("the lamp")
+    monkeypatch.setattr(api.app.lib, "trashed", missing)
+    assert api("GET", "/api/trash") == (404, {"error": "Not found: the lamp"})
+    assert "Traceback" not in capsys.readouterr().err
+    monkeypatch.setattr(api.app.lib, "trashed", lambda: {}["folder"])
+    code, answer = api("GET", "/api/trash")
+    assert code == 500 and answer["error"] == "Server error: KeyError: 'folder'"
+    assert "Traceback" in capsys.readouterr().err
+
+
 def test_gpu_light_reads_the_live_suite_lock_without_comfyui(api, monkeypatch, tmp_path):
-    from npcgen import fels_suite
+    from npcgen import fels_suite, gpu
 
     monkeypatch.setenv("FELS_SUITE_DIR", str(tmp_path))
-    server = importlib.import_module("server")
 
     def unexpected_check(*args, **kwargs):
         pytest.fail("The GPU light must not contact ComfyUI")
@@ -405,7 +424,7 @@ def test_gpu_light_reads_the_live_suite_lock_without_comfyui(api, monkeypatch, t
     forge = fels_suite.GpuLock("npc-forge")
     free = {"holders": [], "alone": None}
     with monkeypatch.context() as scoped:
-        scoped.setattr(server.gpu, "check", unexpected_check)
+        scoped.setattr(gpu, "check", unexpected_check)
         assert status() == free
         try:
             assert lab.acquire("Kokoro 82M", timeout=0)
@@ -1040,7 +1059,7 @@ def test_a_rolled_character_carries_its_manner_through_the_library(api):
 
 
 def test_the_page_and_the_server_agree_on_the_api_version(api):
-    """web/app.js and server.py must be bumped together, or a stale server would crash the page instead of showing a banner."""
+    """web/app.js and npcgen/api/core.py must be bumped together, or a stale server would crash the page instead of showing a banner."""
     import pathlib
     import re
     js = (pathlib.Path(__file__).resolve().parent.parent / "web" / "app.js").read_text("utf-8")
@@ -1137,8 +1156,8 @@ def test_the_earlier_3d_models_are_listed_restored_and_deleted_through_the_route
 
 
 def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api, monkeypatch):
+    from npcgen.api import serving
     from test_import3d import glb, mesh_doc
-    server = importlib.import_module("server")
     _, draft = api("POST", "/api/roll", {"setting": "modern", "style": "pixel"})
     _, saved = api("POST", "/api/npcs", draft)
     npc_id, lib = saved["id"], api.app.lib
@@ -1170,7 +1189,7 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
         assert api("POST", path, headers=kind, raw_body=data)[0] == 409
     finally:
         api.app.jobs.busy_npc = busy
-    monkeypatch.setattr(server, "MAX_MODEL_BODY", 100)
+    monkeypatch.setattr(serving, "MAX_MODEL_BODY", 100)
     status, big = api("POST", path, headers=kind, raw_body=data)
     assert status == 413 and "too large" in big["error"]
     api("DELETE", f"/api/npcs/{npc_id}")
@@ -1179,12 +1198,12 @@ def test_a_glb_from_the_owners_computer_becomes_the_model_through_the_route(api,
 def test_a_browser_that_went_away_is_not_a_server_error(api, monkeypatch, capsys):
     """Windows raises ConnectionAbortedError (WinError 10053) when a browser cancels a request. It is a ConnectionError
     like a broken pipe or a reset, so nothing is answered and no traceback is printed (Qwen4's review, 2026-12-06)."""
-    import server
+    from npcgen import hardware
 
     def gone():
         raise ConnectionAbortedError(10053, "An established connection was aborted by the software in your host machine")
 
-    monkeypatch.setattr(server.hardware, "your_pc", gone)
+    monkeypatch.setattr(hardware, "your_pc", gone)
     with pytest.raises((urllib.error.URLError, ConnectionError)):
         api("GET", "/api/health")
     assert "Traceback" not in capsys.readouterr().err

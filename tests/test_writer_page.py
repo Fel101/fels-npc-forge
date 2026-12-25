@@ -151,10 +151,11 @@ def test_in_chrome_describe_fills_itself_in_and_the_dialogue_is_written(studio, 
     if not chrome:
         pytest.skip("Chrome is not installed")
     import server
+    from npcgen.api import serving
     from npcgen.config import DEFAULTS
 
     monkeypatch.setenv("FELS_SUITE_DIR", str(tmp_path / "suite"))
-    seen, done, static_response = {}, threading.Event(), server.static_response
+    seen, done, static_response = {}, threading.Event(), serving.static_response
     held_at = [0]
 
     def with_probe(path):
@@ -167,17 +168,17 @@ def test_in_chrome_describe_fills_itself_in_and_the_dialogue_is_written(studio, 
             elif what in ("bad", "good"):
                 studio.answers = [good_answer if what == "good" else lambda body: "no"]
             elif what == "asked":
-                return server.Raw(json.dumps({"busy": len(studio.asked) > held_at[0]}).encode(), "application/json")
+                return serving.Raw(json.dumps({"busy": len(studio.asked) > held_at[0]}).encode(), "application/json")
             else:
                 seen.update(json.loads(urllib.parse.unquote(what[len("result/"):])))
                 done.set()
-            return server.Raw(b"", "text/plain", status=204)
+            return serving.Raw(b"", "text/plain", status=204)
         response = static_response(path)
         if path == "/":
             response.body = response.body.replace(b"</body>", PROBE.encode() + b"</body>", 1)
         return response
 
-    monkeypatch.setattr(server, "static_response", with_probe)
+    monkeypatch.setattr(serving, "static_response", with_probe)
     cfg = copy.deepcopy(DEFAULTS)
     cfg.update(library_path=tmp_path / "library", comfy_url="http://127.0.0.1:9", **studio.cfg)
     app = server.App(cfg)
