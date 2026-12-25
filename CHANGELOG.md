@@ -2,6 +2,56 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
+## 1.5.2 (2026-12-24)
+
+A text model on your own PC can now write what your characters say, the Library finds words in bios and dialogue, one button
+backs it all up, and a round of fixes stops the page from losing your work.
+
+### What changed for you
+
+- **Dialogue written on your PC.** With [LM Studio](https://lmstudio.ai/), **Write with local model** on a character's
+  Dialogue tab writes 15 lines in their own way of talking, and **Rewrite** writes one line again. A described character's
+  blank fields (job, traits, goal, bio) fill in by themselves; what you typed or locked is kept, and the pictures still follow
+  your own words. **Models & options → Writing** picks the model and turns the automatic part off. Nothing is sent anywhere,
+  and without a text model the ready-made templates work as before ([writing](docs/writing.md)).
+- **The Library finds what is written about a character.** The search box now also looks in bios, descriptions, quirks, goals,
+  manner, outfits and dialogue, and the card quotes the part it found.
+- **Back up the library.** **Back up…** in the Library puts everything in it, and your settings, into one ZIP in a folder you
+  choose, best on another drive. It is read back in full before it is called done, and older backups are never deleted. The
+  ZIP says how to bring it all back, or one character ([how it works](docs/characters.md#finding-characters-in-the-library)).
+- **Unsaved work is kept.** Rolling again or opening another character asks before it replaces what you edited by hand, a
+  reload brings unsaved work back, and what you type after a new character's first Save is saved by the next one. Before, it was
+  lost.
+- **Two tabs, or you and an AI agent, can edit the same character.** Both sets of changes are kept; the page asks only when
+  both changed the same field.
+- **Pictures wait for ComfyUI.** A job asked for on the page while ComfyUI is closed waits, says so, and goes on by itself once
+  ComfyUI runs.
+- **Back, Forward and links work.** Every tab and character has an address of its own.
+- **A quicker, calmer page.** With ComfyUI closed, the page no longer waits two seconds for it when it opens (0.35 s now). It no
+  longer jumps to a tab you had left, and no longer opens blank now and then (7 of 90 loads before, none after). The Library can be
+  sorted, has **Select all**, and ticking a character is instant with hundreds of them (0.24 s before, on 878). Finished jobs
+  leave the queue after a day.
+- **Better grammar in the dialogue templates:** "an innkeeper", "an FBI agent". A described ferrywoman or fisherman now gets the
+  gender the word says.
+
+### For other programs
+
+API 57. Nothing was removed, and requests that worked with 1.5.1 work the same; the files NPC Forge shares with Voice Lab and
+Altera are unchanged, so neither needs an update. New:
+
+- `GET /api/search?q=` looks through the characters' texts, and `GET` and `POST /api/backup` (with `/stop` and `/folder`) make a
+  backup.
+- `GET /api/writer`, `POST /api/npcs/{id}/dialogue/write` and `POST /api/write/sheet` write with a local model
+  ([writing](docs/writing.md#for-other-programs-api-56)).
+- `wait_for_comfy` in a job's options makes it wait for a closed ComfyUI. Without it a job still fails at once with `comfy_down`.
+- A character saved with `was`, the version it started from, is merged field by field, and answers 409 when both sides changed
+  the same one. A dialogue saved with `was` answers 409 when it was changed meanwhile. Without `was` both are saved as before.
+- A fault inside NPC Forge now answers 500 and is written to its window. Some of them used to answer 404, "Not found".
+- The MCP server's 13 tools say what they change, return and replace.
+
+For contributors: the routes moved from `server.py` to `npcgen/api/`, one file per subject, and the job steps to
+`npcgen/picture_steps.py` and `npcgen/model_steps.py` ([files](docs/files.md)). An add-on is given the same `host` as before.
+
 ## 1.5.1 (2026-12-12)
 
 Two fixes found while making the 1.5.0 videos.

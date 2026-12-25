@@ -1,7 +1,8 @@
 """NPC generator: a local web app in front of ComfyUI + MOSS-Image. Standard library only (plus Pillow/numpy).
 
 Run:  python server.py [--open]        then browse to http://127.0.0.1:8766
-This file only starts it: the routes and the web server are in npcgen/api/.
+This file only starts it: the routes and the web server are in npcgen/api/. ROUTES, make_host and reset_extensions are not used
+here: an add-on's own tests start NPC Forge from this file and expect them.
 """
 import signal
 import sys
@@ -12,8 +13,8 @@ import webbrowser
 import npcgen
 from npcgen import config as cfgmod, fels_suite
 from npcgen.api import updates
-from npcgen.api.core import API_VERSION
-from npcgen.api.extension_host import BUILTIN_EXT_DIR, load_extensions
+from npcgen.api.core import API_VERSION, ROUTES  # noqa: F401
+from npcgen.api.extension_host import BUILTIN_EXT_DIR, load_extensions, make_host, reset_extensions  # noqa: F401
 from npcgen.api.serving import create_server
 from npcgen.app import App
 from npcgen.forge_endpoint import local_url

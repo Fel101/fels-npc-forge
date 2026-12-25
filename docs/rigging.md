@@ -342,6 +342,9 @@ from the file, and a game wants to know them:
   centimetres off. IK on the hands and feet would pin them.
 - The 3D stage moves characters at its own pace; `clip_info`'s `speed_m_s` is the pace that matches their steps.
 - A long skirt or coat follows the thighs when sitting (plain skinning); skirt bones would fix that.
+- **A long cape can tear.** On Corwin Mossgrove (Hunyuan3D, cleaned up, low skeleton, 2026-12-24) the rig lost 2,099 of 100,000
+  faces, the cape was left in pieces and one hand came off. The likely cause is the arm clean-up, which cuts clothes welded to
+  an arm, and a cape hangs right beside both. Look at the rig's picture first; the model without a skeleton stays as it was.
 - Where a hand was welded to the clothes, part of the clothes still follows the arm (a sheet of Clara's skirt when she
   picks something up) unless the model has Clean hands: the arm clean-up judges the arm's allowance from the front outline
   and from 2 cm around the hand's keypoints, and the clothes around a fused hand fall inside both.

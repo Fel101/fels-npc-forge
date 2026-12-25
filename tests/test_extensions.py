@@ -53,6 +53,14 @@ def running(server):
     server.reset_extensions()
 
 
+def test_an_addons_own_tests_find_what_they_need_in_server_py():
+    """They import server, start the app from it, register the add-on and clear up afterwards."""
+    import server
+    assert server.ROUTES is core.ROUTES and server.API_VERSION == core.API_VERSION
+    for name in ("App", "create_server", "load_extensions", "make_host", "reset_extensions"):
+        assert callable(getattr(server, name)), name
+
+
 def fetch(base, path, method="GET", body=None, headers=None):
     h = {"Content-Type": "application/json"} if method != "GET" else {}
     h.update(headers or {})
