@@ -106,6 +106,13 @@ copies clips onto an exact copy of the library's own rig and checks that every b
      A finger SDPose draws longer than the mesh's (Devi's short, curled fingers: the fingertip points hung 3 cm below the
      lowest vertex of her hand) is followed from its last sure joint to where the mesh ends, and its remaining joints are
      spaced up to there.
+   - **A side view that looks at another hand is not used.** The clean-up paints a model from side pictures whose arms hang
+     straight down, while the model's own arms stand out, so a second hand can be painted on the clothes, lower down. On
+     Corwin's tunic SDPose chose the painted hands in both side views (scores 0.92 and 0.61), 10 cm below his real ones: the
+     arms' tracks ran into his cape, and the clean-up in step 5 cut his hands. Linnet, in an apron, lost her left hand the
+     same way. Front and side views agree on the hands' height to 5 to 14 mm otherwise, so when they are more than 5 cm apart
+     the front view places the hand (and its depth is the middle of the frontmost 10 cm of the mesh there). Elbows and wrists
+     more than 5 cm apart take the front view's height.
    - Feet: heel and toes from the side view; the ball of the foot 72% of the way from heel to toes, just above the sole
      (so a high heel gets a steep foot bone).
    - Hip, shoulder and neck heights for the spine come from the hips, the shoulders and the narrowest body run between the
@@ -149,6 +156,13 @@ copies clips onto an exact copy of the library's own rig and checks that every b
    of the mesh when it can: a generated model's lower legs are hundreds of separate pieces (336 on Laura), and a piece whose
    clearly placed vertices are nearly all of one leg goes wholly to that leg. Faces left joining the two legs are deleted
    (7 on Laura). The middle of a long skirt or robe, more than 7 cm from both legs, still stretches between them.
+   **Capes** (`ClothBehind`, with pose keypoints only). From the front a cape is in the same place as the arm, so the arm's
+   track cannot tell them apart. Seen from above they are apart: a cape is one stretch of cloth from the middle of the back to
+   behind the arm. It counts as one when it is 8 cm or more behind the arm for at least 10 cm of the arm's height, from the
+   armpit on, and stays as wide for 30 cm below the armpit (a wide sleeve joins its robe's back under the armpit, but lower
+   down it hangs apart). Then the cloth lets go of the arm gradually, over 15 cm below the armpit and 8 cm behind the arm, its
+   weight goes to the spine, hips and thighs, each the more the nearer it is, and its soft edge is not cut. The report's
+   `levels.cape_behind_arms` names the sides, `weights.cape_vertices` counts the vertices judged this way.
 6. **Medium skeleton.**
    - Fingers: a vertex of the hand past a finger's knuckle (the thumb: past its base in the palm) and within 2-3 cm of that
      finger's line goes to it, and along the finger to its first, second or third bone, blended over a fifth of a bone at
@@ -212,6 +226,18 @@ hands curled into fists by turning every finger joint +65 degrees about X, the j
 | Clara Kowalski (game version, skirt) | 0.92 / 0.9 / 0.91, 0.98 | 69 s | none | 5, 3 | 256 | 2055 |
 | Imani Adeyemi (game version, trousers) | 0.91 / 0.95 / 0.76, 0.87 | 76 s | pinky_03_l, pinky_02_r, pinky_03_r | 4, 9 | 0 | 2321 |
 | Devi Chaudhry (game version, trousers) | 0.92 / 0.95 / 0.94, 1.0 | 72 s | pinky_02_l, pinky_03_l | 10, 6 | 11 | 1425 |
+
+2026-12-24, painted hands and capes (low skeleton, the same keypoints for both columns; "same" is the same weights on every
+vertex):
+
+| Model | Faces cut before | Now | |
+|---|---|---|---|
+| Corwin Mossgrove (Hunyuan3D, cleaned up, long cape) | 2,022 | 0 | the cape and both hands whole in Idle, Walk and Wave |
+| Corwin Mossgrove (Pixal3D, long cape) | 88 | 0 | a wave no longer lifts the cape; his thumbs stay on |
+| Linnet Hollowell (Hunyuan3D, cleaned up, apron) | 102 | 0 | her left hand stays on, the apron whole |
+| Ximena Vargas (Hunyuan3D, trousers) | 254 | 254 | same |
+| Alaric Hollowell (Pixal3D, skirt) | 122 | 122 | same |
+| Bram Fenwood (Pixal3D, robe with wide sleeves) | 1,035 | 1,035 | same |
 
 - **Laura Foster** (long-sleeved dress, high heels): from the outline the wrists were at her elbows (the arm could not be
   followed past the cuff, where the sleeve touches the dress), the hips 18 cm low (0.74 m against 0.91 m: the dress's hem
@@ -342,9 +368,10 @@ from the file, and a game wants to know them:
   centimetres off. IK on the hands and feet would pin them.
 - The 3D stage moves characters at its own pace; `clip_info`'s `speed_m_s` is the pace that matches their steps.
 - A long skirt or coat follows the thighs when sitting (plain skinning); skirt bones would fix that.
-- **A long cape can tear.** On Corwin Mossgrove (Hunyuan3D, cleaned up, low skeleton, 2026-12-24) the rig lost 2,099 of 100,000
-  faces, the cape was left in pieces and one hand came off. The likely cause is the arm clean-up, which cuts clothes welded to
-  an arm, and a cape hangs right beside both. Look at the rig's picture first; the model without a skeleton stays as it was.
+- A cape follows the back and the legs, as a long skirt does; it has no bones of its own, so it does not swing or fall. Where an
+  arm is lowered from the model's pose, the edge that was hidden behind it shows.
+- A wide sleeve can still tear: on Bram's robe the arm clean-up cuts 1,035 faces at the sleeves' hems.
+- A second hand painted on the clothes by the clean-up stays visible; only the rig no longer takes it for the real one.
 - Where a hand was welded to the clothes, part of the clothes still follows the arm (a sheet of Clara's skirt when she
   picks something up) unless the model has Clean hands: the arm clean-up judges the arm's allowance from the front outline
   and from 2 cm around the hand's keypoints, and the clothes around a fused hand fall inside both.

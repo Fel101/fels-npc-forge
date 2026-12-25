@@ -15,7 +15,8 @@ SDPose (ComfyUI) for its 133 whole-body points in each view and for the face aga
 
 Measured 2026-09-26 on five models (Laura, Airi, Clara, Imani, Devi): SDPose found every joint with scores 0.9-1.0 in
 the views that see them; front and side views agreed on the height of the hand points to 5-7 mm on three models and
-11-14 mm on Clara and Imani, whose curled fingers overlap from the front.
+11-14 mm on Clara and Imani, whose curled fingers overlap from the front. When they are more than 5 cm apart the side view is
+looking at a hand painted on the clothes, and the front view is used alone (Keypoints.seen_elsewhere).
 """
 import numpy as np
 from mathutils import Vector
@@ -28,6 +29,8 @@ FEET = {"big_toe_l": 0, "small_toe_l": 1, "heel_l": 2, "big_toe_r": 3, "small_to
 SIDE_VIEW = {"l": "left", "r": "right"}         # the view that sees each side of the character (its left is +X)
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 MIN_SCORE = 0.3
+ELSEWHERE = 0.05        # metres (on a 1.7 m figure): a side view that puts a wrist, elbow or hand further than this above or below
+                        # the front view is looking at something else
 
 
 class View:
@@ -56,6 +59,7 @@ class Keypoints:
         self.bvh = BVHTree.FromObject(ob, _depsgraph())
         self.co = co
         self.depth = depth
+        self.scale = float(co[:, 2].max()) / 1.7
 
     # ---- points ----------------------------------------------------------------------------------------------------
     def point(self, view, part, i):
@@ -75,7 +79,19 @@ class Keypoints:
         else:
             p, ss = self.point(SIDE_VIEW[side], "body", BODY[name])
             z, s = (front.z + p.z) / 2, min(fs, ss)
+            if name[:-2] in ("elbow", "wrist") and fs >= MIN_SCORE and abs(front.z - p.z) > ELSEWHERE * self.scale:
+                z, s = front.z, fs              # a painted arm (seen_elsewhere)
         return Vector((front.x, self.depth(front.x, z, r), z)), s
+
+    def front_depth(self, p, r=0.05, window=0.12):
+        """The depth of an arm's joint at p when a cape hangs behind it: the middle of the frontmost `window` of the mesh there
+        (the arm), where body() takes the middle of all of it (halfway between the arm and the cape)."""
+        near = (np.abs(self.co[:, 0] - p.x) < r * self.scale) & (np.abs(self.co[:, 2] - p.z) < r * self.scale)
+        ys = self.co[near, 1]
+        if len(ys) < 8:
+            return p.y
+        ys = ys[ys < np.percentile(ys, 5) + window * self.scale]
+        return float((np.percentile(ys, 5) + np.percentile(ys, 95)) / 2)
 
     def foot(self, name):
         """A foot point: across from the front, depth and height from the side view that sees it."""
@@ -94,13 +110,44 @@ class Keypoints:
         xs = xs[xs > xs.max() - window]
         return outward * float((np.percentile(xs, 5) + np.percentile(xs, 95)) / 2)
 
+    def seen_elsewhere(self, side):
+        """True when the side view's hand is not where the front view sees that hand. Both views show a point at the same
+        height, but a clean-up paints the model from side pictures whose arms hang straight down, while its own arms stand
+        out: a second hand is painted on the clothes, lower down. On Corwin's tunic SDPose chose the painted ones in both side
+        views (10 cm below his hands, scores 0.92 and 0.61), so the arms' tracks ran into his cape and both hands were cut."""
+        front = [self.point("front", f"hand_{side}", i) for i in range(21)]
+        aside = [self.point(SIDE_VIEW[side], f"hand_{side}", i) for i in range(21)]
+        apart = [abs(a.z - b.z) for (a, s), (b, _s) in zip(front, aside) if s >= MIN_SCORE]
+        return len(apart) >= 11 and float(np.median(apart)) > ELSEWHERE * self.scale
+
+    def hand_from_front(self, side, r=0.006, window=0.10):
+        """The 21 hand points from the front view, for a side view that saw another hand: across and height from the picture,
+        depth from the frontmost `window` of the mesh there (the view sees the hand, so nothing is in front of it; from its
+        thumb to its little finger a hand is about 9 cm deep)."""
+        pts = [self.point("front", f"hand_{side}", i) for i in range(21)]
+        ys = []
+        for p, _s in pts:
+            y = self.co[(np.abs(self.co[:, 0] - p.x) < r) & (np.abs(self.co[:, 2] - p.z) < r), 1]
+            y = y[y < y.min() + window] if len(y) else y
+            ys.append(float((np.percentile(y, 5) + np.percentile(y, 95)) / 2) if len(y) >= 3 else None)
+        found = [y for y in ys if y is not None]
+        middle = float(np.median(found)) if found else self.body(f"wrist_{side}", side)[0].y
+        out = []
+        for (p, s), y in zip(pts, ys):
+            sure = y is not None and abs(y - middle) <= 0.06
+            out.append((Vector((p.x, y if sure else middle, p.z)), s if sure else min(s, 0.2)))
+        return self.fit_fingers(out)
+
     def hand(self, side, r=0.004):
         """The 21 hand points of one hand as [(Vector, score)], from the side view that sees the hand: height and depth
         from the picture, across from the middle of the hand's vertices there (across()). A point with no vertices near
         it (just past a fingertip), or whose vertices lie more than 3.5 cm across from the hand's middle (the median of
         its points: its line missed the finger and met the trousers behind, giving 11-15 cm "finger bones" on Imani),
         takes the hand's middle across, and its score drops to 0.2. (Judged against the point before instead, fingers
-        that flare 2-4 cm out from the wrist, as Laura's do, were rejected.)"""
+        that flare 2-4 cm out from the wrist, as Laura's do, were rejected.) A side view that looks at another hand is not used
+        at all (seen_elsewhere)."""
+        if self.seen_elsewhere(side):
+            return self.hand_from_front(side)
         view_name = SIDE_VIEW[side]
         outward = 1 if side == "l" else -1
         pts = [self.point(view_name, f"hand_{side}", i) for i in range(21)]

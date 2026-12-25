@@ -31,6 +31,10 @@ backs it all up, and a round of fixes stops the page from losing your work.
   longer jumps to a tab you had left, and no longer opens blank now and then (7 of 90 loads before, none after). The Library can be
   sorted, has **Select all**, and ticking a character is instant with hundreds of them (0.24 s before, on 878). Finished jobs
   leave the queue after a day.
+- **A skeleton no longer costs a 3D model its hand or its cape.** A cleaned-up model can have a second hand painted on its
+  clothes, from the side pictures, and the skeleton step took that one for the real hand and cut the real one off; a long cape
+  came apart along both arms and was lifted by a wave. On the three models this happened to, 2,022, 102 and 88 faces were cut
+  before and none are now. Give such a model its skeleton again to repair it ([rigging](docs/rigging.md)).
 - **Better grammar in the dialogue templates:** "an innkeeper", "an FBI agent". A described ferrywoman or fisherman now gets the
   gender the word says.
 
