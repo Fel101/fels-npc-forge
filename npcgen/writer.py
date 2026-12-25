@@ -15,15 +15,17 @@ What those tries taught, and what is done about it here:
 
 The model runs on the GPU like everything else, one at a time (npcgen/gpu.py). It stays loaded between requests, because loading
 is most of the wait, and is unloaded when a picture or a voice needs the card or after IDLE_SECONDS. A model that was loaded by
-somebody else is used as it is and never unloaded."""
+somebody else is used as it is and never unloaded. Beside the memory ComfyUI keeps after a picture, a mixture-of-experts model
+is loaded with its experts in ordinary memory (_split): Qwen4 wrote 19 tokens a second that way, 3 the usual way."""
 import json
 import re
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 
-from . import eyes, gpu, roll
+from . import eyes, gpu, lmstudio_link, roll
 from .comfy import Cancelled, ComfyError, beat
 from .dialogue import CATEGORIES
 from .library import now
@@ -54,6 +56,7 @@ LINE_RULES = (
     "no quotation marks, no emoji. Show who they are instead of reading out their sheet, and make each line different. "
     "Do not give names to people, animals or places that the sheet does not name. "
     "Their life goal is what they want most. Their pet peeve is a small annoyance and never the subject of a quest. ")
+EXPERTS = re.compile(r"(?<![a-z0-9])(?:a\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)(?![a-z0-9])", re.I)      # "35b-a3b", "256x23B": a mixture of experts
 LABEL = re.compile(r"^\W*(?:" + "|".join(CATEGORIES) + r")(?:[ _]?\d+)?\W*(?:$|:)", re.I)
 _clock = time.monotonic      # tests replace this
 _CHECKED = {}
@@ -140,6 +143,18 @@ def _in_the_way(rows, model):
             if m.get("loaded_instances") and m["key"] not in (model, _OURS.get("model")) and (m.get("size_bytes") or 0) > big]
 
 
+def _split(cfg, row, comfy):
+    """Load a mixture-of-experts model beside what ComfyUI keeps of the card after a picture, its experts in ordinary memory: the
+    loaded copy's id, or None when the usual way is the better one or this one does not work."""
+    if not EXPERTS.search(f"{row['key']} {row.get('params_string') or ''}") or not gpu.left_behind(comfy):
+        return None
+    try:
+        return lmstudio_link.load(eyes._url(cfg), row["key"], CONTEXT_LENGTH, eyes.LOAD_TIMEOUT)
+    except lmstudio_link.LinkError as error:
+        print(f"{row['key']} is loaded the slower way: {error}", file=sys.stderr)
+        return None
+
+
 def _instance(cfg, row, comfy, cancel):
     """The id of a loaded copy of the model: the one that is loaded, else one loaded now, with the GPU to itself."""
     model = row["key"]
@@ -151,8 +166,8 @@ def _instance(cfg, row, comfy, cancel):
     gpu.claim(("lmstudio", model), release=release, comfy=comfy, cancel=cancel)
     beat(cancel, f"loading {row.get('display_name') or model} in LM Studio")
     try:
-        instance = eyes._call(cfg, "/api/v1/models/load", {"model": model, "context_length": CONTEXT_LENGTH},
-                              timeout=eyes.LOAD_TIMEOUT).get("instance_id", model)
+        instance = _split(cfg, row, comfy) or eyes._call(cfg, "/api/v1/models/load", {"model": model, "context_length": CONTEXT_LENGTH},
+                                                         timeout=eyes.LOAD_TIMEOUT).get("instance_id", model)
     except ComfyError:
         gpu.drop(("lmstudio", model))
         raise

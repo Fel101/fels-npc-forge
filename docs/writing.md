@@ -54,6 +54,12 @@ Writing is a job in the queue, ahead of pictures that have not started. With **O
 
 - ComfyUI's models are unloaded first, and the text model is unloaded when a picture or a voice needs the card, or after five
   minutes without writing.
+- **Writing right after a picture takes longer.** ComfyUI keeps about 4.7 GB on the card once it has drawn something, and nothing
+  outside ComfyUI can take that back. Loaded the usual way beside it, Qwen4 wrote 3 tokens (pieces of words) a second. So NPC Forge then loads
+  a mixture-of-experts model (its name has a part like "A3B") with its experts in ordinary memory, which made that 19. A whole
+  dialogue took 70 s instead of 141, against 33 s with a ComfyUI that had not drawn yet (loading included; an AMD R9700 with
+  32 GB, 2026-12-24). Other models are loaded as always, and are slow there: Gemma 4 12B wrote 5 tokens a second. For full speed,
+  write before you draw, or restart ComfyUI first.
 - A model that you loaded in LM Studio yourself is used when it is the chosen one, and never unloaded by the writing. When you have
   a different big one loaded, the job says which, and leaves it alone. (Pictures have a switch of their own for that:
   [models.md](models.md).)

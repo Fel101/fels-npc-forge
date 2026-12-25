@@ -3,6 +3,7 @@ answers and what is refused, the jobs, and the routes. LM Studio is a small stan
 import copy
 import importlib
 import json
+import struct
 import threading
 import time
 import types
@@ -39,6 +40,7 @@ class Studio:
             self.row("text-embedding-nomic", 0.1, type="embedding"), self.row("a-small-one-1b", 1.0), self.row(OWN, 7.0, thinks=False),
             self.row(GEMMA, 7.8), self.row(QWEN, 37.0), self.row("qwen4-35b-a3b-dflash2", 1.2, architecture="dflash")]
         self.asked, self.answers, self.calls, self.hold = [], [good_answer], [], None
+        self.link, self.linked = "success", []       # what the SDK's connection answers to a load, and the settings it was given
         studio = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -53,7 +55,40 @@ class Studio:
                 self.wfile.write(raw)
 
             def do_GET(self):
+                if self.headers.get("Upgrade") == "websocket" and studio.link:
+                    return self.talk()
                 self.reply({"models": studio.models})
+
+            def frame(self, data, kind=129):
+                size = bytes([len(data)]) if len(data) < 126 else bytes([126]) + struct.pack(">H", len(data))
+                self.wfile.write(bytes([kind]) + size + data)
+
+            def hear(self):
+                size = self.rfile.read(2)[1] & 127
+                size = struct.unpack(">H", self.rfile.read(2))[0] if size == 126 else size
+                mask = self.rfile.read(4)
+                return bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(size)))
+
+            def talk(self):
+                """The SDK's connection: who is there, then one load."""
+                self.close_connection = True
+                self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+                assert json.loads(self.hear())["authVersion"] == 1
+                self.frame(json.dumps({"success": True}).encode())
+                wanted = json.loads(self.hear())["creationParameter"]
+                studio.linked.append({f["key"]: f["value"] for f in wanted["loadConfigStack"]["layers"][0]["config"]["fields"]})
+                self.frame(b"still there?", 137)                            # a ping, which must be answered
+                assert self.hear() == b"still there?"
+                if studio.link == "hang up":
+                    return
+                if studio.link == "error":
+                    return self.frame(json.dumps({"type": "channelError", "channelId": 1, "error": {"title": "not today"}}).encode())
+                say = {"type": "channelSend", "channelId": 1}
+                self.frame(json.dumps({**say, "message": {"type": "progress", "progress": 0.5}}).encode())
+                studio.find(wanted["modelKey"])["loaded_instances"] = [{"id": wanted["identifier"]}]
+                raw = json.dumps({**say, "message": {"type": "success", "info": {"identifier": wanted["identifier"], "about": "x" * 300}}}).encode()
+                self.frame(raw[:50], 1)                                     # one message in two pieces
+                self.frame(raw[50:], 128)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -170,6 +205,47 @@ def test_the_model_stays_for_the_next_line_and_leaves_when_something_else_needs_
     assert studio.calls == ["load", "completions", "completions"] and studio.loaded() == [QWEN] and writer.holding()
     gpu.GATE.claim(("voice", "qwen"))                                         # a voice, or a picture
     assert studio.loaded() == [] and studio.calls[-1] == "unload" and not writer.holding()
+
+
+@pytest.fixture
+def after_a_picture(monkeypatch):
+    """ComfyUI keeps some of the card, as it does once it has drawn something."""
+    monkeypatch.setattr(gpu, "left_behind", lambda comfy: 4693)
+
+
+def test_after_a_picture_the_experts_stay_in_ordinary_memory(studio, after_a_picture):
+    """Measured 2026-12-24 beside the 4.7 GB that ComfyUI keeps: 19 tokens a second this way, 3 to 5 the usual way."""
+    assert use(studio, lambda s: s.key) == QWEN and studio.loaded() == [QWEN]
+    assert studio.linked == [{"llm.load.contextLength": writer.CONTEXT_LENGTH, "llm.load.llama.autoFit": False,
+                              "llm.load.llama.acceleration.offloadRatio": "max", "llm.load.numCpuExpertLayersRatio": "max"}]
+    assert "load" not in studio.calls and writer.holding()
+    use(studio, lambda s: s.key)
+    assert len(studio.linked) == 1                                          # it stays loaded, as the other way
+    writer.release()
+    assert studio.loaded() == [] and not writer.holding()
+
+
+def test_an_empty_card_gets_the_whole_model(studio):
+    use(studio, lambda s: s.key)
+    assert studio.linked == [] and "load" in studio.calls
+
+
+def test_a_model_without_experts_is_loaded_the_usual_way(studio, after_a_picture):
+    use(studio, lambda s: s.key, wanted=GEMMA)
+    assert studio.linked == [] and studio.loaded() == [GEMMA] and "load" in studio.calls
+
+
+@pytest.mark.parametrize("trouble", [None, "error", "hang up"])
+def test_when_that_does_not_work_the_model_is_loaded_the_usual_way(studio, after_a_picture, trouble, capsys):
+    studio.link = trouble
+    assert use(studio, lambda s: s.key) == QWEN
+    assert studio.loaded() == [QWEN] and "load" in studio.calls and "the slower way" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name, experts", [("qwen4-35b-a3b", True), ("Mixtral 8x7B", True), ("some-model 256x23B", True), ("gemma-4-26b-a4b-it@q4_k_m", True),
+                                           ("gemma-4-12b-it 12B", False), ("qwen3.5-9b", False), ("llama3b", False), ("lfm3-1.7b", False)])
+def test_a_mixture_of_experts_is_known_by_its_name(name, experts):
+    assert bool(writer.EXPERTS.search(name)) is experts
 
 
 def test_another_model_takes_the_place_of_the_one_loaded_here(studio):

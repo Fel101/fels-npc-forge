@@ -236,12 +236,19 @@ class Gate:
         comfy_pid = _comfy_pid(comfy)
         deadline = asked = _clock()
         deadline += wait
+        cache = None                               # what ComfyUI's cache held at the last look
         while True:
             beat(cancel, "Waiting for ComfyUI to free GPU memory")
             look = self._look(comfy, comfy_pid)
             used, others = look["used_mb"], look["others"]
             if key and key[0] == "comfy" and _cache_only(look, limit):
                 used = look["reading_mb"]          # ComfyUI's dynamic VRAM cache: its own next model reuses that memory
+            elif key and key[0] == "lmstudio" and _cache_only(look, limit):
+                # LM Studio fits a model to the memory that is left, so that cache is not in its way. ComfyUI empties the rest in
+                # two seconds (26.6 to 4.7 GB, measured 2026-12-24): wait until it has stopped shrinking.
+                if cache is not None and look["comfy_mb"] > cache - 64:
+                    used = look["reading_mb"]
+                cache = look["comfy_mb"]
             if (used is None or used <= limit) and not others:
                 beat(cancel)
                 return used
@@ -437,10 +444,20 @@ def _cache_only(look, limit):
     """Whether what ComfyUI's process holds beyond its own count is its dynamic VRAM cache: ComfyUI 0.4x (its comfy-aimdo
     package, not started with --disable-dynamic-vram) keeps the last model's weights after an unload, counts that memory as
     free and hands it to its own next model; /free does not empty it (measured 2026-11-11 on the R9700: 4.6 GB for as long as
-    it was watched, which refused every switch to another model). A voice worker, being another process, cannot use it."""
+    it was watched, which refused every switch to another model). Another process cannot use it: a voice worker needs its room
+    whole and is refused, LM Studio makes do with the rest of the card."""
     reading, held = look.get("reading_mb"), look.get("comfy_mb")
     return bool((look.get("stats") or {}).get("dynamic_vram")) and reading is not None and held is not None \
         and reading <= limit < held
+
+
+def left_behind(comfy):
+    """The MB that ComfyUI's dynamic VRAM cache keeps on the card with nothing loaded there (see _cache_only); 0 when it is empty,
+    or when ComfyUI really holds a model."""
+    if comfy is None:
+        return 0
+    look = GATE._look(comfy, _comfy_pid(comfy))
+    return look["comfy_mb"] if _cache_only(look, GATE.settings["idle_vram_mb"]) else 0
 
 
 def _unload_note(settings, others):

@@ -239,7 +239,8 @@ The GPU as the next job will find it, read the way the gate reads it but **witho
 **About the memory that "ComfyUI still holds"**: ComfyUI 0.4x keeps the last model's weights in a *dynamic VRAM cache* after it is told to unload (its `comfy-aimdo` package; measured 2026-11-11 on the R9700:
 4.6 GB, for as long as it was watched, while ComfyUI's own count said 0.5 GB). ComfyUI gives that memory to its own next model, so since API 44 a picture goes ahead on ComfyUI's own count;
 before, every switch to another model was refused after 90 s (a portrait, then its expressions: all refused). A voice worker is another program and cannot use that memory, so a voice step after a picture is
-still refused (`gpu_comfy_held`, the message says why): restart ComfyUI, or start it with `--disable-dynamic-vram`. A ComfyUI without dynamic VRAM still has to give its memory back
+still refused (`gpu_comfy_held`, the message says why): restart ComfyUI, or start it with `--disable-dynamic-vram`. A text model in LM Studio does start beside it, as soon as ComfyUI has
+stopped giving memory back (26.6 to 4.7 GB in two seconds, measured 2026-12-24), but it writes more slowly there ([writing.md](writing.md)). A ComfyUI without dynamic VRAM still has to give its memory back
 (down to 2 GB, `gpu.idle_vram_mb`) before another model starts, as it did in October (measured then: 0.6 GB straight after an unload, 2 MB fourteen seconds later).
 
 ## Roll a character from a description
