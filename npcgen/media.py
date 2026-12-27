@@ -14,6 +14,9 @@ RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 IPTC = "http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
 DIGITAL_SOURCE_TYPE = f"{{{IPTC}}}DigitalSourceType"
 AI_SOURCE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+# What a picture the owner brought records as its engine, and whether it is said to be AI-made. Not the names of models.
+UPLOADED, UPLOADED_AI = "Uploaded picture", "Uploaded AI picture"
+UPLOADS = {UPLOADED: False, UPLOADED_AI: True}
 TEXT_KEYS = {b"fels:ai-generated", b"fels:made-by", b"fels:models", XMP}
 GLB_HEADER = struct.Struct("<4sII")
 GLB_CHUNK = struct.Struct("<I4s")
@@ -145,12 +148,34 @@ def source_models(*sources):
     return _names(models)
 
 
+def ai_made(names):
+    """Whether a file made by these engines is AI-generated: yes, unless all it shows is the owner's own pictures."""
+    names = list(names)
+    return not names or any(UPLOADS.get(name, True) for name in names)
+
+
+def says_ai(data):
+    """Whether a picture file says itself that AI made it: Forge's label, IPTC's source type (also inside Content Credentials),
+    or the settings ComfyUI and other generators leave in a PNG."""
+    if read_label(data).get("ai-generated") or b"rainedAlgorithmicMedia" in data:
+        return True
+    try:
+        keys = {bytes(payload[:80]).split(b"\0", 1)[0] for kind, payload, _ in _png_chunks(data)
+                if kind in (b"tEXt", b"iTXt", b"zTXt")} if data.startswith(PNG) else set()
+    except ValueError:
+        return False
+    return bool(keys & {b"parameters", b"prompt", b"workflow"})
+
+
 def _fields(previous, models, ai_generated):
     if models is None:
         names = previous.get("models")
         models = names if isinstance(names, list) else ()
+    models = list(models)
     if ai_generated is None:
-        ai_generated = previous.get("ai-generated") is not False
+        own = models and all(name in UPLOADS for name in models)
+        ai_generated = ai_made(models) if own else previous.get("ai-generated") is not False
+    models = [name for name in models if name not in UPLOADS]                      # (neither is a model)
     return {"ai-generated": ai_generated, "made-by": MADE_BY, "models": _names(models)}
 
 

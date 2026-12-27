@@ -6,6 +6,13 @@ What changed in each version of NPC Forge. The version is shown in the About box
 
 ### What changed for you
 
+- **Use a picture of your own as the portrait.** **Use my own picture…** takes a finished drawing from your computer as it is,
+  see-through background included. Before, a picture you added was always redrawn by a model. Expressions and the full body can
+  be drawn from it, the portrait it replaces is kept, and files and cards say whether AI made it, as you tell NPC Forge
+  ([how it works](docs/characters.md#your-own-picture-as-the-portrait)).
+- **A new character has all its buttons after the first Save.** **Export character card**, **Start scene** and **Delete** only
+  appeared once you opened the character again.
+- **`python server.py --help` says what the options are.** It started NPC Forge instead.
 - **A character without a portrait goes to Altera too.** **Send to Altera** and **Download CHARX** were refused until there was a
   portrait, although Altera shows the initial of someone who has none. A PNG card is the portrait itself, so that one still
   needs it ([character cards](docs/characters.md#character-cards)).
@@ -14,7 +21,7 @@ What changed in each version of NPC Forge. The version is shown in the About box
   not arrive within 15 seconds, and if that fails too it says what was missing, with a **Try again** button
   ([troubleshooting](docs/troubleshooting.md)).
 
-For contributors: a test that opens the page in Chrome takes the `page_start` fixture (`tests/conftest.py`). When the first try
+For contributors: API 58 adds `portrait-upload` ([API reference](docs/api.md#changes)). A test that opens the page in Chrome takes the `page_start` fixture (`tests/conftest.py`). When the first try
 failed, the test run's summary says what was missing and where the server was in the requests it had not answered.
 
 ## 1.5.2 (2026-12-24)

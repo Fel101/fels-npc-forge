@@ -322,7 +322,7 @@ class _Kit:
         if not allowed:
             return
         for name in names:
-            if name not in allowed:
+            if name not in allowed and name not in media.UPLOADS:
                 self._engine_notes.setdefault((name, " or ".join(allowed)), []).append(what)
 
     def engine_notes(self):
@@ -757,9 +757,9 @@ def _build(lib, npc, profile, data=None, store=None, items=None, name=None, res_
         "kit": 1, "character": full, "npc_id": npc["id"], "style": npc.get("style"), "profile": profile,
         "target": profile["target"], "palette": ({"name": kit.palette.name, "colors": kit.palette.hexes} if kit.palette else None),
         "parts": kit.parts, "missing": kit.missing, "notes": list(dict.fromkeys(kit.notes)),
-        "provenance": {"generator": "NPC Forge", "ai_generated": True, "engines": used, "models": rating["models"],
+        "provenance": {"generator": "NPC Forge", "ai_generated": media.ai_made(used), "engines": used, "models": rating["models"],
                        "verdict": rating["verdict"], "unknown": rating["unknown"],
-                       "note": "AI-generated. Review for suitability before shipping."},
+                       "note": ("AI-generated. " if media.ai_made(used) else "") + "Review for suitability before shipping."},
         "files": sorted(kit.files) + ["kit.json", "preview.html"],
     }
     kit.files["kit.json"] = json.dumps(record, indent=2).encode()

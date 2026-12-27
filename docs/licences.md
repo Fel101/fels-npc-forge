@@ -39,7 +39,7 @@ The rating is part of each Library row. It is worked out again whenever the char
 
 ## Provenance inside exported files
 
-Forge's PNGs carry `fels:ai-generated`, `fels:made-by` and `fels:models`. The model field is a JSON list of names. AI-generated PNGs also carry IPTC's `trainedAlgorithmicMedia` source type in XMP. GLB files carry `ai-generated`, `made-by` and `models` under `asset.extras.fels`. A purely procedural model or a normalized source photo records `false` for AI generation. Files imported byte for byte and existing hash-bound source files keep their original bytes. [IPTC source type](https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia)
+Forge's PNGs carry `fels:ai-generated`, `fels:made-by` and `fels:models`. The model field is a JSON list of names. AI-generated PNGs also carry IPTC's `trainedAlgorithmicMedia` source type in XMP. GLB files carry `ai-generated`, `made-by` and `models` under `asset.extras.fels`. A purely procedural model or a normalized source photo records `false` for AI generation, and so does a portrait you brought in yourself, unless you said (or its file says) that AI made it. Files imported byte for byte and existing hash-bound source files keep their original bytes. [IPTC source type](https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia)
 
 Animation manifests rate the engines that drew the frames in the exported directions. A mirrored direction uses its source's engines. The model-sheet manifest rates the engines recorded on its views. Missing still-image records follow the Mage-Flow rule above. Older animations with missing engine records use an empty model list for those frames and rate them **Not cleared**. A model name absent from the licence registry is listed as unknown and also keeps the export from a cleared rating.
 
@@ -55,7 +55,7 @@ Animation manifests rate the engines that drew the frames in the exported direct
 | MOSS-Image and MOSS-Image Edit (built in since 1.2; never the default) | **commercial use allowed** | Apache-2.0 for the checkpoints, the Qwen3.5-9B text encoder and the FLUX.2 VAE; the edit LoRA is Apache-2.0 too |
 | Hunyuan3D v2.1 | with conditions | not licensed in the EU, UK and South Korea; a very large product needs Tencent's approval |
 | Pixal3D, Trellis2, Idol | with conditions | MIT / Apache-2.0, but they read DINOv3 (Meta's licence: no military or weapons uses) |
-| A 3D model you import | not cleared | it keeps whatever licence it came with |
+| A 3D model you import, a picture of your own you use as the portrait | not cleared | it keeps whatever licence it came with; what you made yourself is yours |
 | Qwen3-TTS, Kokoro, Chatterbox, VoxCPM2 | commercial use allowed | Apache-2.0 / MIT |
 | **Breeze TTS 2** | **non-commercial only** | BreezeBlue Research and Non-Commercial License |
 | RealESRGAN (the default upscaler) | commercial use allowed | BSD-3-Clause |

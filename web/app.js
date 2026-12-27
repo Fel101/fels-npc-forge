@@ -2,6 +2,7 @@ import { $, S, api, assetUrl, btn, debounce, fullName, getPath, h, icon, isActiv
   safe, saveRecipe, setPath, slug, toast } from './core.js';
 import { createAdvanced } from './advanced.js';
 import { openCharacterCard } from './character-card.js';
+import { PICTURE_TYPES, askAboutPicture, sendPortrait } from './own-portrait.js';
 import { createLibraryController } from './library-view.js';
 import { createQueueController } from './queue-view.js';
 import { createVoiceDesigner } from './voice-designer.js';
@@ -22,7 +23,7 @@ import { keepLockedEdits, markEdited, rememberSaved, replaceQuestion, restoreUns
 // disagree. The server reports its api_version; if it is older than this page needs, features that depend on the
 // newer server are switched off and a banner says how to fix it (instead of crashing on a missing field).
 // Keep in sync with API_VERSION in npcgen/api/core.py (a test checks this).
-const REQUIRED_API = 57;
+const REQUIRED_API = 58;
 
 // ---------- small components ---------------------------------------------------------------------------------
 const card = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
@@ -875,6 +876,27 @@ async function addPortrait() {
     return generateDraft({ portrait: true, sprite: false, expressions: [] });
 }
 
+/** A finished picture from this computer as the portrait (web/own-portrait.js). A character that is not saved yet is saved first:
+ * the picture needs a place in the Library. */
+function onOwnPictureChosen(event) {
+  const input = event.target, file = input.files && input.files[0];
+  input.value = '';                                          // (so that the same file can be chosen again)
+  if (!file || !S.draft) return;
+  const draft = S.draft;
+  askAboutPicture(file, { replaces: !!draft.assets?.portrait, use: async ai => {
+    if (!draft.id) await saveDraft();
+    const npc = await sendPortrait(draft.id, file, ai);
+    draft.assets = npc.assets;
+    if (S.draft === draft) renderGallery();
+    refreshLibrary();
+    toast(!ai && npc.assets.portrait.engine === 'Uploaded AI picture'
+      ? `${file.name} is the portrait now. The file says AI made it, so it is marked that way.` : `${file.name} is the portrait now.`);
+  } });
+}
+
+const ownPictureButton = (busy, options) => btn(options.label, 'upload', () => $('#portrait-file').click(),
+  { cls: options.cls, title: 'Pick a finished picture on this computer and use it as the portrait, just as it is', disabled: !!busy || S.outdated });
+
 function assetTile({ cls, title, kind, key, meta, busy, checker }) {
   const npc = S.draft, saved = !!npc.id;
   const slot = pictureSlot(kind, key);
@@ -882,12 +904,14 @@ function assetTile({ cls, title, kind, key, meta, busy, checker }) {
   const frame = h('div', { class: 'frame' + (checker && meta?.transparent ? ' checker' : '') + (busy ? ' busy' : ''), dataset: busy ? { busy } : {} },
     meta ? h('img', { src: assetUrl(meta.file, meta.created), alt: title, draggable: false })
       : h('div', { class: 'placeholder' }, kind === 'portrait'
-        ? btn('Add a portrait', 'plus', safe(addPortrait), { cls: 'small', disabled: !!busy || S.outdated })
+        ? h('div', { class: 'stack' }, btn('Add a portrait', 'plus', safe(addPortrait), { cls: 'small', disabled: !!busy || S.outdated }),
+          ownPictureButton(busy, { label: 'Use my own picture…', cls: 'small ghost' }))
         : saved ? 'Not generated yet' : 'Save or generate to create images'));
   const caption = [];
   if (meta) {
     caption.push(h('span', { class: 'cap' }, [meta.size?.join('×'), meta.transparent ? 'transparent' : null, kind === 'sprite' ? (meta.mode === 'match' ? 'from portrait' : 'independent') : null,
-      kind === 'portrait' && meta.source === 'photo' ? 'from your photo' : null, meta.engine || null].filter(Boolean).join(' · ')));
+      kind === 'portrait' && meta.source === 'photo' ? 'from your photo' : null,
+      meta.source === 'upload' ? `your picture ${meta.uploaded}${meta.engine === 'Uploaded AI picture' ? ' · made with AI' : ''}` : meta.engine || null].filter(Boolean).join(' · ')));
     if (meta.engine_note) caption.push(h('span', { class: 'badge warn', title: meta.engine_note }, 'drawn with MOSS-Image'));
     if (meta.stale) caption.push(h('span', { class: 'badge warn', title: 'The portrait was regenerated after this was made. Regenerate it to match.' }, 'outdated'));
     if (kind === 'sprite' && !S.cfg.morphologies?.[npc.morphology]?.full_body_supported)
@@ -899,6 +923,8 @@ function assetTile({ cls, title, kind, key, meta, busy, checker }) {
   return h('div', { class: `tile ${cls}` },
     h('div', { class: 'title' }, h('span', {}, title),
       h('div', { class: 'row' },
+        kind === 'portrait' && h('input', { type: 'file', id: 'portrait-file', accept: PICTURE_TYPES, hidden: true, onchange: safe(onOwnPictureChosen) }),
+        kind === 'portrait' && meta && ownPictureButton(busy, { label: '', cls: 'small icon ghost' }),
         saved && (meta || kind !== 'portrait') && btn('', 'refresh', safe(() => regen(kind, key)), { cls: 'small icon ghost', title: meta ? 'Regenerate with a new seed' : 'Generate' }),
         meta && h('a', { class: 'btn small icon ghost', href: assetUrl(meta.file, meta.created), download: file, title: 'Download PNG', 'aria-label': 'Download PNG' }, icon('download')),
         meta && saved && kind !== 'sheet' && btn('', 'trash', safe(() => removeAsset(kind, key)), { cls: 'small icon ghost danger', title: 'Delete this image' }))),
@@ -2061,13 +2087,14 @@ async function rollNpc() {
 
 async function saveDraft() {
   if (S.dialogueDirty) await saveDialogue(true);
-  const n = S.draft;
+  const n = S.draft, first = !n.id;
   // Into the same object, and the panel is drawn again: its fields write to the character they were drawn from, so with a new
   // one here everything typed after the first Save was lost.
   Object.assign(n, n.id ? await saveSheet(n) : await api('POST', '/api/npcs', npcPayload(n)));
   S.dirty = false; rememberSaved();
   if (S.pendingPhoto) await attachPendingPhoto();
-  renderPanel(); syncRoute(true);
+  if (first) renderSheet(); else renderPanel();               // (Export, Start scene and Delete are for a saved character)
+  syncRoute(true);
   updateHead(); refreshLibrary();
   toast('Saved to the library');
 }
@@ -2141,7 +2168,7 @@ async function generateDraft(assets, extra = {}) {
   } else {
     res = await api('POST', '/api/generate', { npc: npcPayload(S.draft), style: S.draft.style, assets, options });
     Object.assign(S.draft, await api('GET', `/api/npcs/${res.npc_ids[0]}`)); S.dirty = false; rememberSaved();
-    renderPanel(); syncRoute(true);
+    renderSheet(); syncRoute(true);
   }
   afterSubmit(res);
   updateHead(); renderGallery();

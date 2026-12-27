@@ -62,16 +62,21 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 - `GET /api/npcs/<id>/card.charx` returns a ZIP with `card.json` and assets listed by `embeded://` URI. Its `extensions.fels`
   block links the sheet, the living-portrait manifest and any Voice Lab persona included in the archive. The manifest's
   frame paths are relative to the archive root. Check the main icon against `living_portrait.portrait_sha256` before use.
+  The card of a character with no portrait has no icon among its assets; `card.png` is refused with 400 until there is one.
   Licence ratings are `commercial_ok`, `commercial_conditions`, `not_cleared` and `non_commercial`.
 - A preset uses its model and name. A Cast voice whose origin is established as synthetic can be packaged by a GET.
   Append `?voice=0` to omit voice metadata and any persona.
-- Forge's card dialog reads `GET /api/npcs/<id>/card-options`. Its `altera_inbox` enables sending. When the dialog asks for
-  recording permission, `POST /api/npcs/<id>/card.charx` sends the user's `permission: true` with the `cast_voice.consent_for`
+- Forge's card dialog reads `GET /api/npcs/<id>/card-options`. Its `altera_inbox` enables sending, and `portrait` says
+  whether there is a PNG card to download. When the dialog asks for recording permission, `POST /api/npcs/<id>/card.charx` sends the user's `permission: true` with the `cast_voice.consent_for`
   value from the options. Set `include_voice: false` to omit the voice. A POST with `send: true` puts the file in Altera's
   inbox and returns `{"sent": true}`. A download POST returns the archive directly.
 
 ## Changes
 
+- **API 58.** `POST /api/npcs/<id>/portrait-upload?name=<file name>` makes a finished picture the portrait: the raw PNG, JPEG or WebP
+  bytes (16 MB at most) with the content type `application/x-npcforge-picture`, and `&ai=1` when AI made it. It answers with the
+  character. Its portrait then has `source: "upload"`, `uploaded` (the file's name) and the engine `Uploaded picture` or
+  `Uploaded AI picture`. `card-options` has `portrait`, and `card.charx` no longer needs one.
 - **API 57.** `GET /api/search?q=words` looks through what is written about the characters (bio, description, manner, outfit,
   dialogue): `found` has, by character id, the `words` each one has and the `parts` they are in (`label`, `text`, `words`).
   `POST /api/backup` puts the whole library in one ZIP in the folder that `POST /api/backup/folder` saved;

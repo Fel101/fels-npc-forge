@@ -1,5 +1,5 @@
 """Characters: rolling, saving, their pictures and models, and the trash."""
-from .. import atomic, jobs as jobsmod, licences, prompts, roll, service
+from .. import atomic, jobs as jobsmod, licences, media, prompts, roll, service
 from ..errors import NotFound
 from ..library import now
 from .common import clean_options, load_npc, refuse_while_working, validated, visible_library
@@ -294,6 +294,22 @@ def upload_model(q, body, npc_id):
         raise ApiError(400, str(exc)) from None
 
 
+@route("POST", "/api/npcs/([a-z0-9-]+)/portrait-upload")
+def upload_portrait(q, body, npc_id):
+    """Use a finished picture from the owner's computer as the portrait, as it is (the raw bytes; `?name=` says what the file is called, `ai=1` that AI made it, which is also read from the file). The portrait it replaces is kept among the earlier versions."""
+    check_npc(load_npc(npc_id))
+    _refuse_while_drawing(npc_id)
+    data = body.get("picture")
+    if not isinstance(data, bytes) or not data:
+        raise ApiError(400, "Send the picture file itself, with the content type " + PICTURE_UPLOAD_TYPE)
+    try:
+        png, clear = service.clean_picture(data)
+    except ValueError as exc:
+        raise ApiError(400, f"{exc}. Choose a PNG, JPEG or WebP picture.") from None
+    ai = q.get("ai") == ["1"] or media.says_ai(data)
+    return jobsmod.use_uploaded_picture(current_app().lib, npc_id, png, clear, (q.get("name") or [""])[0], ai)
+
+
 @route("POST", "/api/npcs/([a-z0-9-]+)/photo")
 def upload_photo(q, body, npc_id):
     """Attach (or replace) the real photo a portrait will be edited from. The existing portrait, if any, is kept
@@ -327,4 +343,5 @@ def npc_file(q, body, npc_id, rel):
     return Raw(atomic.read_bytes(path), ctype, {"Cache-Control": "no-cache"}, etag=f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"')
 
 
+PICTURE_UPLOAD_TYPE = "application/x-npcforge-picture"
 MODEL_UPLOAD_TYPE = "application/x-npcforge-glb"

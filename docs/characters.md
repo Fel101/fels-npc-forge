@@ -80,7 +80,7 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 |---|---|
 | Data sheet | Name, age, job, looks, personality (three traits, **how they talk**, **how they come across**, quirk, goal, pet peeve, hobbies), bio: `npc.json` (plus your `custom` data) |
 | Dialogue pack | Optional: greetings, idle, trade, quest and farewell lines, from built-in templates or written by a text model on your PC ([writing.md](writing.md)); edit in the app and export as JSON, Ink or Yarn Spinner |
-| Portrait | Text-to-image from the description |
+| Portrait | Text-to-image from the description, or a picture of your own (below) |
 | Expressions | Edited from the portrait, changing only the face (15 available) |
 | Living portrait | For companion and chat apps: the portrait with only the face blended in from ten expressions, blink and mid-word included, lined up so nothing else moves (below) |
 | Full-body sprite | Edited from the portrait for ordinary characters, drawn from the description for freeform ones, on a flat colour and cut out to transparent |
@@ -93,6 +93,18 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 **A picture that is drawn again is not lost.** When you regenerate a portrait, a full-body sprite, an expression or a model-sheet view, the one it replaces stays under the new one as an **Earlier version** (the last six of each, `config.json` → `library.picture_history`; 0 turns it off). Under each picture the page lists them with small pictures, each with **Restore** (it becomes the picture in use, and the one it replaces is kept in turn, so you can go back and forth) and **Delete** (removes that version for good). A picture you delete can be brought back the same way, and so can an expression you deleted. Restoring a portrait or sprite marks what was made from the other one (the sprite, expressions, sheet, 3D model) as outdated, the same as drawing it again does. Earlier versions stay in the local library and are left out of game exports.
 
 In the app's **Options**, **Save portrait and sprite rerolls as candidates** goes one step further: a new reroll is saved beside the picture in use instead of replacing it, so you compare first and choose; a saved candidate is listed with the earlier versions and is never dropped to make room.
+
+## Your own picture as the portrait
+
+**Use my own picture…** under an empty portrait, or the upload button above one, takes a finished PNG, JPEG or WebP picture from
+your computer and uses it as the portrait just as it is. (**From a photo** under Who is different: a picture model redraws that
+photo in the chosen style.) The portrait it replaces is kept under **Earlier versions**. Expressions, the full body and
+everything else that starts from the portrait can be drawn from it, and a see-through background stays see-through. A picture
+over 2048 pixels on its long side is made smaller to fit.
+
+Tick **This picture was made with AI** if it was: exported files and character cards say so. When the file says so
+itself, NPC Forge marks it that way for you. The Licences page lists it as *a picture made elsewhere*, **Not cleared**, because only you know whose it
+is; if you drew it, it is yours to use.
 
 ## Character cards
 

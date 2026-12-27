@@ -47,7 +47,7 @@ def test_each_entry_is_complete_and_its_links_are_web_addresses():
         assert m["kind"] in kinds and m["status"] in licences.ORDER and m["role"] in ("creates", "helper"), m["id"]
         for field in ("name", "licence", "summary", "short", "used_for", "checked"):
             assert str(m.get(field, "")).strip(), (m["id"], field)
-        if m["id"] != "imported":                                             # (a model made elsewhere has no page of ours to link)
+        if m["id"] not in ("imported", "uploaded_picture"):                   # (what was made elsewhere has no page of ours to link)
             assert m["links"] and re.match(r"https://\S+$", m["licence_url"]), m["id"]
         assert all(l["label"] and re.match(r"https://\S+$", l["url"]) for l in m["links"]), m["id"]
         assert re.match(r"\d{4}-\d{2}-\d{2}$", m["checked"]), m["id"]

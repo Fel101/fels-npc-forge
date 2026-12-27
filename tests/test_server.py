@@ -6,7 +6,10 @@ import importlib
 import io
 import json
 import os
+import pathlib
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -44,6 +47,15 @@ def api(tmp_path_factory):
     yield call
     httpd.shutdown()
     httpd.server_close()
+
+
+@pytest.mark.parametrize("flag, said", [("--help", "--port NUMBER"), ("-h", "--open"), ("--version", "NPC Forge ")])
+def test_asking_for_help_prints_it_and_starts_nothing(tmp_path, flag, said):
+    root = pathlib.Path(__file__).resolve().parent.parent
+    done = subprocess.run([sys.executable, str(root / "server.py"), flag], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                          cwd=tmp_path, env={**os.environ, "NPCGEN_LIBRARY": str(tmp_path / "library"), "PYTHONIOENCODING": "utf-8"})
+    assert done.returncode == 0 and said in done.stdout and "running at" not in done.stdout
+    assert not (tmp_path / "library").exists()
 
 
 def test_a_burst_of_connections_is_never_refused(api):

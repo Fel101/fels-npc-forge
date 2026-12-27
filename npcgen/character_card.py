@@ -331,7 +331,9 @@ def _licence(pictures, living_sources, selected):
 
 def _made_by_ai(npc, pictures, living, selected):
     """Whether a model made any of what the card carries: a picture, the voice, or some of the character's words."""
-    return bool(pictures or living or selected or (npc.get("profile") or {}).get("text_models")
+    drawn = [pictures[kind] for kind in ("portrait", "sprite") if kind in pictures] + list((pictures.get("expressions") or {}).values())
+    return bool((drawn and media.ai_made(map(licences.picture_engine, drawn)))
+                or living or selected or (npc.get("profile") or {}).get("text_models")
                 or (npc.get("dialogue") or {}).get("models"))
 
 

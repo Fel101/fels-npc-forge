@@ -17,7 +17,7 @@ import uuid
 from PIL import Image
 
 from . import best3d, bodymaker, cleanup3d, creaturemaker, creatures, engines, eyesoft, gpu, head3d, import3d, itemmaker
-from . import items, model_steps, morphology, picture_steps, rig3d, roll, scene_background, scene_voice, three_d
+from . import items, model_steps, morphology, picture_steps, prompts, rig3d, roll, scene_background, scene_voice, three_d
 from . import atomic, licences, media, writer
 from .anim import FRONT_RELAXED, READY, SMALL, Animator, generated_directions, keep_refusal
 from .voice import steps as voice_steps
@@ -137,6 +137,52 @@ def use_uploaded_model(lib, npc_id, data, name):
             "imported": {"name": label, "folder": "upload", "faces_in": info["faces"], "faces": info["faces"], "cleaned": False, "seconds": 0}}
     npc = lib.update(npc_id, lambda n: replace_model(n, meta))
     return {**npc, "upload": {"faces": info["faces"], "textured": bool(info["textured"]), "warnings": info["warnings"]}}
+
+
+def use_uploaded_picture(lib, npc_id, png, clear, name, ai):
+    """Make a finished picture from the owner's computer the character's portrait, as it is (`png` and `clear` from
+    service.clean_picture), and return the character. `ai` says whether AI made it, which is written in the files and the
+    cards it goes into. The portrait it replaces is kept among the earlier versions."""
+    engine = media.UPLOADED_AI if ai else media.UPLOADED
+    label = re.sub(r"[^\w. -]", "_", pathlib.PurePath(str(name or "").replace("\\", "/")).name)[:80].strip() or "picture"
+    meta = {"file": "portrait.png", "created": now(), "source": "upload", "engine": engine, "uploaded": label,
+            "transparent": clear, "size": _png_size(png)}
+    lib.archive_picture(npc_id, "portrait")
+    if clear:                                          # what is drawn from the portrait needs a flat backdrop to cut it out by again
+        key = prompts.pick_key(lib.get(npc_id))
+        with Image.open(io.BytesIO(png)) as image:
+            backdrop = Image.new("RGBA", image.size, {"magenta": "#f0f", "green": "#0f0", "blue": "#00f"}[key])
+            flat = Image.alpha_composite(backdrop, image.convert("RGBA")).convert("RGB")
+        meta.update(raw="portrait_raw.png", key=key)
+        lib.write_asset(npc_id, meta["raw"], media.png(flat, models=[engine]))
+    else:
+        lib.resolve(npc_id, "portrait_raw.png").unlink(missing_ok=True)
+    lib.write_asset(npc_id, meta["file"], media.label(png, [engine]))
+
+    def apply(npc):
+        npc.setdefault("assets", {})["portrait"] = meta
+        mark_made_from_portrait_stale(npc)
+    npc = lib.update(npc_id, apply)
+    lib.make_thumb(npc_id)
+    return npc
+
+
+def mark_made_from_portrait_stale(npc):
+    """A new portrait means the sprite, expressions and model sheet made from the old one no longer match."""
+    a = npc.get("assets", {})
+    if a.get("sprite", {}).get("mode") == "match":
+        a["sprite"]["stale"] = True
+        if "model_3d" in a:
+            a["model_3d"]["stale"] = True
+    for e in a.get("expressions", {}).values():
+        e["stale"] = True
+    for kind in ("sheet", "living", "head_3d"):
+        if kind in a:
+            a[kind]["stale"] = True
+    for collection in ("animation_views", "animations"):          # the small body is drawn from the portrait
+        for name, meta in a.get(collection, {}).items():
+            if name.startswith(SMALL):
+                meta["stale"] = True
 
 
 STALE_KINDS = ("portrait", "sprite", "sheet", "living", "model_3d", "rig_3d", "head_3d", "expressions", "animation_views", "animations")
@@ -1304,25 +1350,4 @@ class Jobs:
         self.lib.update(npc_id, apply)
 
     def _mark_derived_stale(self, npc_id):
-        """A new portrait means the sprite, expressions and model sheet made from the old one no longer match."""
-        def apply(npc):
-            a = npc.get("assets", {})
-            if a.get("sprite", {}).get("mode") == "match":
-                a["sprite"]["stale"] = True
-                if "model_3d" in a:
-                    a["model_3d"]["stale"] = True
-            for e in a.get("expressions", {}).values():
-                e["stale"] = True
-            if "sheet" in a:
-                a["sheet"]["stale"] = True
-            if "living" in a:
-                a["living"]["stale"] = True
-            if "head_3d" in a:
-                a["head_3d"]["stale"] = True
-            for name, view in a.get("animation_views", {}).items():   # the small body is drawn from the portrait
-                if name.startswith(SMALL):
-                    view["stale"] = True
-            for clip_id, clip in a.get("animations", {}).items():
-                if clip_id.startswith(SMALL):
-                    clip["stale"] = True
-        self.lib.update(npc_id, apply)
+        self.lib.update(npc_id, mark_made_from_portrait_stale)

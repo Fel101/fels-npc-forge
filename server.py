@@ -20,6 +20,20 @@ from npcgen.app import App
 from npcgen.forge_endpoint import local_url
 
 
+USAGE = f"""NPC Forge {npcgen.__version__}: starts the app and prints the address of its page. Ctrl+C stops it.
+
+  python server.py [--open] [--port NUMBER] [--host ADDRESS]
+
+  --open            open the page in your browser
+  --port NUMBER     use this port instead of the one in config.json ({cfgmod.DEFAULTS["port"]} unless you changed it)
+  --host ADDRESS    listen on this address; other computers on your network need a password first (docs/security.md)
+  --setup-comfyui   with --open: open the page at Set up ComfyUI
+  --version         print the version and stop
+  --help, -h        print this and stop
+
+Characters and pictures from the command line: python -m npcgen --help"""
+
+
 def _option(name, default):
     """Value of a `--name value` command line option, or the default."""
     if name in sys.argv and sys.argv.index(name) + 1 < len(sys.argv):
@@ -28,6 +42,12 @@ def _option(name, default):
 
 
 def main():
+    if {"--help", "-h", "/?"} & set(sys.argv[1:]):
+        print(USAGE)
+        return
+    if "--version" in sys.argv[1:]:
+        print(f"NPC Forge {npcgen.__version__}")
+        return
     port_override = _option("--port", None)
     cfg = cfgmod.load(migrate_port=port_override is None)
     try:
