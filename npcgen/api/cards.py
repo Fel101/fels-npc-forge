@@ -10,21 +10,19 @@ def _card_npc(npc_id):
     npc = check_npc(load_npc(npc_id))
     if not character_card.allowed(npc):
         raise ApiError(400, "Cards export characters from Forge's core settings. Open a character from a core setting and try again.")
-    if not (npc.get("assets", {}).get("portrait") or {}).get("file"):
-        raise ApiError(400, "Make a portrait for this character, then export its card.")
     return npc
 
 
 @route("GET", "/api/npcs/([a-z0-9-]+)/card-options")
 def card_options(q, body, npc_id):
-    """Options for the card dialog: inbox availability and the saved Cast voice's sharing requirements."""
+    """Options for the card dialog: inbox availability, whether there is a portrait (a PNG card needs one) and the saved Cast voice's sharing requirements."""
     npc = _card_npc(npc_id)
     selection = character_card.known_origin(character_card.voice_selection(npc)) or {}
     cast_voice = None
     if selection.get("identity_id"):
         consent = character_card.consent_for(selection) if character_card.needs_permission(selection) else None
         cast_voice = {"name": selection["name"], "consent_for": consent}
-    return {"altera_inbox": character_card.inbox_ready(), "cast_voice": cast_voice}
+    return {"altera_inbox": character_card.inbox_ready(), "portrait": character_card.has_portrait(npc), "cast_voice": cast_voice}
 
 
 def _free_gpu_for_voice_lab():

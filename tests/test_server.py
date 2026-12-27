@@ -85,11 +85,14 @@ def test_character_card_endpoints_and_altera_inbox(api, monkeypatch, tmp_path):
     url = f"/api/npcs/{npc_id}/card"
     status, problem = api("GET", url + ".png")
     assert status == 400 and "Make a portrait" in problem["error"]
+    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "portrait": False, "cast_voice": None})
+    status, bare = api("GET", url + ".charx", raw=True)                            # (a character with no portrait still has a card)
+    assert status == 200 and bare.startswith(b"PK")
     image = io.BytesIO()
     Image.new("RGB", (8, 8)).save(image, "PNG")
     api.app.lib.write_asset(npc_id, "portrait.png", image.getvalue())
     api.app.lib.update(npc_id, lambda n: n["assets"].update(portrait={"file": "portrait.png"}))
-    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "cast_voice": None})
+    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "portrait": True, "cast_voice": None})
     assert api("POST", url + ".charx", {"send": True})[0] == 409
     assert api("GET", url + ".png", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
     assert api("GET", url + ".png", raw=True)[1][:8] == b"\x89PNG\r\n\x1a\n"

@@ -166,7 +166,7 @@ its pinned Hugging Face commit and copies NPC Forge's own nodes; without `"yes":
 | `GET` | `/api/npcs/{npc}/face` | Whether this character's face has been scanned (to fit glasses to it), what is happening now, and a summary of the scan. |
 | `POST` | `/api/npcs/{npc}/face/scan` | Scan this character's face on a thread of its own (about 40 seconds): body {"force": bool, "estimate": bool}. |
 | `DELETE` | `/api/npcs/{npc}/face/scan` | Stop this character's face scan. |
-| `GET` | `/api/npcs/{npc}/card-options` | Options for the card dialog: inbox availability and the saved Cast voice's sharing requirements. |
+| `GET` | `/api/npcs/{npc}/card-options` | Options for the card dialog: inbox availability, whether there is a portrait (a PNG card needs one) and the saved Cast voice's sharing requirements. |
 | `GET` | `/api/npcs/{npc}/card.{charx|png}` | Download a CCv3 CHARX or PNG. |
 | `POST` | `/api/npcs/{npc}/card.charx` | Download CHARX or send it to Altera (send: true). |
 | `POST` | `/api/cast` | Create NPCs from a JSON/CSV cast file; optionally queue image generation for all of them. |

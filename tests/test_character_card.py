@@ -139,6 +139,26 @@ def test_charx_lists_every_asset_and_links_living_frames_to_exact_portrait(chara
     assert card["extensions"]["fels"]["living_portrait"] is None and not any("/living/" in path for path in files)
 
 
+def test_a_character_without_a_portrait_has_a_charx_card_and_no_png_card(character):
+    lib, npc = character
+    npc["assets"] = {}
+    card, members = _read_charx(character_card.build(lib, npc, "charx"))
+    assert set(members) == {character_card.SHEET} and card["name"] == "Léa Kaur"          # no picture, and none promised
+    fels = card["extensions"]["fels"]
+    assert fels["living_portrait"] is None and fels["voice"] is None
+    assert fels["ai_generated"] is False                                                   # the sheet is Forge's own word lists
+    assert fels["licence"] == {"rating": "commercial_ok", "models": [], "line": "Commercial use allowed."}
+    with pytest.raises(ValueError, match="Make a portrait, or use a CHARX card"):
+        character_card.build(lib, npc, "png")
+
+    npc["dialogue"]["models"] = ["qwen/qwen3.5-9b"]                                        # ...but a text model's words are a model's
+    assert _read_charx(character_card.build(lib, npc, "charx"))[0]["extensions"]["fels"]["ai_generated"] is True
+    npc["dialogue"].pop("models")
+    npc["voice"] = {"engine": "kokoro", "mode": "stock", "stock_voice": "af_heart"}
+    fels = _read_charx(character_card.build(lib, npc, "charx"))[0]["extensions"]["fels"]
+    assert fels["ai_generated"] is True and fels["voice"]["preset"] == "af_heart" and [m["used_for"] for m in fels["licence"]["models"]] == ["voice"]
+
+
 def test_legacy_and_registered_adult_settings_cannot_export(character, tmp_path, monkeypatch):
     lib, npc = character
     (tmp_path / "adult-extra.json").write_text("{}")

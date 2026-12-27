@@ -41,6 +41,10 @@ def allowed(npc):
     return npc.get("setting") != "models" and npc.get("setting") not in roll.extension_adult_settings()
 
 
+def has_portrait(npc):
+    return bool(((npc.get("assets") or {}).get("portrait") or {}).get("file"))
+
+
 def inbox_ready():
     folder = fels_suite.inbox_dir("altera")
     for path in (folder.parent, folder):
@@ -319,24 +323,33 @@ def _licence(pictures, living_sources, selected):
         rows["voice"] = {"name": selected.get("model_name") or selected.get("label") or model.get("name") or selected["model"],
                          "licence": model.get("licence") or "See Voice Lab's output terms", "used_for": "voice",
                          **({"reason": terms["reason"]} if terms.get("reason") else {})}
-    verdict = licences.worst(statuses)
+    verdict = licences.worst([status for status in statuses if status in licences.RANK])      # ("none": no model made anything)
     label = next(status["label"] for status in registry["statuses"] if status["id"] == verdict)
     return {"rating": RATINGS[verdict], "models": list(rows.values()), "line": f"{label}.",
             **({"unknown": unknown} if unknown else {})}
 
 
+def _made_by_ai(npc, pictures, living, selected):
+    """Whether a model made any of what the card carries: a picture, the voice, or some of the character's words."""
+    return bool(pictures or living or selected or (npc.get("profile") or {}).get("text_models")
+                or (npc.get("dialogue") or {}).get("models"))
+
+
 def build(lib, npc, form, *, include_voice=True, permission=False):
-    """Return one complete PNG or CHARX. A live Lab is needed only for a portable Cast voice."""
+    """Return one complete PNG or CHARX. A PNG card is the portrait, so it needs one; a CHARX card carries what there is.
+    A live Lab is needed only for a portable Cast voice."""
     if not allowed(npc):
         raise ValueError("Cards export characters from Forge's core settings. Open a character from a core setting and try again.")
     assets = npc.get("assets") or {}
     portrait = assets.get("portrait") or {}
-    if not portrait.get("file"):
-        raise ValueError("Make a portrait for this character, then export its card.")
     npc_id = npc["id"]
-    base = _image(_asset(lib, npc_id, portrait["file"], "portrait"), "portrait")
-    portrait_models = [licences.picture_engine(portrait)]
-    pictures = {"portrait": portrait}
+    base, portrait_models, pictures = None, [], {}
+    if portrait.get("file"):
+        base = _image(_asset(lib, npc_id, portrait["file"], "portrait"), "portrait")
+        portrait_models = [licences.picture_engine(portrait)]
+        pictures["portrait"] = portrait
+    elif form == "png":
+        raise ValueError("A PNG card is the character's portrait, and there is none yet. Make a portrait, or use a CHARX card.")
     lines = _lines(npc)
     selected = known_origin(voice_selection(npc)) if include_voice else None
     if needs_permission(selected) and (permission is not True or form == "png"):
@@ -345,8 +358,9 @@ def build(lib, npc, form, *, include_voice=True, permission=False):
     sources = {}
     archive = _Archive() if form == "charx" else None
     if archive:
-        packed_portrait = media.label(base, portrait_models)
-        archive.add("assets/icon/images/main.png", packed_portrait, "icon", "main")
+        if base is not None:
+            packed_portrait = media.label(base, portrait_models)
+            archive.add("assets/icon/images/main.png", packed_portrait, "icon", "main")
         sheet_uri = archive.add(SHEET, _json(_sheet(npc)), "other", "character-sheet")
         expressions = assets.get("expressions") or {}
         for expr_id, name in EMOTIONS.items():
@@ -361,7 +375,8 @@ def build(lib, npc, form, *, include_voice=True, permission=False):
             image = _image(_asset(lib, npc_id, sprite["file"], "full-body sprite"), "full-body sprite")
             archive.add("assets/other/images/sprite.png", media.label(image, [licences.picture_engine(sprite)]), "other", "sprite")
             pictures["sprite"] = sprite
-        living, sources = _living(archive, lib, npc_id, assets.get("living"), base, packed_portrait, portrait_models, expressions)
+        if base is not None:
+            living, sources = _living(archive, lib, npc_id, assets.get("living"), base, packed_portrait, portrait_models, expressions)
         if selected and selected.get("identity_id"):
             voice, selected = _persona(selected, lines["greeting"][0][:400], permission)
             voice_uri = archive.add(PERSONA, voice, "other", "voice")
@@ -369,7 +384,7 @@ def build(lib, npc, form, *, include_voice=True, permission=False):
     licence = _licence(pictures, sources, selected)
     extra = {
         "contract": fels_suite.CONTRACT, "made_by": {"app": APP, "version": __version__, "id": npc_id},
-        "ai_generated": True, "licence": licence, "sheet": sheet_uri, "living_portrait": living,
+        "ai_generated": _made_by_ai(npc, pictures, living, selected), "licence": licence, "sheet": sheet_uri, "living_portrait": living,
         "voice": {"name": selected["name"], "model": selected["model"], "preset": selected.get("voice_id"),
                   "file": voice_uri, "cloned_from_person": selected.get("cloned_from_person") is True} if selected else None,
     }

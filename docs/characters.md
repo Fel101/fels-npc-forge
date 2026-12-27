@@ -96,16 +96,18 @@ In the app's **Options**, **Save portrait and sprite rerolls as candidates** goe
 
 ## Character cards
 
-Open a saved character with a portrait and select **Export character card**. **Download PNG** packages the portrait
-and character text for chat apps that read Character Card V3 or V2. **Download CHARX** also carries the character sheet,
-current expressions and sprite when available, and living-portrait frames that match the portrait. Both formats record
-which models made the included assets and their commercial-use rating.
+Open a saved character and select **Export character card**. **Download PNG** packages the portrait
+and character text for chat apps that read Character Card V3 or V2, so it needs a portrait. **Download CHARX** also carries
+the character sheet, current expressions and sprite when available, and living-portrait frames that match the portrait. It
+works for a character with no portrait too. Both formats record which models made the included assets and their
+commercial-use rating.
 
 A preset travels by name and model. For a designed Cast voice, CHARX asks Voice Lab to make an audition and package the
 voice. Start the Voice Lab library that holds the voice, or clear the voice checkbox to export without it. Check the
 sharing box only if you have the person's permission to include their recording.
 
-**Send to Altera** appears after Altera sets up its inbox. It places the CHARX there for review and import in Altera.
+**Send to Altera** appears after Altera sets up its inbox. It places the CHARX there for review and import in Altera, which
+shows the character's initial when there is no portrait.
 Scripts can use the [card API](api.md#characters) or the [MCP export tool](agents.md#the-tools).
 
 ## Living portrait

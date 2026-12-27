@@ -6,6 +6,9 @@ What changed in each version of NPC Forge. The version is shown in the About box
 
 ### What changed for you
 
+- **A character without a portrait goes to Altera too.** **Send to Altera** and **Download CHARX** were refused until there was a
+  portrait, although Altera shows the initial of someone who has none. A PNG card is the portrait itself, so that one still
+  needs it ([character cards](docs/characters.md#character-cards)).
 - **A page that does not start says so.** Now and then the page could stay blank when it opened, with no word of why: 1.5.2 removed
   one cause of that, but it was seen once more on a test machine. The page now loads itself once more when a file or an answer does
   not arrive within 15 seconds, and if that fails too it says what was missing, with a **Try again** button
