@@ -6,7 +6,10 @@ import importlib
 import io
 import json
 import os
+import pathlib
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -44,6 +47,15 @@ def api(tmp_path_factory):
     yield call
     httpd.shutdown()
     httpd.server_close()
+
+
+@pytest.mark.parametrize("flag, said", [("--help", "--port NUMBER"), ("-h", "--open"), ("--version", "NPC Forge ")])
+def test_asking_for_help_prints_it_and_starts_nothing(tmp_path, flag, said):
+    root = pathlib.Path(__file__).resolve().parent.parent
+    done = subprocess.run([sys.executable, str(root / "server.py"), flag], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                          cwd=tmp_path, env={**os.environ, "NPCGEN_LIBRARY": str(tmp_path / "library"), "PYTHONIOENCODING": "utf-8"})
+    assert done.returncode == 0 and said in done.stdout and "running at" not in done.stdout
+    assert not (tmp_path / "library").exists()
 
 
 def test_a_burst_of_connections_is_never_refused(api):
@@ -85,11 +97,14 @@ def test_character_card_endpoints_and_altera_inbox(api, monkeypatch, tmp_path):
     url = f"/api/npcs/{npc_id}/card"
     status, problem = api("GET", url + ".png")
     assert status == 400 and "Make a portrait" in problem["error"]
+    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "portrait": False, "cast_voice": None})
+    status, bare = api("GET", url + ".charx", raw=True)                            # (a character with no portrait still has a card)
+    assert status == 200 and bare.startswith(b"PK")
     image = io.BytesIO()
     Image.new("RGB", (8, 8)).save(image, "PNG")
     api.app.lib.write_asset(npc_id, "portrait.png", image.getvalue())
     api.app.lib.update(npc_id, lambda n: n["assets"].update(portrait={"file": "portrait.png"}))
-    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "cast_voice": None})
+    assert api("GET", url + "-options") == (200, {"altera_inbox": False, "portrait": True, "cast_voice": None})
     assert api("POST", url + ".charx", {"send": True})[0] == 409
     assert api("GET", url + ".png", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
     assert api("GET", url + ".png", raw=True)[1][:8] == b"\x89PNG\r\n\x1a\n"

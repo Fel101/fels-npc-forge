@@ -64,10 +64,11 @@ def _script_json(value):
 def _provenance(npc, meta, groups, what):
     engines = sorted({engine for group in groups for engine in group})
     rating = licences.picture_report(groups, what)
-    return {"generator": "NPC Forge", "ai_generated": True, "model": ", ".join(engines) or "Unknown",
+    ai = media.ai_made(engines)
+    return {"generator": "NPC Forge", "ai_generated": ai, "model": ", ".join(engines) or "Unknown",
             "engines": engines, "models": rating["models"], "verdict": rating["verdict"], "unknown": rating["unknown"],
             "npc_id": npc["id"], "style": npc.get("style"), "created": meta.get("created"),
-            "note": "AI-generated. Review for suitability before shipping."}
+            "note": ("AI-generated. " if ai else "") + "Review for suitability before shipping."}
 
 
 def _motion(meta, clip_id, dirs, scale, anchor):

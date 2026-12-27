@@ -7,6 +7,7 @@ export async function openCharacterCard(npc) {
   const choices = h('div', { class: 'actions' });
   const voiceOptions = h('div', { hidden: true });
   const handoff = h('p', { class: 'hint', hidden: true });
+  const noPortrait = h('p', { class: 'hint', hidden: true }, 'This character has no portrait yet. CHARX works without one, and Altera shows their initial until there is one. A PNG card is the portrait itself, so it needs one.');
   let working = false;
   const close = btn('Close', null, () => dialog.close(), { cls: 'small ghost' });
   const dialog = h('dialog', { class: 'about', 'aria-labelledby': 'characterCardTitle',
@@ -14,7 +15,7 @@ export async function openCharacterCard(npc) {
     h('div', { class: 'about-body' },
       h('div', { class: 'about-head' }, h('h2', { id: 'characterCardTitle', class: 'grow' }, 'Export character card'), close),
       h('p', {}, 'PNG carries the portrait and character text. CHARX also carries the available expressions, sprite, living portrait and voice.'),
-      voiceOptions, choices, handoff, status, error));
+      noPortrait, voiceOptions, choices, handoff, status, error));
   document.body.append(dialog);
   dialog.showModal();
 
@@ -25,6 +26,7 @@ export async function openCharacterCard(npc) {
     const permission = h('input', { type: 'checkbox' });
     const include = h('input', { type: 'checkbox', checked: true });
     voiceOptions.hidden = !cast;
+    noPortrait.hidden = options.portrait !== false;
     if (cast?.consent_for) {
       voiceOptions.append(h('label', {}, permission, ` Include ${cast.name} in the CHARX file. If this voice uses a person’s recording, I have their permission to share it.`));
     } else if (cast) {
@@ -73,13 +75,13 @@ export async function openCharacterCard(npc) {
       } finally {
         working = false;
         status.hidden = true;
-        for (const button of choices.children) button.disabled = false;
+        for (const button of choices.children) button.disabled = button === png && !noPortrait.hidden;
         close.disabled = permission.disabled = include.disabled = false;
       }
     }
 
-    choices.append(btn('Download PNG', 'download', () => run('png')),
-      btn('Download CHARX', 'download', () => run('charx')));
+    const png = btn('Download PNG', 'download', () => run('png'), { disabled: options.portrait === false });
+    choices.append(png, btn('Download CHARX', 'download', () => run('charx')));
     if (options.altera_inbox) choices.append(btn('Send to Altera', null, () => run('charx', true)));
   } catch (failure) {
     error.textContent = failure.message;

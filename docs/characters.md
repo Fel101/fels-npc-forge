@@ -80,7 +80,7 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 |---|---|
 | Data sheet | Name, age, job, looks, personality (three traits, **how they talk**, **how they come across**, quirk, goal, pet peeve, hobbies), bio: `npc.json` (plus your `custom` data) |
 | Dialogue pack | Optional: greetings, idle, trade, quest and farewell lines, from built-in templates or written by a text model on your PC ([writing.md](writing.md)); edit in the app and export as JSON, Ink or Yarn Spinner |
-| Portrait | Text-to-image from the description |
+| Portrait | Text-to-image from the description, or a picture of your own (below) |
 | Expressions | Edited from the portrait, changing only the face (15 available) |
 | Living portrait | For companion and chat apps: the portrait with only the face blended in from ten expressions, blink and mid-word included, lined up so nothing else moves (below) |
 | Full-body sprite | Edited from the portrait for ordinary characters, drawn from the description for freeform ones, on a flat colour and cut out to transparent |
@@ -94,18 +94,32 @@ The pronoun placeholders in the tables (`{poss} own jokes`) are filled in, so `g
 
 In the app's **Options**, **Save portrait and sprite rerolls as candidates** goes one step further: a new reroll is saved beside the picture in use instead of replacing it, so you compare first and choose; a saved candidate is listed with the earlier versions and is never dropped to make room.
 
+## Your own picture as the portrait
+
+**Use my own picture…** under an empty portrait, or the upload button above one, takes a finished PNG, JPEG or WebP picture from
+your computer and uses it as the portrait just as it is. (**From a photo** under Who is different: a picture model redraws that
+photo in the chosen style.) The portrait it replaces is kept under **Earlier versions**. Expressions, the full body and
+everything else that starts from the portrait can be drawn from it, and a see-through background stays see-through. A picture
+over 2048 pixels on its long side is made smaller to fit.
+
+Tick **This picture was made with AI** if it was: exported files and character cards say so. When the file says so
+itself, NPC Forge marks it that way for you. The Licences page lists it as *a picture made elsewhere*, **Not cleared**, because only you know whose it
+is; if you drew it, it is yours to use.
+
 ## Character cards
 
-Open a saved character with a portrait and select **Export character card**. **Download PNG** packages the portrait
-and character text for chat apps that read Character Card V3 or V2. **Download CHARX** also carries the character sheet,
-current expressions and sprite when available, and living-portrait frames that match the portrait. Both formats record
-which models made the included assets and their commercial-use rating.
+Open a saved character and select **Export character card**. **Download PNG** packages the portrait
+and character text for chat apps that read Character Card V3 or V2, so it needs a portrait. **Download CHARX** also carries
+the character sheet, current expressions and sprite when available, and living-portrait frames that match the portrait. It
+works for a character with no portrait too. Both formats record which models made the included assets and their
+commercial-use rating.
 
 A preset travels by name and model. For a designed Cast voice, CHARX asks Voice Lab to make an audition and package the
 voice. Start the Voice Lab library that holds the voice, or clear the voice checkbox to export without it. Check the
 sharing box only if you have the person's permission to include their recording.
 
-**Send to Altera** appears after Altera sets up its inbox. It places the CHARX there for review and import in Altera.
+**Send to Altera** appears after Altera sets up its inbox. It places the CHARX there for review and import in Altera, which
+shows the character's initial when there is no portrait.
 Scripts can use the [card API](api.md#characters) or the [MCP export tool](agents.md#the-tools).
 
 ## Living portrait

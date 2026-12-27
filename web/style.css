@@ -408,6 +408,7 @@ select.facet.on { border-color: var(--accent); background: var(--accent-soft); }
 .about-apps .hint { margin: 0; }
 .about-apps-notes { white-space: pre-line; overflow-wrap: anywhere; }
 .about-foot:empty { display: none; }
+.own-picture img { max-width: 100%; max-height: min(320px, 45vh); object-fit: contain; align-self: center; border-radius: 8px; background: var(--panel-2); }
 
 /* ---- advanced options (web/advanced.js): the same dialog, wider, with a scrolling body and a fixed footer ---- */
 .advanced { width: min(880px, calc(100vw - 32px)); overflow: hidden; }

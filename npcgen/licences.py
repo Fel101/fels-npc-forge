@@ -15,6 +15,8 @@ import json
 import pathlib
 import threading
 
+from . import media
+
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data" / "licences.json"
 ORDER = ("yes", "conditions", "unclear", "no")          # best to worst
 RANK = {status: i for i, status in enumerate(ORDER)}
@@ -88,6 +90,7 @@ def _engine_selectors():
     table = {spec["label"]: f"image:{key}" for key, spec in engines.IMAGE_ENGINES.items()}
     table.update({spec["label"]: f"edit:{key}" for key, spec in engines.EDIT_ENGINES.items()})
     table.update({"Mage-Flow": "image:mage", "Mage-Flow-Edit": "edit:mage"})      # the built-in engine before 1.2
+    table.update(dict.fromkeys(media.UPLOADS, "image:upload"))                     # the owner's own picture (jobs.use_uploaded_picture)
     return table
 
 
@@ -151,7 +154,6 @@ def _three_d_selector(model):
 
 def shape_models(meta, *sources):
     """The labels on a shape, or its recorded generator for an older model."""
-    from . import media
     names = media.source_models(*sources)
     model_id = _three_d_selector(meta)
     if not names and model_id not in (None, "three_d:import", "feature:designed_body"):
@@ -172,7 +174,6 @@ def known_shape_ai(meta):
 
 def label_shape(data, meta):
     """Label delivery copies of older models or renders from their recorded generator."""
-    from . import media
     generated = media.read_label(data).get("ai-generated", bool(known_shape_ai(meta)))
     return media.label(data, shape_models(meta, data), ai_generated=generated)
 

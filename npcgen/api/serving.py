@@ -17,7 +17,7 @@ from .. import config as cfgmod, scene_recording
 from ..app import App
 from ..comfy import ComfyError
 from ..errors import NotFound
-from .characters import MODEL_UPLOAD_TYPE
+from .characters import MODEL_UPLOAD_TYPE, PICTURE_UPLOAD_TYPE
 from .core import ApiError, CURRENT_APP, ROUTES, Raw
 from .extension_host import MOUNTS, shown
 
@@ -124,6 +124,8 @@ def create_server(address, app=None, require_auth=None):
 MAX_BODY = 2_000_000       # largest request body the API reads
 MODEL_UPLOAD = re.compile(r"/api/npcs/[a-z0-9-]+/model-upload")
 MAX_MODEL_BODY = 320 << 20  # a .glb the owner uploads as a character's model (a raw generator shape is bigger: it comes in through ComfyUI's folders, npcgen/import3d.py)
+PICTURE_UPLOAD = re.compile(r"/api/npcs/[a-z0-9-]+/portrait-upload")
+MAX_PICTURE_BODY = 16_000_000  # a picture the owner uploads as a character's portrait
 MAX_VIDEO_BODY = scene_recording.MAX_FRAMES_BODY
 MAX_DRAIN = 16_000_000     # largest refused body read and thrown away so the error reply arrives (Handler._drain_body)
 
@@ -172,9 +174,11 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(403, "Cross-origin requests are not allowed")
         media = method == "POST" and re.fullmatch(r"/api/scenes/scene-[a-f0-9]{10}/frames", self.path)
         model = method == "POST" and MODEL_UPLOAD.fullmatch(urllib.parse.urlsplit(self.path).path)
+        picture = method == "POST" and PICTURE_UPLOAD.fullmatch(urllib.parse.urlsplit(self.path).path)
         if method != "GET" and not ("application/json" in (self.headers.get("Content-Type") or "")
                                     or (media and "application/x-npcforge-frames" in (self.headers.get("Content-Type") or ""))
-                                    or (model and MODEL_UPLOAD_TYPE in (self.headers.get("Content-Type") or ""))):
+                                    or (model and MODEL_UPLOAD_TYPE in (self.headers.get("Content-Type") or ""))
+                                    or (picture and PICTURE_UPLOAD_TYPE in (self.headers.get("Content-Type") or ""))):
             raise ApiError(415, "Content-Type must be application/json")
 
     def _dispatch(self, method):
@@ -196,7 +200,9 @@ class Handler(BaseHTTPRequestHandler):
                 media = method == "POST" and re.fullmatch(r"/api/scenes/scene-[a-f0-9]{10}/frames", path)
                 sound_upload = method == 'POST' and re.fullmatch(r'/api/scenes/scene-[a-f0-9]{10}/media', path)
                 model_upload = method == "POST" and MODEL_UPLOAD.fullmatch(path)
-                if length > (MAX_VIDEO_BODY if media else MAX_MODEL_BODY if model_upload else 8_000_000 if sound_upload else MAX_BODY):
+                picture_upload = method == "POST" and PICTURE_UPLOAD.fullmatch(path)
+                if length > (MAX_VIDEO_BODY if media else MAX_MODEL_BODY if model_upload else MAX_PICTURE_BODY if picture_upload
+                             else 8_000_000 if sound_upload else MAX_BODY):
                     raise ApiError(413, "Request too large")
                 raw = self.rfile.read(length) if length else b""
                 self._body_read = True
@@ -211,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                     body = {"revision": revision, "fingerprint": fingerprint, "frames": raw}
                 elif model_upload and MODEL_UPLOAD_TYPE in (self.headers.get("Content-Type") or ""):
                     body = {"glb": raw}
+                elif picture_upload and PICTURE_UPLOAD_TYPE in (self.headers.get("Content-Type") or ""):
+                    body = {"picture": raw}
                 else:
                     try:
                         body = json.loads(raw) if raw else {}

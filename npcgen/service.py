@@ -274,6 +274,33 @@ def clean_import(raw):
     return {"model_file": import3d.canonical(raw.get("model_file")), "clean": clean, "detail": three_d.clean_quality(raw.get("detail"))}
 
 
+def _opened_upright(data):
+    """The picture in some uploaded bytes, turned the way it is meant to be seen. ValueError when there is none."""
+    try:
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))      # phone photos carry EXIF rotation; PIL does not auto-apply it
+        image.load()
+    except Exception:
+        raise ValueError("That does not look like a valid image") from None
+    return image
+
+
+def _within(image, side):
+    if max(image.size) > side:
+        image.thumbnail((side, side), Image.LANCZOS)
+    return image
+
+
+def clean_picture(data):
+    """A finished picture from the owner's computer, as (PNG bytes, whether parts of it are see-through). Its shape and its
+    transparency stay; only one larger than MAX_PHOTO_DIMENSION is made smaller. ValueError for a file that is not a picture."""
+    image = _opened_upright(data)
+    clear = "A" in image.getbands() or "transparency" in image.info
+    image = _within(image.convert("RGBA" if clear else "RGB"), MAX_PHOTO_DIMENSION)
+    if clear and image.getchannel("A").getextrema()[0] == 255:
+        image, clear = image.convert("RGB"), False
+    return media.png(image, models=[], ai_generated=False), clear
+
+
 def clean_photo(raw):
     """A client-submitted data URL (or bare base64), decoded into normalised, EXIF-corrected PNG bytes.
 
@@ -289,15 +316,7 @@ def clean_photo(raw):
         raise ValueError("Photo data is not valid base64") from None
     if not data:
         raise ValueError("No image data was sent")
-    try:
-        image = Image.open(io.BytesIO(data))
-        image = ImageOps.exif_transpose(image)      # phone photos carry EXIF rotation; PIL does not auto-apply it
-        image.load()
-    except Exception:
-        raise ValueError("That does not look like a valid image") from None
-    image = image.convert("RGB")
-    if max(image.size) > MAX_PHOTO_DIMENSION:
-        image.thumbnail((MAX_PHOTO_DIMENSION, MAX_PHOTO_DIMENSION), Image.LANCZOS)
+    image = _within(_opened_upright(data).convert("RGB"), MAX_PHOTO_DIMENSION)
     return media.png(image, ai_generated=False), list(image.size)
 
 

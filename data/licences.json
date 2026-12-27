@@ -207,6 +207,19 @@
       "uses": ["dinov3", "birefnet"]
     },
     {
+      "id": "uploaded_picture", "kind": "picture", "role": "creates",
+      "name": "A picture made elsewhere (your own)",
+      "licence": "Whatever licence it came with",
+      "status": "unclear",
+      "short": "Depends on where the picture came from",
+      "summary": "A picture you bring in keeps its own licence, which NPC Forge cannot see. If you drew it yourself, it is yours to use. If someone or something else made it, check their terms before you rely on it.",
+      "used_for": "Portraits added with 'Use my own picture'.",
+      "links": [],
+      "licence_url": "",
+      "checked": "2026-12-26",
+      "selectors": ["image:upload"]
+    },
+    {
       "id": "imported", "kind": "three_d", "role": "creates",
       "name": "A 3D model made elsewhere (imported)",
       "licence": "Whatever licence it came with",
