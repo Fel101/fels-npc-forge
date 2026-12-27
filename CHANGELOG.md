@@ -2,7 +2,9 @@
 
 What changed in each version of NPC Forge. The version is shown in the About box and by `python -m npcgen --version`.
 
-## Next (not released yet)
+## 1.5.3 (2026-12-26)
+
+Bring your own finished portrait, and send a character to Altera before it has one.
 
 ### What changed for you
 
@@ -21,7 +23,15 @@ What changed in each version of NPC Forge. The version is shown in the About box
   not arrive within 15 seconds, and if that fails too it says what was missing, with a **Try again** button
   ([troubleshooting](docs/troubleshooting.md)).
 
-For contributors: API 58 adds `portrait-upload` ([API reference](docs/api.md#changes)). A test that opens the page in Chrome takes the `page_start` fixture (`tests/conftest.py`). When the first try
+### For other programs
+
+API 58. Nothing was removed, and requests that worked with 1.5.2 work the same. New
+([API reference](docs/api.md#changes)):
+
+- `POST /api/npcs/{id}/portrait-upload` makes a finished picture the portrait.
+- `card.charx` no longer needs a portrait, and `card-options` says whether there is one.
+
+For contributors: a test that opens the page in Chrome takes the `page_start` fixture (`tests/conftest.py`). When the first try
 failed, the test run's summary says what was missing and where the server was in the requests it had not answered.
 
 ## 1.5.2 (2026-12-24)
