@@ -34,7 +34,7 @@ See the [Library screenshots](docs/gallery.md#the-library) for a collection that
 | | |
 |---|---|
 | **Characters** | 20 settings (modern, fantasy, sci-fi, Old West, cyberpunk, pirates, steampunk, mythical creatures…), 632 occupations with outfits, a personality and a bio, editable field by field with locks |
-| **Pictures** | Portraits, expressions, a living portrait for chat apps, transparent full-body sprites and model sheets in 17 art styles, from pixel art to photorealistic |
+| **Pictures** | Portraits, expressions, a living portrait for chat apps, transparent full-body sprites and model sheets in 17 art styles, from pixel art to photorealistic. The portrait can also be [a finished picture of your own](docs/characters.md#your-own-picture-as-the-portrait), with the rest drawn from it |
 | **Animation** | 4-direction walk cycles, a smooth side-view [cut-out walk](docs/gallery.md#a-cut-out-walk) (12 to 32 frames from one drawing, with a normal, old or brisk gait) that says how far it travels so the feet don't slide, and experimental run, attack, hurt, cast and fall clips, exported for Godot 4, Unity, Aseprite or a plain atlas |
 | **Game kit** | A character's field sprites, battle poses, dialog faces and item icons at a game's own sizes and in its palette, in one export for Godot 4 or RPG Maker MZ ([pixel game kit](docs/pixel-game-kit.md)) |
 | **3D** | A 3D model from the model sheet (Trellis2, Pixal3D or Hunyuan3D in ComfyUI, or Idol, which makes its colour too), cleaned up and painted, with a skeleton and 85 animation clips (Blender) |
@@ -104,8 +104,8 @@ Character sheets run on the CPU. For pictures you need a graphics card and Comfy
 2. Choose **Roll NPC**, then **Save** to put your first character sheet in the Library.
 3. To make a picture, choose **Add a portrait** on the character sheet. **Set up ComfyUI** shows the GPU and model download
    for that portrait. The **Your PC** box of **Models and options** also picks your card's size,
-   ticks what that card makes and, after a yes, downloads the model files into ComfyUI (59 GB for a 16 GB card), with
-   progress and Stop ([comfyui-setup.md](docs/comfyui-setup.md)). Characters and dialogue need none of it.
+   ticks what that card makes and, after a yes, downloads the model files into ComfyUI (72.3 GB for a 16 GB card in a PC with
+   32 GB of RAM), with progress and Stop ([comfyui-setup.md](docs/comfyui-setup.md)). Characters and dialogue need none of it.
 
 The status line at the top of the page says whether ComfyUI answers and which model files it lacks. To change the ComfyUI
 address, the port or the default engines, copy `config.example.json` to `config.json` in NPC Forge's folder.
